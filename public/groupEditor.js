@@ -1,76 +1,45 @@
-import { apiFetch, esc, renderThumb } from './api.js';
-import { askConfirm, openLayer, showLayerError } from './layers.js';
+import { esc, renderThumb } from './api.js';
+import { act, field, openForm, textField } from './forms.js';
+import { openLayer } from './layers.js';
 
-/** Creates a group of cats, or edits `group`. */
-export function openGroupEditor({ group = null, cats, onSaved, onDeleted = null }) {
+const catNote = (c) => [c.breed_name, c.status, c.is_archived ? 'Archived' : ''].filter(Boolean).join(', ');
+
+/** Creates a group of cats, or edits `group`. Its cats are always listed, also those rehomed or archived. */
+export function openGroupEditor({ group = null, cats, onSaved, onDeleted = null, reload = null }) {
   const chosen = new Set(group ? group.cats.map((c) => c.id) : []);
-  const layer = openLayer({
+  const offered = [...cats, ...(group?.cats || []).filter((c) => !cats.some((other) => other.id === c.id))];
+  openForm({
     title: group ? 'Edit Group' : 'New Group of Cats',
-    body: `
-      <form>
-        <div class="field">
-          <label for="group-name">Group Name</label>
-          <input type="text" id="group-name" required maxlength="100" value="${esc(group?.group_name)}" />
-        </div>
-        <div class="field">
-          <label for="group-notes">Notes</label>
-          <textarea id="group-notes" maxlength="500">${esc(group?.notes)}</textarea>
-        </div>
-        <fieldset class="field">
-          <legend>Members</legend>
-          ${cats.length === 0 ? '<p class="muted">You have no cats yet. You can add them to this group later.</p>' : `
-            <div class="pick-list">
-              ${cats.map((c) => `
-                <label class="pick-row">
-                  <input type="checkbox" value="${c.id}" ${chosen.has(c.id) ? 'checked' : ''} />
-                  ${renderThumb(c)}
-                  <span class="pick-name">${esc(c.name)}<small>${esc(c.status)}</small></span>
-                </label>
-              `).join('')}
-            </div>`}
-        </fieldset>
-        <div class="layer-buttons">
-          <button type="submit" class="btn btn-primary">${group ? 'Save Group' : 'Create Group'}</button>
-          ${group && onDeleted ? '<button type="button" class="btn btn-danger" data-delete>Delete Group</button>' : ''}
-        </div>
-      </form>
-    `
-  });
-  const nameInput = layer.body.querySelector('#group-name');
-  if (!group) nameInput.focus();
-
-  layer.body.querySelector('form').addEventListener('submit', async (e) => {
-    e.preventDefault();
-    try {
-      const res = await apiFetch(group ? `/api/owner/groups/${group.id}` : '/api/owner/groups', {
-        method: group ? 'PATCH' : 'POST',
-        body: {
-          group_name: nameInput.value.trim(),
-          notes: layer.body.querySelector('#group-notes').value.trim(),
-          cat_ids: [...layer.body.querySelectorAll('.pick-row input:checked')].map((el) => Number(el.value))
+    submitLabel: group ? 'Save Group' : 'Create Group',
+    record: group,
+    reload,
+    fields: `
+      ${field('group_name', 'Group Name', 'type="text" required maxlength="100"', group?.group_name)}
+      ${textField('notes', 'Notes (optional)', group?.notes, { max: 500 })}
+      <fieldset class="field"><legend>Members</legend>
+        ${group ? '<span class="field-hint">Changes count for new expenses. Expenses already recorded keep the cats they were shared with.</span>' : ''}
+        ${offered.length === 0 ? '<p class="muted">You have no cats yet. You can add them to this group later.</p>' : `
+          <div class="pick-list">${offered.map((c) => `
+            <label class="pick-row"><input type="checkbox" name="cat_ids" value="${c.id}" ${chosen.has(c.id) ? 'checked' : ''} />
+              ${renderThumb(c)}<span class="pick-name">${esc(c.name)}<small>${esc(catNote(c))}</small></span></label>`).join('')}</div>`}
+      </fieldset>
+      ${group && onDeleted ? '<button type="button" class="btn btn-danger btn-sm" data-delete>Delete Group</button>' : ''}`,
+    onReady: (form, layer) => {
+      form.querySelector('[data-delete]')?.addEventListener('click', () => act({
+        url: `/api/owner/groups/${group.id}`, method: 'DELETE', record: group, message: 'Group deleted.',
+        confirm: { title: `Delete ${group.group_name}?`, message: 'Only the group is deleted. Its cats stay, and past expenses keep the way they were split.', confirmLabel: 'Delete Group', danger: true },
+        done: (result) => {
+          if (result) layer.close();
+          return onDeleted();
         }
+      }));
+    },
+    onSubmit: async (data, { save }) => {
+      const res = await save(`/api/owner/groups${group ? `/${group.id}` : ''}`, {
+        method: group ? 'PATCH' : 'POST', body: { group_name: data.get('group_name').trim(), notes: data.get('notes').trim(), cat_ids: data.getAll('cat_ids').map(Number) }
       });
-      layer.close();
       onSaved(res.group);
-    } catch (err) {
-      showLayerError(layer, err.message);
-    }
-  });
-
-  layer.body.querySelector('[data-delete]')?.addEventListener('click', async () => {
-    const ok = await askConfirm({
-      title: `Delete ${group.group_name}?`,
-      message: 'Only the group is deleted. Its cats stay, and past expenses keep the way they were split.',
-      confirmLabel: 'Delete Group',
-      danger: true
-    });
-    if (!ok) return;
-    try {
-      await apiFetch(`/api/owner/groups/${group.id}`, { method: 'DELETE' });
-      layer.close();
-      onDeleted();
-    } catch (err) {
-      showLayerError(layer, err.message);
+      return group ? 'Group saved.' : 'Group created.';
     }
   });
 }
@@ -86,7 +55,7 @@ export function openCatPicker({ title, cats, emptyText = 'You have no cats yet.'
           ${cats.map((c) => `
             <li><button type="button" class="pick-row" data-cat="${c.id}">
               ${renderThumb(c)}
-              <span class="pick-name">${esc(c.name)}<small>${esc([c.breed_name, c.status].filter(Boolean).join(', '))}</small></span>
+              <span class="pick-name">${esc(c.name)}<small>${esc(catNote(c))}</small></span>
             </button></li>
           `).join('')}
         </ul>`}

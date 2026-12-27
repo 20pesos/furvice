@@ -2,17 +2,7 @@ import { apiFetch, esc, formatDate, getFlag, getSavedViewMode, renderPhotoBox, r
 import { bindCatActions, renderRecordButtons } from '../catActions.js';
 import { describeFilter, matchesFilter, toggleFilterPanel } from '../filterPanel.js';
 import { icon } from '../icons.js';
-import { openShareCard } from './shareModal.js';
 
-const UNKNOWN_COLUMNS = {
-  breed: 'breed_name',
-  color: 'color',
-  vaccination: 'vaccination_summary',
-  deworming: 'deworming_summary',
-  diet: 'diet',
-  pedigree: 'pedigree_info',
-  papers: 'registration_papers'
-};
 const STATUS_ORDER = ['Available', 'Reserved', 'Rehomed', 'Adult'];
 const INFO_KEY = 'furvice_catalog_info';
 const VIEW_KEY = 'furvice_view_catalog';
@@ -79,7 +69,7 @@ export async function renderPublicCatalog({ root, isStale }) {
             <span>${esc(c.breed_name || 'Breed unknown')}</span>
             <span class="tabular">${esc(c.age_label)}</span>
           </div>
-          <h2><a href="/kitten/${c.id}" data-link="/kitten/${c.id}">${esc(c.name)}</a></h2>
+          <h2><a href="/owner/cats/${c.id}" data-link="/owner/cats/${c.id}">${esc(c.name)}</a></h2>
           <p class="muted">${esc(c.personality || 'No description yet.')}</p>
           ${showInfo ? renderInfo(c) : ''}
           <div class="cat-buttons">
@@ -131,113 +121,10 @@ export async function renderPublicCatalog({ root, isStale }) {
   async function load() {
     const [catsRes, groupsRes] = await Promise.all([apiFetch('/api/owner/cats'), apiFetch('/api/owner/groups')]);
     if (isStale()) return;
-    cats = catsRes.cats.sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)
+    cats = catsRes.cats.filter((c) => !c.is_archived).sort((a, b) => STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status)
       || b.birth_date.localeCompare(a.birth_date));
     groups = groupsRes.groups;
     render();
   }
   await load();
-}
-
-export async function renderPublicKittenDetail({ root, navigate }, kittenId) {
-  let data;
-  try {
-    data = await apiFetch(`/api/public/kittens/${encodeURIComponent(kittenId)}`);
-  } catch (err) {
-    root.innerHTML = `
-      <div class="container section-block">
-        <h1 class="section-heading">Cat Not Found</h1>
-        <p class="muted">${esc(err.message)}</p>
-        <button type="button" class="btn btn-outline" id="back-catalog">Back to Catalog</button>
-      </div>
-    `;
-    document.getElementById('back-catalog').addEventListener('click', () => navigate('/owner/catalog'));
-    return;
-  }
-
-  const k = data.kitten;
-  const detail = (column) => esc(k[column] || (k.unknown_fields.some((key) => UNKNOWN_COLUMNS[key] === column) ? 'Unknown' : '—'));
-  const statusClass = `status-${k.status.toLowerCase()}`;
-  const timeline = k.public_health_timeline || [];
-
-  root.innerHTML = `
-    <section class="section-compact" style="padding-top:40px; padding-bottom:80px;">
-      <div class="container">
-        <div style="margin-bottom:28px; display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap;">
-          <button type="button" class="btn btn-quiet btn-sm" id="back-catalog">Back to Catalog</button>
-          <button type="button" class="btn btn-primary btn-sm" id="detail-share-btn">Share Card</button>
-        </div>
-
-        <div class="split-40-60">
-          <div>
-            ${renderPhotoBox(k)}
-            <div class="form-panel" style="margin-top:20px;">
-              <h3 style="font-size:20px; margin-bottom:10px;">Contact on the Card</h3>
-              <p class="muted" style="font-size:14px;">
-                Buyers see these details on the shared card. Change them in Reminders &amp; Settings.
-              </p>
-              <div class="table-wrap">
-                <table style="margin-top:8px;">
-                  <tr><th>Owner</th><td>${esc(k.owner_display_name)} (${esc(k.cattery_name)})</td></tr>
-                  <tr><th>Pickup Area</th><td>${esc(k.pickup_area_note || 'See Meetup Terms')}</td></tr>
-                  <tr><th>Messenger</th><td>${esc(k.contact_messenger || k.fallback_contact || '—')}</td></tr>
-                  <tr><th>Phone</th><td class="tabular">${esc(k.contact_phone || '—')}</td></tr>
-                </table>
-              </div>
-            </div>
-          </div>
-
-          <div>
-            <div class="catalog-row-meta">
-              <span class="status-label ${statusClass}">${esc(k.status)}</span>
-              ${k.breed_name ? `<span class="flair-tag">${esc(k.breed_name)}</span>` : ''}
-            </div>
-            <h1 style="font-size:44px; margin-bottom:14px;">${esc(k.name)}</h1>
-            <p style="font-size:16px; color:var(--ink-muted); margin-bottom:24px;">
-              ${esc(k.personality || 'No description yet.')}
-            </p>
-
-            <div class="table-wrap">
-              <table>
-                <tr><th>Breed</th><td>${detail('breed_name')}</td></tr>
-                <tr><th>Color</th><td>${detail('color')}</td></tr>
-                <tr><th>Sex</th><td>${esc(k.sex || '—')}</td></tr>
-                <tr><th>Birth Date &amp; Age</th><td class="tabular">${esc(formatDate(k.birth_date))}, ${esc(k.age_label)}</td></tr>
-                <tr><th>Parents</th><td>Dam: ${esc(k.mother_label)} &nbsp;|&nbsp; Sire: ${esc(k.father_label)}</td></tr>
-                <tr><th>Pedigree Notes</th><td>${detail('pedigree_info')}</td></tr>
-                <tr><th>Vaccination Status</th><td>${detail('vaccination_summary')}</td></tr>
-                <tr><th>Deworming Status</th><td>${detail('deworming_summary')}</td></tr>
-                <tr><th>Current Diet</th><td>${detail('diet')}</td></tr>
-                <tr><th>Registration Papers</th><td>${detail('registration_papers')}</td></tr>
-                <tr><th>Release Readiness</th><td>${k.release_ready ? `Age ready (>= ${k.rehoming_min_days} days)` : `Completing ${k.rehoming_min_days}-day minimum rearing period`}</td></tr>
-              </table>
-            </div>
-
-            <div style="margin-top:36px;">
-              <h2 style="font-size:24px; margin-bottom:12px;">Logged Vaccinations &amp; Deworming</h2>
-              ${timeline.length === 0
-                ? '<p class="muted">No vaccinations or deworming logged yet.</p>'
-                : `<div class="table-wrap"><table>
-                    <thead><tr><th>Type</th><th>Treatment</th><th>Date</th></tr></thead>
-                    <tbody>
-                      ${timeline.map((t) => `
-                        <tr>
-                          <td>${esc(t.log_type)}</td>
-                          <td>${esc(t.title)}</td>
-                          <td class="tabular">${esc(formatDate(t.administered_date))}</td>
-                        </tr>
-                      `).join('')}
-                    </tbody>
-                  </table></div>`}
-            </div>
-          </div>
-        </div>
-      </div>
-    </section>
-  `;
-
-  document.getElementById('back-catalog').addEventListener('click', () => navigate('/owner/catalog'));
-  document.getElementById('detail-share-btn').addEventListener('click', () => {
-    openShareCard({ cat: k, onUpdated: (patch) => Object.assign(k, patch) });
-  });
 }

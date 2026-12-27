@@ -1,4 +1,4 @@
-import { apiFetch, esc } from '../api.js';
+import { apiFetch, esc, setCsrfToken } from '../api.js';
 
 const GOOGLE_MARK = `
   <svg viewBox="0 0 18 18" width="18" height="18" aria-hidden="true">
@@ -77,11 +77,14 @@ export async function renderLoginView({ root, navigate, refreshAuth }, { visitor
       e.preventDefault();
       const username = document.getElementById('login-username').value.trim();
       const password = document.getElementById('login-password').value;
+      const button = e.target.querySelector('[type="submit"]');
+      button.disabled = true;
       try {
-        const { user } = await apiFetch(creating ? '/api/auth/visitor/register' : '/api/auth/login', {
+        const { user, csrf_token: token } = await apiFetch(creating ? '/api/auth/visitor/register' : '/api/auth/login', {
           method: 'POST',
           body: { username, password }
         });
+        setCsrfToken(token);
         await refreshAuth();
         navigate(user.role === 'visitor' && next ? next : '/');
       } catch (err) {

@@ -1,514 +1,167 @@
-import { MONEY_INPUT, apiFetch, esc, formatDate, formatPhp, parseMoney, todayLocal } from '../api.js';
-import { askConfirm, openLayer, showLayerError } from '../layers.js';
+import { apiFetch, esc, formatDate, formatPhp, nearDate, parseMoney } from '../api.js';
+import { listTools } from '../filters.js';
+import { checkField, field, moneyField, openForm, selectField } from '../forms.js';
+import { redraw, showProblem } from '../layers.js';
+import { plainAmount } from '../money.js';
 
-export async function renderOwnerReservations({ root, state }) {
-  let feedback = null;
-  let showCreate = false;
+export const RESERVATIONS = '/api/owner/reservations';
+const DEFAULT_FEE = 3000;
 
-  async function loadAndRender() {
-    const [resData, catsData] = await Promise.all([
-      apiFetch('/api/owner/reservations'),
-      apiFetch('/api/owner/cats')
-    ]);
+const PRESETS = [
+  ['active', 'Active'], ['needs_payment', 'Needs Payment Follow-Up'], ['awaiting_verification', 'Awaiting Verification'], ['ready_for_handover', 'Ready for Handover'],
+  ['release_next_7', 'Release Next 7 Days'], ['follow_up_due', 'Follow-Up Due'], ['completed', 'Completed'], ['cancelled', 'Cancelled'], ['all', 'All']
+];
+const inPreset = (r, preset) => ({ all: true, active: r.status === 'Confirmed', completed: r.status === 'Completed', cancelled: r.status === 'Cancelled' }[preset] ?? r.flags[preset]);
+const SORTS = [['newest:desc', 'Newest First'], ['release:asc', 'Handover Date'], ['balance:desc', 'Most Left to Pay']];
+const COMPARE = {
+  newest: (a, b) => a.id - b.id,
+  release: (a, b) => (a.release_date || '9999').localeCompare(b.release_date || '9999'),
+  balance: (a, b) => a.remaining_balance_php - b.remaining_balance_php
+};
 
-    const reservations = resData.reservations || [];
-    const availableCats = (catsData.cats || []).filter((c) => c.status === 'Available');
-    const activeReservations = reservations.filter((r) => r.status === 'Confirmed');
-    const pastReservations = reservations.filter((r) => r.status !== 'Confirmed');
-    const minDays = state.user.rehoming_min_days || 90;
+/** The accounts a buyer can have paid into. */
+export const accountOptions = (accounts) => accounts.filter((a) => !a.is_archived).map((a) => [a.id, a.name]);
 
-    root.innerHTML = `
-      <div class="container section-compact">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
-
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; padding-bottom:24px; border-bottom:1px solid var(--border-hairline);">
-          <div>
-            <h1 style="font-size:32px;">Reservations</h1>
-            <p class="muted" style="margin:4px 0 0 0;">Track who reserved which kitten, what they have paid, and when it goes home.</p>
-          </div>
-          <button type="button" id="toggle-new-res" class="btn btn-primary">New Reservation</button>
-        </div>
-
-        ${showCreate ? `
-          <form id="new-res-form" class="form-panel" style="margin-top:24px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-              <h3 style="font-size:20px;">New Reservation</h3>
-              <button type="button" id="cancel-new-res" class="btn btn-quiet btn-sm">Cancel</button>
-            </div>
-            ${availableCats.length === 0
-              ? '<p class="muted">No kittens are currently Available to reserve.</p>'
-              : `<div class="form-grid-3">
-                  <div class="field">
-                    <label for="res-cat">Available Kitten *</label>
-                    <select id="res-cat" required>
-                      ${availableCats.map((c) => `<option value="${c.id}" data-price="${c.price_php ?? 0}">${esc(c.name)} — ${c.price_php !== null ? esc(formatPhp(c.price_php)) : 'Set price'}</option>`).join('')}
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="res-buyer">Buyer Name *</label>
-                    <input type="text" id="res-buyer" required placeholder="Full name or handle" />
-                  </div>
-                  <div class="field">
-                    <label for="res-contact">Buyer Contact / Messenger (Optional)</label>
-                    <input type="text" id="res-contact" placeholder="Optional phone or m.me handle" />
-                  </div>
-                  <div class="field">
-                    <label for="res-price">Agreed Price (PHP, Locked After Approval) *</label>
-                    <input ${MONEY_INPUT} id="res-price" required value="${availableCats[0]?.price_php ?? 0}" />
-                  </div>
-                  <div class="field">
-                    <label for="res-fee">Editable Reservation Fee (PHP)</label>
-                    <input ${MONEY_INPUT} id="res-fee" required value="3000" />
-                  </div>
-                  <div class="field">
-                    <label for="res-plan">Payment Plan</label>
-                    <select id="res-plan">
-                      <option value="Installment">Installment</option>
-                      <option value="Full">Full Payment</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="res-release">Target Release Date (Optional if Underage)</label>
-                    <input type="date" id="res-release" />
-                  </div>
-                  <div class="field">
-                    <label for="res-time">Meetup Time</label>
-                    <input type="text" id="res-time" placeholder="e.g., 1:30 PM" />
-                  </div>
-                  <div class="field">
-                    <label for="res-loc">Meetup / Delivery Location</label>
-                    <input type="text" id="res-loc" placeholder="e.g., Gateway Cubao" />
-                  </div>
-                </div>
-                <div style="margin-top:14px; display:flex; gap:18px; align-items:center; flex-wrap:wrap;">
-                  <label style="display:inline-flex; align-items:center; gap:8px; font-weight:500;">
-                    <input type="checkbox" id="res-log-fee" style="width:auto;" />
-                    Also log reservation fee as paid now
-                  </label>
-                  <label style="display:inline-flex; align-items:center; gap:8px; font-weight:500;">
-                    <input type="checkbox" id="res-verify-fee" style="width:auto;" />
-                    Verify &amp; auto-record income immediately
-                  </label>
-                </div>
-                <button type="submit" class="btn btn-primary" style="margin-top:16px;">Confirm Reservation</button>`}
-          </form>
-        ` : ''}
-
-        <section style="padding:28px 0; border-bottom:1px solid var(--border-hairline);">
-          <h2 style="font-size:24px; margin-bottom:16px;">Active Confirmed Reservations (${activeReservations.length})</h2>
-          ${activeReservations.map((r) => `
-            <div class="form-panel" style="margin-bottom:24px;">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--border-hairline);">
-                <div>
-                  <div class="catalog-row-meta" style="margin-bottom:6px;">
-                    <span class="status-label status-reserved">Confirmed</span>
-                    ${r.breed_name ? `<span class="flair-tag">${esc(r.breed_name)}</span>` : ''}
-                    ${!r.release_ready ? `<span class="flair-tag negative">Under ${minDays}d (${r.cat_age_days}d old)</span>` : `<span class="flair-tag positive">Age Ready</span>`}
-                  </div>
-                  <h3 style="font-size:26px;">${esc(r.cat_name)} &rarr; ${esc(r.buyer_name)}</h3>
-                  <div class="muted" style="font-size:13px;">
-                    Contact: ${esc(r.buyer_contact || 'Not provided')} &middot; Reserved: <span class="tabular">${esc(formatDate(r.reserved_at))}</span> (${r.days_since_reserved}d ago) &middot; Plan: ${esc(r.payment_plan)}
-                  </div>
-                </div>
-                <div style="text-align:right;">
-                  <div class="spec-label">Remaining Balance</div>
-                  <div class="period-net ${r.remaining_balance_php === 0 ? 'positive' : ''}" style="font-size:30px;">
-                    ${esc(formatPhp(r.remaining_balance_php))}
-                  </div>
-                  <div class="muted tabular" style="font-size:12px;">
-                    Agreed: ${esc(formatPhp(r.agreed_price_php))} &middot; Verified: ${esc(formatPhp(r.verified_paid_php))} &middot; Pending: ${esc(formatPhp(r.pending_paid_php))}
-                  </div>
-                </div>
-              </div>
-
-              <div class="split-50-50" style="margin-top:18px; gap:28px;">
-                <div>
-                  <h4 style="font-size:16px; margin-bottom:10px;">Meetup / Handover Schedule</h4>
-                  <form class="schedule-form" data-id="${r.id}">
-                    <div class="form-grid">
-                      <div class="field">
-                        <label>Release Date</label>
-                        <input type="date" name="release_date" value="${esc(r.release_date || '')}" required />
-                      </div>
-                      <div class="field">
-                        <label>Time (9AM–4PM)</label>
-                        <input type="text" name="release_time" value="${esc(r.release_time || '')}" placeholder="e.g., 2:00 PM" />
-                      </div>
-                      <div class="field full">
-                        <label>Location / Delivery Details</label>
-                        <input type="text" name="meetup_location" value="${esc(r.meetup_location || '')}" placeholder="Meetup point or courier address" />
-                      </div>
-                    </div>
-                    <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
-                      <button type="submit" class="btn btn-outline btn-sm">Save Schedule</button>
-                      <button type="button" class="btn btn-quiet btn-sm edit-res-btn" data-id="${r.id}">Edit Details</button>
-                      <button type="button" class="btn btn-primary btn-sm complete-res-btn" data-id="${r.id}">Complete Handover</button>
-                      <button type="button" class="btn btn-danger btn-sm refund-cancel-btn" data-id="${r.id}" data-verified="${r.verified_paid_php}">Refund &amp; Cancel</button>
-                    </div>
-                  </form>
-                </div>
-
-                <div>
-                  <h4 style="font-size:16px; margin-bottom:10px;">Payments &amp; Verification</h4>
-                  <form class="payment-form" data-id="${r.id}" style="margin-bottom:14px;">
-                    <div class="form-grid">
-                      <div class="field">
-                        <label>Kind</label>
-                        <select name="payment_kind">
-                          <option value="Reservation Fee">Reservation Fee</option>
-                          <option value="Installment">Installment</option>
-                          <option value="Full Balance">Full Balance</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label>Amount (PHP)</label>
-                        <input ${MONEY_INPUT} name="amount_php" required value="${r.remaining_balance_php > 0 ? esc(Math.min(r.reservation_fee_php || r.remaining_balance_php, r.remaining_balance_php)) : ''}" />
-                      </div>
-                      <div class="field">
-                        <label>Method</label>
-                        <select name="payment_method">
-                          <option value="GCash">GCash</option>
-                          <option value="Bank Transfer">Bank Transfer</option>
-                          <option value="Cash">Cash</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label>Paid Date</label>
-                        <input type="date" name="paid_date" max="${todayLocal()}" value="${todayLocal()}" required />
-                      </div>
-                    </div>
-                    <button type="submit" class="btn btn-outline btn-sm" style="margin-top:10px;" ${r.remaining_balance_php <= 0 ? 'disabled' : ''}>Log Payment</button>
-                  </form>
-
-                  <div class="table-wrap">
-                    <table style="font-size:13px;">
-                      <thead><tr><th>Date</th><th>Kind</th><th class="num-col">Amount</th><th>Status</th><th>Action</th></tr></thead>
-                      <tbody>
-                        ${(r.payments || []).map((p) => `
-                          <tr style="${p.is_void ? 'opacity:0.5;' : ''}">
-                            <td class="tabular">${esc(formatDate(p.paid_date))}</td>
-                            <td>${esc(p.payment_kind)} (${esc(p.payment_method)})</td>
-                            <td class="num-col">${esc(formatPhp(p.amount_php))}</td>
-                            <td>${p.is_void ? 'Voided' : p.verified ? '<span class="positive">Verified</span>' : 'Pending'}</td>
-                            <td>
-                              ${p.is_void
-                                ? '—'
-                                : `<div style="display:flex; gap:6px;">
-                                     ${!p.verified ? `<button type="button" class="btn btn-primary btn-sm verify-pay-btn" data-res="${r.id}" data-pid="${p.id}">Verify</button>` : ''}
-                                     <button type="button" class="btn btn-danger btn-sm void-pay-btn" data-res="${r.id}" data-pid="${p.id}">Void</button>
-                                   </div>`}
-                            </td>
-                          </tr>
-                        `).join('') || '<tr><td colspan="5" class="muted">No payments logged yet.</td></tr>'}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
-              </div>
-            </div>
-          `).join('') || '<p class="muted">No active confirmed reservations.</p>'}
-        </section>
-
-        <section style="padding:28px 0;">
-          <h2 style="font-size:22px; margin-bottom:14px;">Completed &amp; Cancellation History</h2>
-          <div class="mobile-scroll-hint">Swipe horizontally to view all columns.</div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Kitten</th><th>Buyer</th><th>Status</th><th class="num-col">Agreed Price</th><th class="num-col">Verified Collected</th><th class="num-col">Refunded</th><th>Notes / Dates</th><th>Actions</th></tr>
-              </thead>
-              <tbody>
-                ${pastReservations.map((r) => `
-                  <tr>
-                    <td><strong>${esc(r.cat_name)}</strong></td>
-                    <td>${esc(r.buyer_name)}</td>
-                    <td><strong>${esc(r.status)}</strong></td>
-                    <td class="num-col">${esc(formatPhp(r.agreed_price_php))}</td>
-                    <td class="num-col">${esc(formatPhp(r.verified_paid_php))}</td>
-                    <td class="num-col ${r.refunded_amount_php > 0 ? 'negative' : ''}">${esc(formatPhp(r.refunded_amount_php))}</td>
-                    <td class="muted" style="font-size:13px;">
-                      ${r.status === 'Completed' ? `Released ${esc(formatDate(r.release_date) || '—')}` : `${esc(r.cancellation_reason || 'Cancelled')}`}
-                    </td>
-                    <td>
-                      ${r.status === 'Completed'
-                        ? `<div class="tx-actions">
-                             <button type="button" class="btn btn-quiet btn-sm edit-res-btn" data-id="${r.id}">Edit</button>
-                             <button type="button" class="btn btn-outline btn-sm reopen-res-btn" data-id="${r.id}">Undo Handover</button>
-                           </div>`
-                        : '<span class="muted" style="font-size:12px;">—</span>'}
-                    </td>
-                  </tr>
-                `).join('') || '<tr><td colspan="8" class="muted">No completed or cancelled reservations yet.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
+/** Records a new reservation. `catId` is chosen beforehand when the owner came from a cat. */
+export async function openNewReservation({ catId = null, onSaved }) {
+  let cats;
+  let accounts;
+  try {
+    [{ cats }, { accounts }] = await Promise.all([apiFetch('/api/owner/cats'), apiFetch('/api/owner/finances/accounts')]);
+  } catch (err) {
+    await showProblem({ title: 'Could Not Open', message: err.message });
+    return;
+  }
+  const available = cats.filter((c) => c.status === 'Available' && !c.is_archived);
+  if (available.length === 0) {
+    await showProblem({ title: 'No Kitten to Reserve', message: 'None of your cats is Available. Add a kitten, or set its status to Available, under Cats & Litters.' });
+    return;
+  }
+  let made = null;
+  const first = available.find((c) => c.id === catId) || available[0];
+  const feeFor = (price) => (price === null ? DEFAULT_FEE : Math.min(DEFAULT_FEE, price));
+  openForm({
+    title: 'New Reservation',
+    submitLabel: 'Confirm Reservation',
+    className: 'layer-wide',
+    reload: () => onSaved(made),
+    fields: `
+      <div class="form-grid">
+        ${selectField('cat_id', 'Kitten', available.map((c) => [c.id, [c.name, c.breed_name, c.price_php === null ? 'no price yet' : formatPhp(c.price_php)].filter(Boolean).join(', ')]), first.id)}
+        ${field('buyer_name', 'Buyer Name', 'type="text" required maxlength="100" autocomplete="off"')}
+        ${field('buyer_contact', 'Buyer Contact (optional)', 'type="text" maxlength="120" autocomplete="off"', '', 'Phone or Messenger. Only you see it.')}
+        ${selectField('payment_plan', 'Payment Plan', [['Installment', 'Installment'], ['Full', 'Full Payment']])}
+        ${moneyField('agreed_price_php', 'Agreed Price', plainAmount(first.price_php), { required: true })}
+        ${moneyField('reservation_fee_php', 'Expected Reservation Fee', plainAmount(feeFor(first.price_php)), { required: true })}
+        ${field('release_date', 'Handover Date (optional)', 'type="date"')}
+        ${field('release_time', 'Time (optional)', 'type="text" maxlength="40"', '', 'For example 1:30 PM.')}
+        ${field('meetup_location', 'Meetup or Delivery Place (optional)', 'type="text" maxlength="160"', '', '', true)}
       </div>
-    `;
-
-    document.getElementById('toggle-new-res').addEventListener('click', async () => {
-      showCreate = !showCreate;
-      await loadAndRender();
-    });
-
-    if (showCreate && availableCats.length > 0) {
-      document.getElementById('cancel-new-res').addEventListener('click', async () => {
-        showCreate = false;
-        await loadAndRender();
+      <fieldset class="field"><legend>Reservation Fee</legend>
+        ${checkField('log_initial_fee_paid', 'The buyer has already paid it')}
+        <div data-fee hidden>
+          ${selectField('account_id', 'Paid Into', accountOptions(accounts))}
+          ${checkField('verify_initial_fee', 'I have checked that the money arrived. Record it as income now.')}
+          <p class="muted small">Leave this unticked to keep the payment as pending. It counts as income once you verify it.</p>
+        </div>
+      </fieldset>`,
+    onReady: (form) => {
+      form.elements.cat_id.addEventListener('change', () => {
+        const cat = available.find((c) => c.id === Number(form.elements.cat_id.value));
+        form.elements.agreed_price_php.value = plainAmount(cat.price_php);
+        form.elements.reservation_fee_php.value = plainAmount(feeFor(cat.price_php));
       });
-      const catSel = document.getElementById('res-cat');
-      const priceInput = document.getElementById('res-price');
-      catSel.addEventListener('change', () => {
-        const opt = catSel.options[catSel.selectedIndex];
-        priceInput.value = opt.dataset.price || 0;
-      });
-      document.getElementById('new-res-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          await apiFetch('/api/owner/reservations', {
-            method: 'POST',
-            body: {
-              cat_id: Number(catSel.value),
-              buyer_name: document.getElementById('res-buyer').value.trim(),
-              buyer_contact: document.getElementById('res-contact').value.trim(),
-              agreed_price_php: parseMoney(priceInput.value),
-              reservation_fee_php: parseMoney(document.getElementById('res-fee').value),
-              payment_plan: document.getElementById('res-plan').value,
-              release_date: document.getElementById('res-release').value || null,
-              release_time: document.getElementById('res-time').value.trim(),
-              meetup_location: document.getElementById('res-loc').value.trim(),
-              log_initial_fee_paid: document.getElementById('res-log-fee').checked,
-              verify_initial_fee: document.getElementById('res-verify-fee').checked
-            }
-          });
-          showCreate = false;
-          feedback = { ok: true, msg: 'Reservation confirmed.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
+      form.elements.log_initial_fee_paid.addEventListener('change', (e) => { form.querySelector('[data-fee]').hidden = !e.target.checked; });
+    },
+    onSubmit: async (data, { save }) => {
+      const paid = data.has('log_initial_fee_paid');
+      const text = (name) => data.get(name).trim();
+      ({ reservation: made } = await save(RESERVATIONS, {
+        body: {
+          cat_id: Number(data.get('cat_id')), buyer_name: text('buyer_name'), buyer_contact: text('buyer_contact'), payment_plan: data.get('payment_plan'),
+          agreed_price_php: parseMoney(data.get('agreed_price_php')), reservation_fee_php: parseMoney(data.get('reservation_fee_php')),
+          release_date: data.get('release_date') || null, release_time: text('release_time'), meetup_location: text('meetup_location'),
+          log_initial_fee_paid: paid, verify_initial_fee: paid && data.has('verify_initial_fee'), ...(paid ? { account_id: Number(data.get('account_id')) } : {})
         }
-        await loadAndRender();
-      });
+      }));
+      return 'Reservation confirmed.';
     }
+  });
+}
 
-    root.querySelectorAll('.schedule-form').forEach((form) => {
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const fd = new FormData(form);
-        try {
-          await apiFetch(`/api/owner/reservations/${form.dataset.id}/schedule`, {
-            method: 'PATCH',
-            body: {
-              release_date: fd.get('release_date'),
-              release_time: fd.get('release_time'),
-              meetup_location: fd.get('meetup_location')
-            }
-          });
-          feedback = { ok: true, msg: 'Handover schedule updated.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
+/** What needs doing on one reservation, in a few words. */
+function notes(r) {
+  if (r.status === 'Completed') return [`Went home ${formatDate(r.release_date)}`, r.remaining_balance_php > 0 ? `<span class="negative">${esc(formatPhp(r.remaining_balance_php))} was not paid</span>` : ''];
+  if (r.status === 'Cancelled') return [esc(r.cancellation_reason || 'Cancelled'), r.refunded_amount_php > 0 ? `Refunded ${esc(formatPhp(r.refunded_amount_php))}` : ''];
+  return [
+    r.release_date ? `Goes home ${esc(nearDate(r.release_date))}${r.release_time ? ` at ${esc(r.release_time)}` : ''}` : 'No handover date yet',
+    r.flags.awaiting_verification ? `<strong>${esc(formatPhp(r.pending_paid_php))} to verify</strong>` : '',
+    r.flags.ready_for_handover ? '<strong class="positive">Ready for handover</strong>' : '',
+    r.flags.needs_payment ? `Reserved ${r.days_since_reserved} days ago and not fully paid` : '',
+    r.flags.follow_up_due ? `<strong>Follow up: ${esc(r.follow_up_note || nearDate(r.next_follow_up_date))}</strong>` : ''
+  ];
+}
 
-    root.querySelectorAll('.payment-form').forEach((form) => {
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const fd = new FormData(form);
-        try {
-          await apiFetch(`/api/owner/reservations/${form.dataset.id}/payments`, {
-            method: 'POST',
-            body: {
-              payment_kind: fd.get('payment_kind'),
-              amount_php: parseMoney(fd.get('amount_php')),
-              payment_method: fd.get('payment_method'),
-              paid_date: fd.get('paid_date')
-            }
-          });
-          feedback = { ok: true, msg: 'Payment logged. Click Verify to record it into Cash Flow.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
+export async function renderOwnerReservations({ root, state, navigate, isStale }) {
+  const kept = (state.screens.reservations ||= { q: '' });
+  const [{ reservations }, { cats }] = await Promise.all([apiFetch(RESERVATIONS), apiFetch('/api/owner/cats')]);
+  if (isStale()) return;
+  const newFor = Number(new URLSearchParams(window.location.search).get('new')) || null;
 
-    root.querySelectorAll('.verify-pay-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.res}/payments/${btn.dataset.pid}/verify`, {
-            method: 'POST',
-            body: {}
-          });
-          feedback = { ok: true, msg: 'Payment verified and automatically logged as Income.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
+  root.innerHTML = `
+    <div class="container reservations-page">
+      <header class="page-head"><h1>Reservations</h1><button type="button" class="btn btn-primary" data-new>New Reservation</button>
+        <p class="muted">Who reserved which kitten, what they paid, and when it goes home.</p></header>
+      <div class="chip-group" role="group" aria-label="Show" data-presets></div>
+      <div data-tools></div>
+      <div data-list></div>
+    </div>`;
+  const list = root.querySelector('[data-list]');
+  const presets = root.querySelector('[data-presets]');
+  const reservedCats = cats.filter((c) => reservations.some((r) => r.cat_id === c.id));
+  const tools = listTools({
+    box: root.querySelector('[data-tools]'), screen: 'reservations', title: 'Reservation Filters', placeholder: 'Buyer, contact or cat', kept, sorts: SORTS, onChange: () => draw(),
+    spec: [{ key: 'preset', label: 'Show', any: 'Active', options: PRESETS.slice(1) }, { key: 'cat', label: 'Cat', many: true, options: reservedCats.map((c) => [c.id, c.name]) }]
+  });
 
-    root.querySelectorAll('.void-pay-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const reason = await askConfirm({
-          title: 'Void this payment?',
-          message: 'The remaining balance is worked out again without it.',
-          confirmLabel: 'Void Payment',
-          danger: true,
-          input: { label: 'Reason', value: 'Entered by mistake' }
-        });
-        if (reason === false) return;
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.res}/payments/${btn.dataset.pid}`, {
-            method: 'DELETE',
-            body: { reason }
-          });
-          feedback = { ok: true, msg: 'Payment voided and balance recalculated.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
+  function draw() {
+    const { preset = 'active', cat } = tools.filters;
+    const catIds = cat?.split(',').map(Number);
+    const q = tools.q();
+    const others = reservations.filter((r) => (!catIds || catIds.includes(r.cat_id)) && (!q || [r.buyer_name, r.buyer_contact, r.cat_name].some((v) => (v || '').toLowerCase().includes(q))));
+    const shown = others.filter((r) => inPreset(r, preset)).sort((a, b) => (tools.sort.dir === 'asc' ? 1 : -1) * COMPARE[tools.sort.by](a, b) || b.id - a.id);
 
-    root.querySelectorAll('.complete-res-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.id}/complete`, {
-            method: 'POST',
-            body: {}
-          });
-          feedback = { ok: true, msg: 'Handover completed and kitten marked Rehomed.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
+    redraw(presets, PRESETS.map(([key, label]) => {
+      const count = others.filter((r) => inPreset(r, key)).length;
+      return `<button type="button" class="chip ${preset === key ? 'active' : ''}" data-preset="${key}" aria-pressed="${preset === key}">${label} (${count})</button>`;
+    }).join(''));
+    presets.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
+      const { preset: _old, ...rest } = tools.filters;
+      tools.set({ filters: b.dataset.preset === 'active' ? rest : { ...rest, preset: b.dataset.preset } });
+    }));
 
-    root.querySelectorAll('.refund-cancel-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const verified = Number(btn.dataset.verified || 0);
-        const reason = await askConfirm({
-          title: 'Refund and cancel?',
-          message: `This records a ${formatPhp(verified)} refund as an expense and makes the kitten Available again.`,
-          confirmLabel: 'Refund & Cancel',
-          danger: true,
-          input: { label: 'Reason', value: 'Reservation cancelled by owner' }
-        });
-        if (reason === false) return;
-        try {
-          const r = await apiFetch(`/api/owner/reservations/${btn.dataset.id}/refund-cancel`, {
-            method: 'POST',
-            body: { reason, payment_method: 'GCash' }
-          });
-          feedback = { ok: true, msg: `Reservation cancelled. Refunded ${formatPhp(r.refunded_amount_php)} and restored kitten to Available.` };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
-
-    function openEditReservation(r) {
-      const layer = openLayer({
-        title: `Edit Reservation, ${r.cat_name}`,
-        body: `
-            <form id="edit-res-form">
-              <div class="form-grid">
-                <div class="field">
-                  <label for="er-buyer">Buyer Name *</label>
-                  <input type="text" id="er-buyer" required value="${esc(r.buyer_name)}" />
-                </div>
-                <div class="field">
-                  <label for="er-contact">Buyer Contact / Messenger</label>
-                  <input type="text" id="er-contact" value="${esc(r.buyer_contact || '')}" />
-                </div>
-                <div class="field">
-                  <label for="er-price">Agreed Price (PHP) *</label>
-                  <input ${MONEY_INPUT} id="er-price" required value="${esc(r.agreed_price_php)}" />
-                </div>
-                <div class="field">
-                  <label for="er-fee">Reservation Fee (PHP)</label>
-                  <input ${MONEY_INPUT} id="er-fee" required value="${esc(r.reservation_fee_php)}" />
-                </div>
-                <div class="field">
-                  <label for="er-plan">Payment Plan</label>
-                  <select id="er-plan">
-                    <option value="Installment" ${r.payment_plan === 'Installment' ? 'selected' : ''}>Installment</option>
-                    <option value="Full" ${r.payment_plan === 'Full' ? 'selected' : ''}>Full Payment</option>
-                  </select>
-                </div>
-                <div class="field">
-                  <label for="er-release">Release Date ${r.status === 'Completed' ? '*' : '(Optional)'}</label>
-                  <input type="date" id="er-release" ${r.status === 'Completed' ? 'required' : ''} value="${esc(r.release_date || '')}" />
-                </div>
-                <div class="field">
-                  <label for="er-time">Meetup Time</label>
-                  <input type="text" id="er-time" value="${esc(r.release_time || '')}" />
-                </div>
-                <div class="field">
-                  <label for="er-loc">Meetup Location</label>
-                  <input type="text" id="er-loc" value="${esc(r.meetup_location || '')}" />
-                </div>
-                <div class="field full">
-                  <label for="er-notes">Meetup Notes</label>
-                  <textarea id="er-notes">${esc(r.meetup_notes || '')}</textarea>
-                </div>
-              </div>
-              <div style="margin-top:18px; display:flex; gap:10px;">
-                <button type="submit" class="btn btn-primary">Save Changes</button>
-              </div>
-            </form>
-        `
-      });
-
-      document.getElementById('edit-res-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          await apiFetch(`/api/owner/reservations/${r.id}`, {
-            method: 'PATCH',
-            body: {
-              buyer_name: document.getElementById('er-buyer').value.trim(),
-              buyer_contact: document.getElementById('er-contact').value.trim(),
-              agreed_price_php: parseMoney(document.getElementById('er-price').value),
-              reservation_fee_php: parseMoney(document.getElementById('er-fee').value),
-              payment_plan: document.getElementById('er-plan').value,
-              release_date: document.getElementById('er-release').value || null,
-              release_time: document.getElementById('er-time').value.trim(),
-              meetup_location: document.getElementById('er-loc').value.trim(),
-              meetup_notes: document.getElementById('er-notes').value.trim()
-            }
-          });
-          layer.close();
-          feedback = { ok: true, msg: `Updated reservation for ${r.cat_name}.` };
-        } catch (err) {
-          showLayerError(layer, err.message);
-          return;
-        }
-        await loadAndRender();
-      });
-    }
-
-    root.querySelectorAll('.edit-res-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        openEditReservation(reservations.find((r) => r.id === Number(btn.dataset.id)));
-      });
-    });
-
-    root.querySelectorAll('.reopen-res-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.id}/reopen`, { method: 'POST', body: {} });
-          feedback = { ok: true, msg: 'Handover undone. Reservation reopened as Confirmed and kitten marked Reserved.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
-      });
-    });
+    redraw(list, shown.length === 0
+      ? `<div class="empty-note"><p>${reservations.length === 0 ? 'Nobody has reserved a kitten yet.' : 'No reservations here.'}</p>
+          ${reservations.length === 0 ? '<button type="button" class="btn btn-primary" data-first>New Reservation</button>' : tools.isFiltered() ? '<button type="button" class="btn btn-outline" data-reset>Reset Filters</button>' : ''}</div>`
+      : `<ul class="ruled-list reservation-list">${shown.map((r) => `
+          <li class="reservation-row">
+            <div class="ruled-main"><a class="row-link" href="/owner/reservations/${r.id}" data-link="/owner/reservations/${r.id}"><strong>${esc(r.cat_name)}</strong> for ${esc(r.buyer_name)}</a>
+              <span class="ruled-note">${r.status === 'Confirmed' ? '' : `<b class="status-word">${esc(r.status)}</b> `}${notes(r).filter(Boolean).join('. ')}</span></div>
+            <dl class="reservation-money">
+              <div><dt>Agreed price</dt><dd class="tabular">${esc(formatPhp(r.agreed_price_php))}</dd></div>
+              <div><dt>Verified</dt><dd class="tabular">${esc(formatPhp(r.verified_paid_php))}</dd></div>
+              ${r.status === 'Cancelled' ? '' : `<div><dt>Left to pay</dt><dd class="tabular">${r.paid_in_full ? 'Paid in full' : esc(formatPhp(r.remaining_balance_php))}</dd></div>`}
+            </dl>
+          </li>`).join('')}</ul>`);
+    list.querySelector('[data-first]')?.addEventListener('click', () => create());
+    list.querySelector('[data-reset]')?.addEventListener('click', tools.reset);
   }
 
-  await loadAndRender();
+  const create = (catId = null) => openNewReservation({ catId, onSaved: (r) => navigate(`/owner/reservations/${r.id}`) });
+  root.querySelector('[data-new]').addEventListener('click', () => create());
+  draw();
+  if (newFor) {
+    tools.set();
+    create(newFor);
+  }
 }
