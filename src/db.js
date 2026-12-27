@@ -3,9 +3,10 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { bindClock, nowIso } from './clock.js';
 import { backfill, migrateToV4 } from './migrations/v4.js';
+import { migrateToV5 } from './migrations/v5.js';
 import { splitAmountEvenly } from './validators.js';
 
-export const SCHEMA_VERSION = 4;
+export const SCHEMA_VERSION = 5;
 
 // The statements in this file build version 3. A new database gets them first and then takes the
 // same numbered step to version 4 as an existing one, so there is only one definition of each table.
@@ -264,8 +265,7 @@ const addDefaultAccounts = (ownerId, createdAt) => ['GCash', 'Bank Transfer', 'C
     VALUES (${ownerId}, '${kind}', '${kind}', 1, ${createdAt});
 `).join('');
 
-// Every owner starts with one account per payment method. Entries recorded with only a
-// payment method, such as reservation payments, land in that method's default account.
+// How version 3 worked: one account per payment method. Version 5 replaces both triggers.
 const MONEY_TRIGGERS = `
   CREATE TRIGGER IF NOT EXISTS owner_default_accounts AFTER INSERT ON users WHEN NEW.role = 'owner'
   BEGIN ${addDefaultAccounts('NEW.id', 'NEW.created_at')} END;
@@ -591,6 +591,7 @@ export function createDb(dbPath = ':memory:', { clock } = {}) {
     });
   }
   if (version < 4) migrateToV4(db, withTransaction);
+  if (version < 5) migrateToV5(db, withTransaction);
   db.exec('PRAGMA foreign_keys = ON;');
   return db;
 }

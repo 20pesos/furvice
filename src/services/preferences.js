@@ -22,6 +22,7 @@ export function loadPreferences(db, ownerId) {
     hide_amounts: row?.hide_amounts === 1,
     reminders: parsePrefs(row?.reminder_prefs),
     last_account_id: row?.last_account_id ?? null,
+    current_account_id: row?.current_account_id ?? null, // null means all accounts together
     row_version: row?.row_version ?? 0
   };
 }
@@ -40,14 +41,13 @@ export function savePreferences(db, ownerId, body) {
       next.reminders = { ...next.reminders, [type]: Boolean(shown) };
     }
   }
-  if (body.last_account_id !== undefined) {
-    const account = db.prepare('SELECT id FROM accounts WHERE id = ? AND owner_id = ?').get(positiveId(body.last_account_id), ownerId);
-    next.last_account_id = account ? account.id : fail('That account was not found.', 404);
-  }
+  const ownAccount = (id) => db.prepare('SELECT id FROM accounts WHERE id = ? AND owner_id = ?').get(positiveId(id), ownerId)?.id ?? fail('That account was not found.', 404);
+  if (body.last_account_id !== undefined) next.last_account_id = ownAccount(body.last_account_id);
+  if (body.current_account_id !== undefined) next.current_account_id = body.current_account_id === null ? null : ownAccount(body.current_account_id);
   db.prepare(`
-    INSERT INTO owner_preferences (owner_id, timezone, hide_amounts, reminder_prefs, last_account_id, updated_at) VALUES (?, ?, ?, ?, ?, ?)
+    INSERT INTO owner_preferences (owner_id, timezone, hide_amounts, reminder_prefs, last_account_id, current_account_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(owner_id) DO UPDATE SET timezone = excluded.timezone, hide_amounts = excluded.hide_amounts, reminder_prefs = excluded.reminder_prefs,
-      last_account_id = excluded.last_account_id, updated_at = excluded.updated_at, row_version = row_version + 1
-  `).run(ownerId, next.timezone, next.hide_amounts ? 1 : 0, JSON.stringify(next.reminders), next.last_account_id, nowIso(db));
+      last_account_id = excluded.last_account_id, current_account_id = excluded.current_account_id, updated_at = excluded.updated_at, row_version = row_version + 1
+  `).run(ownerId, next.timezone, next.hide_amounts ? 1 : 0, JSON.stringify(next.reminders), next.last_account_id, next.current_account_id, nowIso(db));
   return loadPreferences(db, ownerId);
 }

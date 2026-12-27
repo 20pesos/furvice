@@ -19,7 +19,7 @@ const FAR_DAYS = 30;
 const php = (amount) => formatCentavos(toCentavos(amount));
 
 /** The newest record of each treatment decides what is due next; the ones before it are history. */
-function healthDue(db, ownerId, until) {
+export function healthDue(db, ownerId, until) {
   return db.prepare(`
     SELECT h.id, h.cat_id, h.log_type, h.title, h.administered_date, h.next_due_date, c.name AS cat_name, c.status AS cat_status
     FROM health_logs h JOIN cats c ON c.id = h.cat_id

@@ -41,29 +41,45 @@ const totals = (rows) => {
   return { income_php: toPhp(income), expense_php: toPhp(expense), net_php: toPhp(income - expense), count: rows.length };
 };
 
-export function overview(db, ownerId, today) {
-  const accounts = listAccounts(db, ownerId);
+const PERIOD_DAYS = [30, 7, 1];
+
+/** What came in, what went out and where it went, over the last `days` days. */
+function periodSummary(db, ownerId, filters, today, days) {
+  const from = addDaysIso(today, 1 - days);
+  const { income_php: income, expense_php: expense, net_php: net } = totals(
+    matchingEntries(db, ownerId, { ...filters, status: 'active' }, { from, to: today }, CENTS, 't.id')
+  );
+  return { days, from, to: today, income_php: income, expense_php: expense, cash_margin_php: net, expense_structure: expenseStructure(db, ownerId, filters, { from, to: today }) };
+}
+
+/** The first page. `accountId` keeps every figure to one account; without it all accounts count together. */
+export function overview(db, ownerId, today, accountId = null) {
+  const accounts = listAccounts(db, ownerId).filter((a) => accountId === null || a.id === accountId);
+  const filters = accountId === null ? {} : { account: [accountId] };
+  const own = accountId === null ? '' : 'AND account_id = ?';
+  const ownArgs = accountId === null ? [] : [accountId];
   const cash = sum(accounts, (a) => toCentavos(a.balance_php));
   const starts = { today, last_7_days: addDaysIso(today, -6), last_30_days: addDaysIso(today, -29) };
   const [year, month] = today.split('-').map(Number);
   const monthKeys = [5, 4, 3, 2, 1, 0].map((back) => new Date(Date.UTC(year, month - 1 - back, 1)).toISOString().slice(0, 7));
 
   const allTime = db.prepare(`
-    SELECT tx_type, SUM(${sqlCentavos('amount_php')}) AS cents FROM transactions WHERE owner_id = ? AND is_void = 0 GROUP BY tx_type
-  `).all(ownerId);
+    SELECT tx_type, SUM(${sqlCentavos('amount_php')}) AS cents FROM transactions WHERE owner_id = ? AND is_void = 0 ${own} GROUP BY tx_type
+  `).all(ownerId, ...ownArgs);
   const income = allTime.find((r) => r.tx_type === 'Income')?.cents || 0;
   const expense = allTime.find((r) => r.tx_type === 'Expense')?.cents || 0;
 
   const from = [`${monthKeys[0]}-01`, starts.last_30_days].sort()[0];
   const rows = db.prepare(`
     SELECT tx_type, tx_date, SUM(${sqlCentavos('amount_php')}) AS cents FROM transactions
-    WHERE owner_id = ? AND is_void = 0 AND tx_date BETWEEN ? AND ? GROUP BY tx_type, tx_date
-  `).all(ownerId, from, today);
+    WHERE owner_id = ? AND is_void = 0 AND tx_date BETWEEN ? AND ? ${own} GROUP BY tx_type, tx_date
+  `).all(ownerId, from, today, ...ownArgs);
   const signed = (r) => (r.tx_type === 'Income' ? r.cents : -r.cents);
   const margins = Object.fromEntries(Object.entries(starts).map(([key, start]) => [key, toPhp(sum(rows.filter((r) => r.tx_date >= start), signed))]));
 
   return {
     as_of_date: today,
+    account_id: accountId,
     current_balance_php: toPhp(cash),
     total_income_php: toPhp(income),
     total_expense_php: toPhp(expense),
@@ -71,10 +87,11 @@ export function overview(db, ownerId, today) {
     other_money_php: toPhp(cash - income + expense),
     cash_margin: margins,
     profits: margins, // the same figures under their old name, for existing API clients
-    expense_structure: expenseStructure(db, ownerId),
+    periods: PERIOD_DAYS.map((days) => periodSummary(db, ownerId, filters, today, days)),
+    expense_structure: expenseStructure(db, ownerId, filters),
     month_over_month: monthKeys.map((key) => {
-      const own = rows.filter((r) => r.tx_date.startsWith(key));
-      const [inc, exp] = ['Income', 'Expense'].map((type) => sum(own.filter((r) => r.tx_type === type), (r) => r.cents));
+      const inMonth = rows.filter((r) => r.tx_date.startsWith(key));
+      const [inc, exp] = ['Income', 'Expense'].map((type) => sum(inMonth.filter((r) => r.tx_type === type), (r) => r.cents));
       return { month: key, income: toPhp(inc), expense: toPhp(exp), net_profit: toPhp(inc - exp) };
     })
   };
@@ -131,7 +148,7 @@ export function report(db, ownerId, { filters, dates, today }) {
     by_cat: structure.by_cat,
     cat_share: catShare(db, ownerId, filters, { from, to }),
     accounts: listAccounts(db, ownerId).filter((a) => !filters.account || filters.account.includes(a.id))
-      .map((a) => ({ id: a.id, name: a.name, kind: a.kind, is_archived: a.is_archived === 1, balance_php: a.balance_php })),
+      .map((a) => ({ id: a.id, name: a.name, is_archived: a.is_archived === 1, balance_php: a.balance_php })),
     balance_trend: balanceTrend(db, ownerId, from, to, filters.account || null)
   };
 }

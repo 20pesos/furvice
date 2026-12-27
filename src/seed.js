@@ -34,6 +34,13 @@ export function ensureDefaultTerms(db) {
   if (!db.prepare('SELECT 1 FROM cattery_terms WHERE owner_id IS NULL').get()) addDefaultTerms(db, null, nowIso(db));
 }
 
+/** The three accounts every owner had before version 5, for the test data and older upgrades. */
+export function accountsByMethod(db, ownerId) {
+  const { id, created_at: createdAt } = db.prepare('SELECT id, created_at FROM accounts WHERE owner_id = ?').get(ownerId);
+  db.prepare("UPDATE accounts SET name = 'GCash', kind = 'GCash' WHERE id = ?").run(id);
+  for (const kind of ['Bank Transfer', 'Cash']) inserter(db)('accounts', { owner_id: ownerId, name: kind, kind, is_default: 1, created_at: createdAt });
+}
+
 /** Two co-owners, one platform admin, one visitor, and the shared meetup and delivery terms. */
 export function seedAccounts(db, now) {
   const insert = inserter(db);
@@ -122,6 +129,7 @@ export function seedDatabase(db) {
 
   // 1. Sign-ins and shared terms
   const { hannahId, claireId } = seedAccounts(db, now);
+  for (const ownerId of [hannahId, claireId]) accountsByMethod(db, ownerId);
 
   // 2. Hannah's adults
   const kikiId = addCat(hannahId, {

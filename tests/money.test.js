@@ -70,7 +70,6 @@ test('Accounts, transfers and corrections keep the balance right', async () => {
   await call('DELETE', `/accounts/${savings}`, undefined, { status: 409 });
   await call('PATCH', `/accounts/${savings}`, { is_archived: true });
   await call('POST', '/transactions', expense({ account_id: savings }), { status: 400 });
-  await call('PATCH', `/accounts/${cash.id}`, { is_archived: true }, { status: 400 });
 });
 
 test('An entry follows its account, and keeps it through unrelated edits', async () => {
@@ -233,11 +232,32 @@ test("One owner cannot reach another owner's money", async () => {
   }
 });
 
-test('New owners get their accounts, and reservation payments use them', async () => {
+test('New owners start with one account, and each account keeps its own figures', async () => {
   const google = await app.login('admin', 'admin2026');
   await app.api('POST', '/api/admin/owners', { cookie: google, body: { username: 'fresh', display_name: 'New Owner', password: 'freshcats' } });
   const cookie = await app.login('fresh', 'freshcats');
-  assert.equal((await call('GET', '/accounts', undefined, { cookie })).accounts.length, 3);
+  const own = (method, path, body, options) => call(method, path, body, { cookie, ...options });
+  const [main, ...others] = (await own('GET', '/accounts')).accounts;
+  assert.deepEqual([main.name, others.length], ['Main Account', 0]);
+
+  // Two accounts with records of their own, told apart by name only
+  const { id: second } = await own('POST', '/accounts', { name: 'Show Money', opening_php: 500 });
+  await own('POST', '/transactions', expense({ account_id: main.id, amount_php: 100 }));
+  await own('POST', '/transactions', expense({ account_id: second, amount_php: 30, category: 'Grooming Items', tx_date: addDaysIso(today, -10) }));
+  const view = async (query) => {
+    const s = await own('GET', `/summary${query}`);
+    return [s.current_balance_php, ...s.periods.map((p) => [p.days, p.expense_php, p.expense_structure.by_category.length])];
+  };
+  assert.deepEqual(await view(''), [370, [30, 130, 2], [7, 100, 1], [1, 100, 1]]);
+  assert.deepEqual(await view(`?account=${main.id}`), [-100, [30, 100, 1], [7, 100, 1], [1, 100, 1]]);
+  assert.deepEqual(await view(`?account=${second}`), [470, [30, 30, 1], [7, 0, 0], [1, 0, 0]]);
+  await own('GET', `/summary?account=${(await account('Cash')).id}`, undefined, { status: 404 });
+
+  // The account being looked at is remembered, and has to be one's own
+  const prefer = (id) => app.api('PATCH', '/api/owner/preferences', { cookie, body: { current_account_id: id } });
+  assert.equal((await prefer(second)).data.preferences.current_account_id, second);
+  assert.equal((await prefer((await account('Cash')).id)).status, 404);
+  assert.equal((await prefer(null)).data.preferences.current_account_id, null);
 
   const { transactions } = await call('GET', '/transactions', undefined, { cookie: hannah });
   assert.ok(transactions.filter((t) => t.is_reservation_linked).every((t) => t.account_name === t.payment_method));

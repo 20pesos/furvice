@@ -119,6 +119,12 @@ test('40. A version 3 database keeps every id and centavo, and unclear refunds a
     assert.deepEqual(all('SELECT cat_id, allocated_amount_php AS php FROM transaction_allocations ORDER BY cat_id'), [{ cat_id: 1, php: 16.68 }, { cat_id: 2, php: 16.67 }]);
     assert.deepEqual(all('SELECT reservation_id, linked_transaction_id AS tx, amount_centavos AS cents FROM reservation_refunds'), [{ reservation_id: 1, tx: 11, cents: 100000 }]);
     assert.deepEqual(all('SELECT kind, entity_id FROM review_items'), [{ kind: 'refund-link', entity_id: 2 }]);
+    // Version 5: the accounts stay as they are. Only owners added from now on start with a single one.
+    assert.deepEqual(all('SELECT name, opening_php FROM accounts ORDER BY id'), [
+      { name: 'GCash', opening_php: 0 }, { name: 'Bank Transfer', opening_php: 0 }, { name: 'Cash', opening_php: 100.1 }
+    ]);
+    insert(db, 'users', { id: 2, username: 'bea', display_name: 'Bea', password_hash: 'x', role: 'owner', created_at: NOW });
+    assert.deepEqual(all('SELECT name FROM accounts WHERE owner_id = 2'), [{ name: 'Main Account' }]);
     // Handled dates are not recorded again, and only the entry on its exact date is linked
     assert.deepEqual(all("SELECT effective_due_date AS due, transaction_id AS tx, is_legacy FROM planned_occurrences WHERE state = 'Recorded' ORDER BY ordinal"), [
       { due: '2025-10-31', tx: 13, is_legacy: 0 }, { due: '2025-11-30', tx: null, is_legacy: 1 }, { due: '2025-12-31', tx: null, is_legacy: 1 }

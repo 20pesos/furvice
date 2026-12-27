@@ -18,6 +18,10 @@ const REARING = [
   { age: 84, type: 'Vaccination', title: '4-in-1 Core Booster #2' }
 ];
 const PAYMENT_CATEGORY = { 'Reservation Fee': 'Reservation Fee', Installment: 'Installment', 'Full Balance': 'Full Payment' };
+// Hannah and Claire keep their money apart, and each account has records of its own
+const CATTERY = 'Cattery';
+const VET = 'Vet & Shows';
+const SAVINGS = 'Savings';
 const CLINIC = 'Demo Veterinary Clinic';
 const PET_SHOP = 'Demo Pet Supply';
 const roundTo = (value, step) => Math.round(value / step) * step;
@@ -33,7 +37,7 @@ function openCattery(db, ownerId) {
   const date = (ago) => addDaysIso(today, -ago);
   const stamp = (ago, time = '12:00') => (ago <= 0 ? now : `${date(ago)}T${time}:00.000Z`);
   const accounts = Object.fromEntries(
-    db.prepare('SELECT id, name FROM accounts WHERE owner_id = ?').all(ownerId).map((a) => [a.name, { id: a.id, kind: a.name }])
+    db.prepare('SELECT id, name FROM accounts WHERE owner_id = ?').all(ownerId).map((a) => [CATTERY, a.id])
   );
   const cats = [];
   const events = [];
@@ -69,12 +73,10 @@ function openCattery(db, ownerId) {
     return id;
   }
 
-  function addAccount(name, kind, opening) {
-    accounts[name] = { id: insert('accounts', { owner_id: ownerId, name, kind, opening_php: opening, created_at: stamp(300) }), kind };
-  }
-
+  /** The first account is there already, so it is only renamed. */
   function setAccount(name, opening, lowBalance = null) {
-    db.prepare('UPDATE accounts SET opening_php = ?, low_balance_php = ? WHERE id = ?').run(opening, lowBalance, accounts[name].id);
+    if (name in accounts) db.prepare('UPDATE accounts SET name = ?, opening_php = ?, low_balance_php = ? WHERE id = ?').run(name, opening, lowBalance, accounts[name]);
+    else accounts[name] = insert('accounts', { owner_id: ownerId, name, kind: 'Cash', opening_php: opening, low_balance_php: lowBalance, created_at: stamp(300) });
   }
 
   // The cats eating at home that day: adults, and kittens from four weeks old until handover
@@ -85,7 +87,7 @@ function openCattery(db, ownerId) {
     const mode = group ? 'Group of Cats' : shared === 'all' ? 'All Cats' : shared.length > 0 ? 'One Cat' : 'Unassigned';
     const catIds = (shared === 'all' ? catsAtHome(ago) : shared).map((c) => c.id);
     const value = {
-      tx_type: type, amount_php: amount, category, payment_method: accounts[account].kind, account_id: accounts[account].id,
+      tx_type: type, amount_php: amount, category, payment_method: 'Cash', account_id: accounts[account],
       payee, tx_date: date(ago), tx_time: ago === 0 ? '' : time, place, description, grouping_mode: mode, group_id: group
     };
     const id = insert('transactions', {
@@ -114,7 +116,7 @@ function openCattery(db, ownerId) {
   function move(ago, from, to, amount, note, debt = null) {
     at(ago, () => insert('money_moves', {
       owner_id: ownerId, kind: debt ? 'Debt' : 'Transfer', amount_php: amount,
-      from_account_id: from && accounts[from].id, to_account_id: to && accounts[to].id,
+      from_account_id: from && accounts[from], to_account_id: to && accounts[to],
       debt_id: debt?.id ?? null, debt_effect: debt?.effect ?? null, tx_date: date(ago), note, created_at: stamp(ago)
     }));
   }
@@ -145,13 +147,13 @@ function openCattery(db, ownerId) {
       });
     });
 
-    const pay = (ago, kind, amount, method, notes, verified = true) => at(ago, () => {
+    const pay = (ago, kind, amount, notes, verified = true) => at(ago, () => {
       const txId = verified ? writeEntry(ago, {
-        type: 'Income', account: method, amount, category: PAYMENT_CATEGORY[kind], cats: [cat],
+        type: 'Income', account: CATTERY, amount, category: PAYMENT_CATEGORY[kind], cats: [cat],
         description: `${kind} for ${cat.name} (${r.buyer})`
       }).id : null;
       const id = insert('reservation_payments', {
-        reservation_id: reservationId, owner_id: ownerId, payment_kind: kind, amount_php: amount, payment_method: method,
+        reservation_id: reservationId, owner_id: ownerId, payment_kind: kind, amount_php: amount, payment_method: 'Cash', account_id: accounts[CATTERY],
         paid_date: date(ago), verified: verified ? 1 : 0, verified_at: verified ? stamp(ago) : null,
         linked_transaction_id: txId, notes, created_at: stamp(ago)
       });
@@ -160,17 +162,17 @@ function openCattery(db, ownerId) {
       }
     });
 
-    pay(r.reserved, 'Reservation Fee', r.fee, r.feeMethod || 'GCash', 'Initial reservation fee', !r.feePending);
+    pay(r.reserved, 'Reservation Fee', r.fee, 'Initial reservation fee', !r.feePending);
     let paid = r.fee;
-    for (const [ago, amount, method] of r.installments || []) {
-      pay(ago, 'Installment', amount, method, 'Installment');
+    for (const [ago, amount] of r.installments || []) {
+      pay(ago, 'Installment', amount, 'Installment');
       paid += amount;
     }
 
     if (r.cancelled) {
       at(r.cancelled.ago, () => {
         const { id } = writeEntry(r.cancelled.ago, {
-          account: r.feeMethod || 'GCash', amount: r.fee, category: 'Refund', cats: [cat],
+          account: CATTERY, amount: r.fee, category: 'Refund', cats: [cat],
           description: `Reservation refund for ${cat.name} (${r.buyer})`
         });
         audit(r.cancelled.ago, 'reservation', reservationId, 'REFUND_CANCEL',
@@ -179,9 +181,9 @@ function openCattery(db, ownerId) {
       });
     }
     if (!r.done) return;
-    if (r.price > paid) pay(r.release, 'Full Balance', r.price - paid, r.balanceMethod || 'Bank Transfer', 'Settled at handover');
+    if (r.price > paid) pay(r.release, 'Full Balance', r.price - paid, 'Settled at handover');
     spend(r.release, {
-      account: 'GCash', amount: 650, category: 'Buyer Freebies', cats: [cat], time: '09:30', payee: PET_SHOP,
+      account: CATTERY, amount: 650, category: 'Buyer Freebies', cats: [cat], time: '09:30', payee: PET_SHOP,
       description: `Starter kit for ${cat.name}: carrier pad, kibble and a toy`
     });
     at(r.release, () => audit(r.release, 'reservation', reservationId, 'COMPLETE_HANDOVER',
@@ -218,10 +220,10 @@ function openCattery(db, ownerId) {
     });
 
     const visit = (age, amount, category, description, extra) => {
-      if (age <= born) spend(born - age, { account: 'Bank Transfer', amount, category, group, cats: litter, description, time: '10:20', ...extra });
+      if (age <= born) spend(born - age, { account: CATTERY, amount, category, group, cats: litter, description, time: '10:20', ...extra });
     };
     spend(born + 24, {
-      account: 'Cash', amount: 1500, category: 'Vet Care', cats: [mother], time: '10:20', place: CLINIC, payee: CLINIC,
+      account: VET, amount: 1500, category: 'Vet Care', cats: [mother], time: '10:20', place: CLINIC, payee: CLINIC,
       description: `${mother.name}: prenatal ultrasound and vitamins`
     });
     visit(56, 750 * litter.length, 'Vet Care', 'First 4-in-1 shots and deworming', { place: CLINIC, payee: CLINIC });
@@ -238,12 +240,12 @@ function openCattery(db, ownerId) {
   const row = (table, values) => insert(table, { owner_id: ownerId, ...values });
   /** An entry as templates and planned payments store it. */
   const savedEntry = ({ account, amount = null, category, description = '', payee = '', place = '', labels = [], group = null, mode = 'Unassigned' }) => JSON.stringify({
-    tx_type: 'Expense', amount_php: amount, category, payment_method: accounts[account].kind, account_id: accounts[account].id,
+    tx_type: 'Expense', amount_php: amount, category, payment_method: 'Cash', account_id: accounts[account],
     payee, place, description, grouping_mode: mode, group_id: group, cat_id: null, label_ids: labels
   });
 
   return {
-    today, date, stamp, addCat, addGroup, addAccount, setAccount, catsAtHome, spend, earn, repeat, move, health, raiseLitter, row, savedEntry, finish, insert
+    today, date, stamp, addCat, addGroup, setAccount, catsAtHome, spend, earn, repeat, move, health, raiseLitter, row, savedEntry, finish, insert
   };
 }
 
@@ -258,10 +260,9 @@ const buyer = (name, number) => ({ buyer: name, contact: `0900 000 ${String(numb
 /** Hannah: the larger home, with three litters sold, one ready to go and one growing up. */
 function seedHannah(db, ownerId) {
   const c = openCattery(db, ownerId);
-  c.setAccount('GCash', 14000, 3000);
-  c.setAccount('Bank Transfer', 62000);
-  c.setAccount('Cash', 8000);
-  c.addAccount('Savings', 'Bank Transfer', 15000);
+  c.setAccount(CATTERY, 76000, 10000);
+  c.setAccount(VET, 8000, 2000);
+  c.setAccount(SAVINGS, 15000);
 
   const label = (name, color) => c.row('labels', { name, color });
   const show = label('Cat Show', '#2F6DB0');
@@ -305,7 +306,7 @@ function seedHannah(db, ownerId) {
       { name: 'Churro', breed_name: 'Scottish Fold', color: 'Brown Tabby', sex: 'Male', price_php: 22000, personality: 'Brave climber who sleeps anywhere warm.',
         sale: { ...buyer('Bea Santos', 1), reserved: 222, release: 200, fee: 4000, place: 'Vertis North', done: true } },
       { name: 'Latte', breed_name: 'Scottish Straight', color: 'Lilac', sex: 'Female', price_php: 17000, personality: 'Soft-voiced and patient with children.',
-        sale: { ...buyer('Marco Villanueva', 2), reserved: 215, release: 196, fee: 3500, plan: 'Installment', installments: [[206, 6500, 'GCash']], balanceMethod: 'Cash', place: 'UP Town Center Katipunan', done: true } },
+        sale: { ...buyer('Marco Villanueva', 2), reserved: 215, release: 196, fee: 3500, plan: 'Installment', installments: [[206, 6500]], place: 'UP Town Center Katipunan', done: true } },
       { name: 'Dango', breed_name: 'Scottish Fold', color: 'Cream Tabby', sex: 'Male', price_php: 21500, personality: 'Follows people from room to room.',
         sale: { ...buyer('Trisha Lim', 3), reserved: 207, release: 191, fee: 4000, place: 'Vertis North', time: '3:00 PM', done: true } }
     ]
@@ -318,9 +319,9 @@ function seedHannah(db, ownerId) {
       { name: 'Peanut', breed_name: 'British Shorthair', color: 'Fawn', sex: 'Male', price_php: 19000, personality: 'First to the food bowl, first to purr.',
         sale: { ...buyer('Paolo Garcia', 4), reserved: 142, release: 121, fee: 4000, place: 'Vertis North', done: true } },
       { name: 'Nori', breed_name: 'British Shorthair', color: 'Black', sex: 'Female', price_php: 18500, personality: 'Thoughtful and a little shy at first.',
-        sale: { ...buyer('Camille Tan', 5), reserved: 133, release: 112, fee: 3500, plan: 'Installment', installments: [[126, 5000, 'GCash'], [119, 5000, 'GCash']], place: 'Ortigas Center', done: true } },
+        sale: { ...buyer('Camille Tan', 5), reserved: 133, release: 112, fee: 3500, plan: 'Installment', installments: [[126, 5000], [119, 5000]], place: 'Ortigas Center', done: true } },
       { name: 'Toffee', breed_name: 'British Shorthair', color: 'Cinnamon', sex: 'Female', price_php: 19500, personality: 'Lap cat in training.',
-        sale: { ...buyer('Jerome Aquino', 6), reserved: 129, release: 117, fee: 4000, balanceMethod: 'Cash', place: 'UP Town Center Katipunan', done: true } },
+        sale: { ...buyer('Jerome Aquino', 6), reserved: 129, release: 117, fee: 4000, place: 'UP Town Center Katipunan', done: true } },
       { name: 'Olive', breed_name: 'British Shorthair', color: 'Blue', sex: 'Female', price_php: 20000, personality: 'Neat, tidy and fond of boxes.',
         sale: { ...buyer('Nicole Ramos', 7), reserved: 118, release: 98, fee: 4000, place: 'Vertis North', done: true } }
     ]
@@ -335,7 +336,7 @@ function seedHannah(db, ownerId) {
         cancelledSale: { ...buyer('Kevin Ocampo', 8), reserved: 24, release: 6, fee: 3000, place: 'Vertis North', cancelled: { ago: 13, reason: 'Buyer is moving to a home that does not allow pets.' } } },
       { name: 'Matcha', breed_name: 'Scottish Fold', color: 'Silver Shaded', sex: 'Male', price_php: 23000,
         personality: 'Calm observer, enjoys afternoon window naps and gentle brushing.', medical_notes: 'Private note: Mild tear staining monitored; normal appetite.',
-        sale: { ...buyer('Rafael Mendoza', 9), reserved: 10, release: -2, time: '2:30 PM', fee: 5000, plan: 'Installment', installments: [[3, 8000, 'Bank Transfer']],
+        sale: { ...buyer('Rafael Mendoza', 9), reserved: 10, release: -2, time: '2:30 PM', fee: 5000, plan: 'Installment', installments: [[3, 8000]],
           place: 'UP Town Center Katipunan', notes: 'Balance payable by bank transfer or cash at meetup.' } },
       { name: 'Sesame', breed_name: 'Scottish Straight', color: 'Blue Solid', sex: 'Male', price_php: 17500,
         personality: 'Bold and friendly; greets every guest at the door.', medical_notes: 'Private note: Handed over healthy.',
@@ -351,7 +352,7 @@ function seedHannah(db, ownerId) {
         personality: 'Curious and vocal at mealtime.', medical_notes: 'Private note: Under 90 days, hold until 3 months old.' },
       { name: 'Waffles', breed_name: 'Munchkin', color: 'Golden Tabby', sex: 'Male', price_php: 18000,
         personality: 'Affectionate sleeper; purrs immediately when picked up.', medical_notes: 'Private note: Under 90 days, hold until 3 months old.',
-        sale: { ...buyer('Andrea Cruz', 11), reserved: 4, release: -24, time: '10:30 AM', fee: 4000, feePending: true, place: 'Vertis North', notes: 'Checking the GCash reference before confirming.' } },
+        sale: { ...buyer('Andrea Cruz', 11), reserved: 4, release: -24, time: '10:30 AM', fee: 4000, feePending: true, place: 'Vertis North', notes: 'Checking the payment reference before confirming.' } },
       { name: 'Maple', breed_name: 'Munchkin', color: 'Blue Cream', sex: 'Female', price_php: 19000,
         personality: 'Tiny explorer who tests every shelf.', medical_notes: 'Private note: Smallest of the litter, gaining well.' }
     ]
@@ -370,66 +371,64 @@ function seedHannah(db, ownerId) {
   // Regular shopping. Amounts follow the number of cats at home that day.
   const heads = (ago) => c.catsAtHome(ago).length;
   c.repeat(11, 28, 298, (ago) => ({
-    account: 'Bank Transfer', amount: roundTo(1150 + heads(ago) * 125, 10), category: 'Food - Dry', cats: 'all', time: '15:40', payee: PET_SHOP, description: 'Kitten and adult kibble, monthly sacks'
+    account: CATTERY, amount: roundTo(1150 + heads(ago) * 125, 10), category: 'Food - Dry', cats: 'all', time: '15:40', payee: PET_SHOP, description: 'Kitten and adult kibble, monthly sacks'
   }));
   c.repeat(4, 14, 298, (ago, i) => ({
-    account: 'GCash', amount: roundTo(560 + heads(ago) * 72 + (i % 3) * 35, 5), category: 'Food - Wet', cats: 'all', time: '16:45', payee: PET_SHOP, description: 'Wet food pouches'
+    account: CATTERY, amount: roundTo(560 + heads(ago) * 72 + (i % 3) * 35, 5), category: 'Food - Wet', cats: 'all', time: '16:45', payee: PET_SHOP, description: 'Wet food pouches'
   }));
   c.repeat(0, 34, 298, (ago, i) => ({
-    account: 'Cash', amount: 285 + (i % 4) * 45, category: 'Food - Treats', cats: 'all', time: '10:05', payee: PET_SHOP, description: 'Freeze-dried treats'
+    account: VET, amount: 285 + (i % 4) * 45, category: 'Food - Treats', cats: 'all', time: '10:05', payee: PET_SHOP, description: 'Freeze-dried treats'
   }));
   c.repeat(16, 30, 298, (ago, i) => ({
-    account: 'GCash', amount: 560 + (i % 3) * 65, category: 'Cleaning Supplies', time: '09:20', payee: 'Demo Home Supply', description: 'Pet-safe disinfectant, wipes and trash bags'
+    account: CATTERY, amount: 560 + (i % 3) * 65, category: 'Cleaning Supplies', time: '09:20', payee: 'Demo Home Supply', description: 'Pet-safe disinfectant, wipes and trash bags'
   }));
   c.repeat(27, 52, 298, (ago, i) => ({
-    account: 'GCash', amount: 480 + (i % 2) * 170, category: 'Grooming Items', cats: 'all', time: '13:15', payee: PET_SHOP, description: i % 2 ? 'Brushes and nail clippers' : 'Shampoo and ear cleaner'
+    account: CATTERY, amount: 480 + (i % 2) * 170, category: 'Grooming Items', cats: 'all', time: '13:15', payee: PET_SHOP, description: i % 2 ? 'Brushes and nail clippers' : 'Shampoo and ear cleaner'
   }));
 
   // One-off costs and other income
-  c.spend(150, { account: 'Cash', amount: 3600, category: 'Vet Care', time: '09:50', place: CLINIC, payee: CLINIC, description: 'Annual boosters for Kiki, Mochi and Truffle' });
-  c.spend(143, { account: 'Cash', amount: 2350, category: 'Vet Care', labels: [emergency], time: '20:10', place: CLINIC, payee: CLINIC, description: 'After-hours visit: Nori, upset stomach' });
-  c.spend(180, { account: 'Cash', amount: 950, category: 'Vet Care', cats: [bruno], time: '11:00', place: CLINIC, payee: CLINIC, description: 'Bruno: weight and dental check' });
-  c.spend(62, { account: 'GCash', amount: 1250, category: 'Vet Care', time: '17:30', payee: CLINIC, description: 'Deworming tablets for the adults' });
-  c.spend(66, { account: 'GCash', amount: 1890, category: 'Other Expense', labels: [nursery], time: '18:20', payee: 'Demo Home Supply', description: 'Heating pad and kitten scale' });
-  c.spend(9, { account: 'Cash', amount: 1500, category: 'Vet Care', cats: [mochi], time: '10:40', place: CLINIC, payee: CLINIC, description: 'Mochi: prenatal ultrasound and vitamins' });
-  c.spend(32, { account: 'GCash', amount: 1245, category: 'Food - Wet', cats: 'all', time: '16:47', payee: PET_SHOP, description: 'Wet food pouches', voided: 'Entered twice' });
-  c.spend(52, { account: 'GCash', amount: 2500, category: 'Other Expense', cats: [bruno], labels: [show], time: '12:00', payee: 'Demo Cat Fanciers Club', description: 'Cat show entry fee for Bruno' });
-  c.spend(47, { account: 'Cash', amount: 780, category: 'Grooming Items', cats: [bruno], labels: [show], time: '08:15', payee: PET_SHOP, description: 'Show grooming kit' });
-  c.spend(46, { account: 'Cash', amount: 640, category: 'Other Expense', cats: [bruno], labels: [show], time: '07:30', description: 'Transport and parking for the cat show' });
-  c.earn(46, { account: 'Cash', amount: 3000, category: 'Other Income', labels: [show], time: '17:00', payee: 'Demo Cat Fanciers Club', description: 'Cat show prize, Best British Shorthair' });
-  c.earn(160, { account: 'Bank Transfer', amount: 6000, category: 'Other Income', time: '14:00', payee: 'Demo Partner Cattery', description: 'Stud service, Bruno' });
-  c.earn(78, { account: 'GCash', amount: 1200, category: 'Other Income', time: '11:25', description: 'Sold spare carrier and scratching post' });
+  c.spend(150, { account: VET, amount: 3600, category: 'Vet Care', time: '09:50', place: CLINIC, payee: CLINIC, description: 'Annual boosters for Kiki, Mochi and Truffle' });
+  c.spend(143, { account: VET, amount: 2350, category: 'Vet Care', labels: [emergency], time: '20:10', place: CLINIC, payee: CLINIC, description: 'After-hours visit: Nori, upset stomach' });
+  c.spend(180, { account: VET, amount: 950, category: 'Vet Care', cats: [bruno], time: '11:00', place: CLINIC, payee: CLINIC, description: 'Bruno: weight and dental check' });
+  c.spend(62, { account: CATTERY, amount: 1250, category: 'Vet Care', time: '17:30', payee: CLINIC, description: 'Deworming tablets for the adults' });
+  c.spend(66, { account: CATTERY, amount: 1890, category: 'Other Expense', labels: [nursery], time: '18:20', payee: 'Demo Home Supply', description: 'Heating pad and kitten scale' });
+  c.spend(9, { account: VET, amount: 1500, category: 'Vet Care', cats: [mochi], time: '10:40', place: CLINIC, payee: CLINIC, description: 'Mochi: prenatal ultrasound and vitamins' });
+  c.spend(32, { account: CATTERY, amount: 1245, category: 'Food - Wet', cats: 'all', time: '16:47', payee: PET_SHOP, description: 'Wet food pouches', voided: 'Entered twice' });
+  c.spend(52, { account: CATTERY, amount: 2500, category: 'Other Expense', cats: [bruno], labels: [show], time: '12:00', payee: 'Demo Cat Fanciers Club', description: 'Cat show entry fee for Bruno' });
+  c.spend(47, { account: VET, amount: 780, category: 'Grooming Items', cats: [bruno], labels: [show], time: '08:15', payee: PET_SHOP, description: 'Show grooming kit' });
+  c.spend(46, { account: VET, amount: 640, category: 'Other Expense', cats: [bruno], labels: [show], time: '07:30', description: 'Transport and parking for the cat show' });
+  c.earn(46, { account: VET, amount: 3000, category: 'Other Income', labels: [show], time: '17:00', payee: 'Demo Cat Fanciers Club', description: 'Cat show prize, Best British Shorthair' });
+  c.earn(160, { account: CATTERY, amount: 6000, category: 'Other Income', time: '14:00', payee: 'Demo Partner Cattery', description: 'Stud service, Bruno' });
+  c.earn(78, { account: CATTERY, amount: 1200, category: 'Other Income', time: '11:25', description: 'Sold spare carrier and scratching post' });
 
   // Payments that repeat
   const plan = (values) => c.row('planned_payments', { every: 1, done_count: 0, is_automatic: 0, created_at: c.stamp(299), ...values });
   const powerDates = { frequency: 'Monthly', every: 1, start_date: c.date(290), done_count: 0, end_date: null, end_count: null };
   const powerDue = slotsUntil(powerDates, 0, c.today);
-  const power = { account: 'Bank Transfer', amount: 1380, category: 'Other Expense', payee: 'Demo Electric Company', description: 'Kitten room electricity share' };
+  const power = { account: CATTERY, amount: 1380, category: 'Other Expense', payee: 'Demo Electric Company', description: 'Kitten room electricity share' };
   const powerId = plan({ name: 'Kitten room electricity', entry: c.savedEntry(power), frequency: 'Monthly', start_date: powerDates.start_date, done_count: powerDue.length, is_automatic: 1 });
   for (const { date } of powerDue) c.spend((Date.parse(c.today) - Date.parse(date)) / 86400000, { ...power, planned: powerId });
 
-  const sand = { account: 'GCash', amount: 1450, category: 'Potty Litter', payee: PET_SHOP, description: 'Unscented tofu litter, 6 bags' };
+  const sand = { account: CATTERY, amount: 1450, category: 'Potty Litter', payee: PET_SHOP, description: 'Unscented tofu litter, 6 bags' };
   const sandId = plan({ name: 'Litter order', entry: c.savedEntry(sand), frequency: 'Weekly', every: 3, start_date: c.date(294), done_count: 14 });
   c.repeat(21, 21, 294, () => ({ ...sand, cats: 'all', time: '09:15', planned: sandId }));
   plan({
     name: 'Anti-rabies for Kiki and Otis', frequency: 'Once', start_date: c.date(-5), created_at: c.stamp(14),
-    entry: c.savedEntry({ account: 'Cash', amount: 1300, category: 'Vet Care', payee: CLINIC, place: CLINIC, description: 'Annual anti-rabies shots' })
+    entry: c.savedEntry({ account: VET, amount: 1300, category: 'Vet Care', payee: CLINIC, place: CLINIC, description: 'Annual anti-rabies shots' })
   });
 
   // Money between accounts
-  for (const [ago, amount] of [[262, 3000], [40, 2000]]) c.move(ago, 'GCash', 'Cash', amount, 'Cash for vet visits');
-  for (const ago of [190, 160, 130, 95, 65, 35, 5]) c.move(ago, 'Bank Transfer', 'Savings', 5000, 'Monthly savings');
-  for (const ago of [264, 236, 176, 90, 56, 29]) c.move(ago, 'Bank Transfer', 'GCash', 6000, 'Top-up for supplies');
-  c.move(115, 'Cash', 'Bank Transfer', 15000, 'Deposited the cash from handovers');
+  for (const [ago, amount] of [[262, 3000], [155, 5000], [70, 3000], [40, 2000]]) c.move(ago, CATTERY, VET, amount, 'Set aside for vet visits');
+  for (const ago of [190, 160, 130, 95, 65, 35, 5]) c.move(ago, CATTERY, SAVINGS, 5000, 'Monthly savings');
 
   const debt = (values) => c.row('debts', { created_at: `${values.debt_date}T12:00:00.000Z`, ...values });
   const sister = debt({ direction: 'Borrowed', person: 'Claire Reyes', note: 'Deposit for the kitten room aircon', debt_date: c.date(245), due_date: c.date(185), status: 'Paid' });
-  c.move(245, null, 'Bank Transfer', 8000, 'Deposit for the kitten room aircon', { id: sister, effect: 'Increase' });
-  c.move(199, 'Bank Transfer', null, 8000, '', { id: sister, effect: 'Repay' });
-  c.spend(243, { account: 'Bank Transfer', amount: 11500, category: 'Other Expense', time: '13:40', payee: 'Demo Home Supply', description: 'Aircon unit for the kitten room' });
+  c.move(245, null, CATTERY, 8000, 'Deposit for the kitten room aircon', { id: sister, effect: 'Increase' });
+  c.move(199, CATTERY, null, 8000, '', { id: sister, effect: 'Repay' });
+  c.spend(243, { account: CATTERY, amount: 11500, category: 'Other Expense', time: '13:40', payee: 'Demo Home Supply', description: 'Aircon unit for the kitten room' });
   const cousin = debt({ direction: 'Lent', person: 'Joana Reyes', note: 'Pet taxi fare and carrier', debt_date: c.date(45), due_date: c.date(-6), status: 'Open' });
-  c.move(45, 'GCash', null, 3000, 'Pet taxi fare and carrier', { id: cousin, effect: 'Increase' });
-  c.move(19, null, 'GCash', 1000, '', { id: cousin, effect: 'Repay' });
+  c.move(45, CATTERY, null, 3000, 'Pet taxi fare and carrier', { id: cousin, effect: 'Increase' });
+  c.move(19, null, CATTERY, 1000, '', { id: cousin, effect: 'Repay' });
 
   // Budgets, goals and templates
   const food = ['Food - Wet', 'Food - Dry', 'Food - Treats'];
@@ -449,9 +448,9 @@ function seedHannah(db, ownerId) {
   goal('Travel carriers', 4500, 200, [[200, 1500], [170, 1500], [140, 1500]], { status: 'Reached' });
 
   const template = (name, entry) => c.row('templates', { name, entry: c.savedEntry(entry) });
-  template('Vet visit', { account: 'Cash', category: 'Vet Care', payee: CLINIC, place: CLINIC });
-  template('Wet food refill', { account: 'GCash', amount: 1250, category: 'Food - Wet', payee: PET_SHOP, description: 'Wet food pouches', mode: 'All Cats' });
-  template('Buyer starter kit', { account: 'GCash', amount: 650, category: 'Buyer Freebies', payee: PET_SHOP, description: 'Carrier pad, kibble and a toy' });
+  template('Vet visit', { account: VET, category: 'Vet Care', payee: CLINIC, place: CLINIC });
+  template('Wet food refill', { account: CATTERY, amount: 1250, category: 'Food - Wet', payee: PET_SHOP, description: 'Wet food pouches', mode: 'All Cats' });
+  template('Buyer starter kit', { account: CATTERY, amount: 650, category: 'Buyer Freebies', payee: PET_SHOP, description: 'Carrier pad, kibble and a toy' });
 
   c.finish();
 }
@@ -459,9 +458,8 @@ function seedHannah(db, ownerId) {
 /** Claire: a smaller Ragdoll home. Hannah never sees these records. */
 function seedClaire(db, ownerId) {
   const c = openCattery(db, ownerId);
-  c.setAccount('GCash', 14000, 2000);
-  c.setAccount('Bank Transfer', 32000);
-  c.setAccount('Cash', 6000);
+  c.setAccount(CATTERY, 46000, 5000);
+  c.setAccount(VET, 6000);
 
   const snow = parent(c.addCat(adult({
     name: 'Snow', breed_name: 'Ragdoll', color: 'Blue Bicolor', sex: 'Female', born: 1090, pedigree_info: 'Registered dam',
@@ -480,7 +478,7 @@ function seedClaire(db, ownerId) {
       { name: 'Cloud', breed_name: 'Ragdoll', color: 'Lilac Bicolor', sex: 'Female', price_php: 27000, personality: 'Dreamy and slow to startle.',
         sale: { ...buyer('Isabel Navarro', 21), reserved: 204, release: 184, fee: 5000, place: 'BGC High Street', done: true } },
       { name: 'Bella', breed_name: 'Ragdoll', color: 'Seal Bicolor', sex: 'Female', price_php: 26500, personality: 'Greets everyone with a chirp.',
-        sale: { ...buyer('Luis Fernandez', 22), reserved: 198, release: 180, fee: 5000, plan: 'Installment', installments: [[189, 8000, 'GCash']], place: 'Ayala Triangle', done: true } },
+        sale: { ...buyer('Luis Fernandez', 22), reserved: 198, release: 180, fee: 5000, plan: 'Installment', installments: [[189, 8000]], place: 'Ayala Triangle', done: true } },
       { name: 'Simba', breed_name: 'Ragdoll', color: 'Flame Point', sex: 'Male', price_php: 25000, personality: 'Playful until exactly 9 PM.',
         sale: { ...buyer('Grace Uy', 23), reserved: 187, release: 172, fee: 5000, place: 'BGC High Street', time: '4:00 PM', done: true } }
     ]
@@ -491,7 +489,7 @@ function seedClaire(db, ownerId) {
       { name: 'Misty', breed_name: 'Ragdoll', color: 'Blue Bicolor', sex: 'Female', price_php: 27000, shared: true, personality: 'Floppy and gentle; loves quiet rooms.', medical_notes: 'Claire private note: Clear vet check.' },
       { name: 'Casper', breed_name: 'Ragdoll', color: 'Seal Mitted', sex: 'Male', price_php: 25500, personality: 'Sweet-tempered and follows owners around.', medical_notes: 'Claire private note: Clear vet check.' },
       { name: 'Pearl', breed_name: 'Ragdoll', color: 'Lilac Point', sex: 'Female', price_php: 26000, personality: 'Quiet, curious and very soft.', medical_notes: 'Claire private note: Clear vet check.',
-        sale: { ...buyer('Miguel Torres', 24), reserved: 15, release: -4, time: '1:00 PM', fee: 5000, plan: 'Installment', installments: [[6, 10000, 'Bank Transfer']], place: 'BGC High Street' } }
+        sale: { ...buyer('Miguel Torres', 24), reserved: 15, release: -4, time: '1:00 PM', fee: 5000, plan: 'Installment', installments: [[6, 10000]], place: 'BGC High Street' } }
     ]
   });
   c.addGroup('Kittens at Home', '', 60, kittens);
@@ -501,17 +499,16 @@ function seedClaire(db, ownerId) {
   }
 
   const heads = (ago) => c.catsAtHome(ago).length;
-  c.repeat(13, 28, 298, (ago) => ({ account: 'Bank Transfer', amount: roundTo(1300 + heads(ago) * 220, 10), category: 'Food - Dry', cats: 'all', time: '18:10', payee: PET_SHOP, description: 'High-protein kibble' }));
-  c.repeat(6, 28, 298, (ago) => ({ account: 'GCash', amount: roundTo(500 + heads(ago) * 110, 10), category: 'Food - Wet', cats: 'all', time: '18:15', payee: PET_SHOP, description: 'Wet food trays' }));
-  c.repeat(10, 21, 298, (ago) => ({ account: 'GCash', amount: roundTo(480 + heads(ago) * 95, 10), category: 'Potty Litter', cats: 'all', time: '10:30', payee: PET_SHOP, description: 'Clumping litter' }));
-  c.repeat(24, 60, 298, () => ({ account: 'Cash', amount: 450, category: 'Cleaning Supplies', time: '09:00', payee: 'Demo Home Supply', description: 'Enzyme cleaner and lint rollers' }));
-  c.spend(120, { account: 'Cash', amount: 2400, category: 'Vet Care', time: '10:00', place: CLINIC, payee: CLINIC, description: 'Annual boosters for Snow and Atlas' });
-  for (const ago of [176, 60]) c.move(ago, 'Bank Transfer', 'Cash', 4000, 'Cash for vet visits');
-  c.move(100, 'Bank Transfer', 'GCash', 6000, 'Top-up for supplies');
+  c.repeat(13, 28, 298, (ago) => ({ account: CATTERY, amount: roundTo(1300 + heads(ago) * 220, 10), category: 'Food - Dry', cats: 'all', time: '18:10', payee: PET_SHOP, description: 'High-protein kibble' }));
+  c.repeat(6, 28, 298, (ago) => ({ account: CATTERY, amount: roundTo(500 + heads(ago) * 110, 10), category: 'Food - Wet', cats: 'all', time: '18:15', payee: PET_SHOP, description: 'Wet food trays' }));
+  c.repeat(10, 21, 298, (ago) => ({ account: CATTERY, amount: roundTo(480 + heads(ago) * 95, 10), category: 'Potty Litter', cats: 'all', time: '10:30', payee: PET_SHOP, description: 'Clumping litter' }));
+  c.repeat(24, 60, 298, () => ({ account: VET, amount: 450, category: 'Cleaning Supplies', time: '09:00', payee: 'Demo Home Supply', description: 'Enzyme cleaner and lint rollers' }));
+  c.spend(120, { account: VET, amount: 2400, category: 'Vet Care', time: '10:00', place: CLINIC, payee: CLINIC, description: 'Annual boosters for Snow and Atlas' });
+  for (const ago of [176, 60]) c.move(ago, CATTERY, VET, 4000, 'Set aside for vet visits');
 
   const loan = c.row('debts', { direction: 'Lent', person: 'Hannah Reyes', note: 'Deposit for the kitten room aircon', debt_date: c.date(245), due_date: c.date(185), status: 'Paid', created_at: c.stamp(245) });
-  c.move(245, 'Bank Transfer', null, 8000, 'Deposit for the kitten room aircon', { id: loan, effect: 'Increase' });
-  c.move(199, null, 'Bank Transfer', 8000, '', { id: loan, effect: 'Repay' });
+  c.move(245, CATTERY, null, 8000, 'Deposit for the kitten room aircon', { id: loan, effect: 'Increase' });
+  c.move(199, null, CATTERY, 8000, '', { id: loan, effect: 'Repay' });
   c.row('budgets', { name: 'Monthly costs', period: 'Monthly', amount_php: 9000, created_at: c.stamp(150) });
   const scans = c.row('goals', { name: 'Heart scans for the kittens', target_php: 12000, target_date: c.date(-90), created_at: c.stamp(90) });
   [[90, 2000], [60, 2000], [30, 2000]].forEach(([ago, amount], i) => c.insert('goal_savings', { goal_id: scans, amount_php: amount, saved_date: c.date(ago), is_start: i === 0 ? 1 : 0 }));

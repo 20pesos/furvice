@@ -11,6 +11,7 @@ import {
   isValidIsoDate,
   isValidTime
 } from '../validators.js';
+import { accountForMethod } from './accounts.js';
 import { checkVersion, insertRow, updateVersioned } from './operations.js';
 import { assertNotBusinessLinked, assertNotInSplit, entryCapabilities, entryLinks } from './sources.js';
 
@@ -78,7 +79,7 @@ export function resolveGrouping(db, ownerId, body, txType, fallback = null) {
   return { mode, groupId: null, catIds };
 }
 
-// The account decides the payment method, so the two can never disagree
+// The account decides. A payment method on its own only comes from older API clients.
 function resolveAccount(db, ownerId, body, fallback) {
   if (body.account_id !== undefined && body.account_id !== null) {
     const account = db.prepare('SELECT * FROM accounts WHERE id = ? AND owner_id = ?').get(positiveId(body.account_id), ownerId);
@@ -90,9 +91,9 @@ function resolveAccount(db, ownerId, body, fallback) {
     return account;
   }
   const kind = body.payment_method !== undefined ? cleanText(body.payment_method, 32) : fallback?.payment_method;
-  if (!VALID_PAYMENT_METHODS.includes(kind)) failField('account_id', 'Payment method must be GCash, Bank Transfer, or Cash.');
+  if (!VALID_PAYMENT_METHODS.includes(kind)) failField('account_id', 'Choose an account.');
   if (fallback && kind === fallback.payment_method) return { id: fallback.account_id, kind };
-  return db.prepare('SELECT * FROM accounts WHERE owner_id = ? AND kind = ? AND is_default = 1').get(ownerId, kind);
+  return accountForMethod(db, ownerId, kind);
 }
 
 /** Checks that every label belongs to the owner. An unknown id is refused, never quietly dropped. */

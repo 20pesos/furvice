@@ -30,7 +30,7 @@ export function listAccounts(db, ownerId) {
     add(m.from_account_id, key, -m.cents);
   }
 
-  return db.prepare('SELECT * FROM accounts WHERE owner_id = ? ORDER BY is_archived, is_default DESC, id').all(ownerId).map((a) => {
+  return db.prepare('SELECT * FROM accounts WHERE owner_id = ? ORDER BY is_archived, id').all(ownerId).map((a) => {
     const { income = 0, expense = 0 } = parts.get(a.id) || {};
     const { transfers = 0, loans = 0 } = moves.get(a.id) || {};
     const opening = toCentavos(a.opening_php);
@@ -48,6 +48,11 @@ export function listAccounts(db, ownerId) {
 
 /** Cash in every account, archived ones included. */
 export const totalCash = (accounts) => sum(accounts, (a) => toCentavos(a.balance_php));
+
+/** Where money goes when only a payment method is given, as older clients do. */
+export const accountForMethod = (db, ownerId, method) => db.prepare(`
+  SELECT * FROM accounts WHERE owner_id = ? AND is_archived = 0 ORDER BY (is_default = 1 AND kind = ?) DESC, is_default DESC, id LIMIT 1
+`).get(ownerId, method);
 
 /** An owned account that can take new entries. */
 export function openAccount(db, ownerId, id, field = 'account_id') {
@@ -130,11 +135,19 @@ const accountRow = (db, ownerId, body, id = 0) => ({
 });
 
 export function createAccount(db, ownerId, body) {
-  if (!VALID_PAYMENT_METHODS.includes(body.kind)) failField('kind', 'Choose GCash, Bank Transfer or Cash.');
-  const row = { ...accountRow(db, ownerId, body), kind: body.kind };
+  // The kind only still matters to older API clients that record by payment method
+  const kind = body.kind ?? 'Cash';
+  if (!VALID_PAYMENT_METHODS.includes(kind)) failField('kind', 'That kind of account is not known.');
+  const row = { ...accountRow(db, ownerId, body), kind };
   const id = insertRow(db, 'accounts', { owner_id: ownerId, ...row, created_at: nowIso(db) });
   logAudit(db, { ownerId, entityType: 'account', entityId: id, action: 'CREATE', afterObj: row, note: `Account: ${row.name}` });
   return { id, row_version: 1 };
+}
+
+/** New entries always need somewhere to go. */
+function keepOneOpen(db, ownerId, account) {
+  const other = db.prepare('SELECT 1 FROM accounts WHERE owner_id = ? AND is_archived = 0 AND id != ?').get(ownerId, account.id);
+  if (!other) fail(`${account.name} is your only open account. Add another one first.`, 409, 'LAST_ACCOUNT');
 }
 
 export function updateAccount(db, ownerId, id, body) {
@@ -147,7 +160,7 @@ export function updateAccount(db, ownerId, id, body) {
   let action = 'UPDATE';
   if (body.is_archived !== undefined && Boolean(body.is_archived) !== (account.is_archived === 1)) {
     if (body.is_archived) {
-      if (account.is_default) fail(`${account.name} receives reservation payments, so it cannot be archived.`);
+      keepOneOpen(db, ownerId, account);
       const { templates, plans } = accountReferences(db, ownerId, id);
       if (templates.length + plans.length > 0 && body.confirm_references !== true) {
         fail(`${[...plans, ...templates].map((r) => r.name).slice(0, 5).join(', ')} still ${plans.length + templates.length === 1 ? 'uses' : 'use'} ${account.name}. They will need another account.`,
@@ -165,7 +178,7 @@ export function updateAccount(db, ownerId, id, body) {
 export function deleteAccount(db, ownerId, id, body) {
   const account = findOwned(db, 'accounts', ownerId, id, 'account');
   checkVersion(account, body.expected_version);
-  if (account.is_default) fail(`${account.name} receives reservation payments, so it cannot be deleted.`);
+  if (!account.is_archived) keepOneOpen(db, ownerId, account);
   const used = db.prepare(`
     SELECT 1 FROM transactions WHERE account_id = ?1
     UNION SELECT 1 FROM money_moves WHERE from_account_id = ?1 OR to_account_id = ?1
