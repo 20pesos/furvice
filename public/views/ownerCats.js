@@ -105,7 +105,7 @@ export async function renderOwnerCats({ root, state, isStale }) {
     card.className = 'group-card';
     card.innerHTML = `
       <button type="button" class="icon-btn group-edit" aria-label="Edit ${esc(g.group_name)}" title="Edit group">${icon('pencil')}</button>
-      <h3>${esc(g.group_name)}</h3>
+      <h2>${esc(g.group_name)}</h2>
       ${g.notes ? `<p class="muted">${esc(g.notes)}</p>` : ''}
       ${g.cats.length === 0 ? '<p class="muted">No cats yet.</p>' : `
         <ul class="group-members">

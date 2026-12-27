@@ -289,3 +289,39 @@ test('The keypad calculator', () => {
   assert.equal(type(['1', '.', '2', '3', '4']).expr, '1.23');
   assert.equal(formatExpression('1250000+3.5'), '1,250,000 + 3.5');
 });
+
+test('The calendar shows what is due and done, for its owner and one account', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const today = todayIso();
+  const from = `${today.slice(0, 8)}01`;
+  const to = new Date(Date.parse(from) + 41 * 86400000).toISOString().slice(0, 10);
+  const { accounts } = (await api('GET', '/api/owner/finances/accounts', { cookie })).data;
+  const plan = await api('POST', '/api/owner/finances/planned', {
+    cookie, body: { name: 'Water bill', entry: { tx_type: 'Expense', category: 'Other Expense', amount_php: 300, account_id: accounts[0].id }, frequency: 'Once', start_date: today }
+  });
+  assert.equal(plan.status, 201, JSON.stringify(plan.data));
+  const days = async (query, who = cookie) => (await api('GET', `/api/owner/calendar?${query}`, { cookie: who })).data.items;
+
+  const items = await days(`from=${from}&to=${to}`);
+  assert.ok(items.length > 0);
+  assert.ok(items.every((i) => i.date >= from && i.date <= to && i.title && i.link.startsWith('/owner/')));
+
+  // An account narrows the payments only
+  const made = await api('POST', '/api/owner/finances/accounts', { cookie, body: { name: 'Side Wallet', opening_php: 0 } });
+  assert.equal(made.status, 201, JSON.stringify(made.data));
+  const empty = (await api('GET', '/api/owner/finances/accounts', { cookie })).data.accounts.find((a) => a.name === 'Side Wallet');
+  const narrowed = await days(`from=${from}&to=${to}&account=${empty.id}`);
+  assert.ok(items.some((i) => i.type === 'planned' && i.date === today && i.title === 'Water bill' && i.amount_php === 300));
+  assert.equal(narrowed.filter((i) => i.type === 'planned').length, 0);
+  assert.equal(narrowed.filter((i) => i.type === 'health').length, items.filter((i) => i.type === 'health').length);
+
+  // Another owner sees neither these days nor this account
+  const claire = await login('claire', 'hannya2026');
+  const others = await days(`from=${from}&to=${to}`, claire);
+  assert.ok(!others.some((i) => items.some((x) => x.type === i.type && x.source_id !== null && x.source_id === i.source_id)));
+  assert.ok((await api('GET', `/api/owner/calendar?from=${from}&to=${to}&account=${accounts[0].id}`, { cookie: claire })).status >= 400);
+
+  for (const bad of ['from=2026-02-30&to=2026-03-01', `from=${to}&to=${from}`, 'from=2026-01-01&to=2026-12-31', '']) {
+    assert.equal((await api('GET', `/api/owner/calendar?${bad}`, { cookie })).status, 400, bad);
+  }
+});

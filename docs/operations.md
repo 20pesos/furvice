@@ -81,13 +81,13 @@ Practise this now and then. A backup that was never restored is only a hope.
 
 ## Upgrading, and going back
 
-An upgrade from version 1, 2 or 3 runs on the first start:
+An upgrade from version 1, 2, 3 or 4 runs on the first start:
 
-1. A copy is saved as `furvice.db.before-v4-<time>.bak`.
+1. A copy is saved as `furvice.db.before-v5-<time>.bak`.
 2. Everything happens in one transaction. Record counts, balances, shares and payments are compared before and after. If anything differs, nothing is changed and the server stops with the reason.
 3. Records that could not be matched with certainty are left as they are and listed for their owner under Reminders, Needs Attention.
 
-To go back to version 3, stop the server, check out the older release, and use the `.bak` copy as `data/furvice.db` (move the current `furvice.db`, `furvice.db-wal` and `furvice.db-shm` away first). **Anything recorded after the upgrade is not in that copy**, so go back soon or not at all. Never start an older release on a version 4 database: version 3 does not check, and would mark the file as its own. Version 4 refuses databases that are newer than itself.
+To go back to the version you had, stop the server, check out the older release, and use the `.bak` copy as `data/furvice.db` (move the current `furvice.db`, `furvice.db-wal` and `furvice.db-shm` away first). **Anything recorded after the upgrade is not in that copy**, so go back soon or not at all. Never start version 3 or older on a newer database: they do not check, and would mark the file as their own. Versions 4 and 5 refuse databases that are newer than themselves.
 
 If an upgrade stops with an error, the database is still the old version. Start the older release and keep the message.
 
@@ -118,9 +118,9 @@ npm run clean-receipts
 | Request | Median ms | 95th percentile ms |
 |---|---|---|
 | Finances overview | 101 | 127 |
-| Ledger, first page | 23 | 26 |
-| Ledger, search | 7 | 8 |
-| Ledger, one cat and one category | 16 | 27 |
+| Transaction History, first page | 23 | 26 |
+| Transaction History, search | 7 | 8 |
+| Transaction History, one cat and one category | 16 | 27 |
 | Report, all dates | 109 | 163 |
 | Report, this month | 64 | 91 |
 | Accounts | 5 | 5 |
@@ -131,7 +131,7 @@ The same data in Chromium, also in the lab and without network delay:
 | Page | Largest paint, desktop | Largest paint, phone width with a 4 times slower CPU | Layout shift |
 |---|---|---|---|
 | Finances | 0.4 s | 0.7 s | 0 |
-| Ledger | 0.1 s | 0.2 s | 0 |
+| Transaction History | 0.1 s | 0.2 s | 0 |
 | Report, all dates | 0.3 s | 0.5 s | 0 |
 
 The slowest single tap or key press measured was 128 ms. Real figures from people's own phones would need field measurements, which Furvice does not collect.

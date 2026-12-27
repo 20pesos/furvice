@@ -39,7 +39,7 @@ npm start
 
 The administrator's password is typed, or read from `FURVICE_ADMIN_PASSWORD`. Sign in as the administrator to add cattery accounts. Everyone can change their own password after signing in. An existing `data/furvice.db` keeps working and is upgraded on the first start, after a copy of it is saved next to it.
 
-**[docs/operations.md](docs/operations.md)** covers putting it online, backups, restoring, going back a version, automatic entries and measured speed. **[docs/version-4.md](docs/version-4.md)** lists what changed in version 4 and which rules now work differently.
+**[docs/operations.md](docs/operations.md)** covers putting it online, backups, restoring, going back a version, automatic entries and measured speed. **[docs/version-5.md](docs/version-5.md)** and **[docs/version-4.md](docs/version-4.md)** list what changed in each version and which rules now work differently.
 
 ### Google sign-in
 
@@ -49,16 +49,17 @@ The Google buttons need credentials from your own Google Cloud project:
 2. Add the redirect URI `http://127.0.0.1:3000/api/auth/google/callback`, or the same path on your own address.
 3. Copy `.env.example` to `.env`, fill in the client ID and secret, and restart.
 
-A new Google account gets its own empty cattery. To use Google with an existing cattery, sign in with the password first, then choose Link Google Account in Reminders & Settings.
+A new Google account gets its own empty cattery. To use Google with an existing cattery, sign in with the password first, then choose Link Google Account in Settings, Sign-In.
 
 ## What it does
 
-- **Today** on the Finances page: what is overdue or due within 7 days, each with the button that deals with it.
-- **Ledger**: every entry, transfer and loan movement in one list, with filters, saved views, labels, changes to several entries at once, and CSV export and import. An import is previewed first and can be undone.
+- **Overview**: the money you have, on one account or all of them, where it went in the last 30 days, 7 days or day, and a calendar of this week with what is due.
+- **Transaction History**: opens over the page you are on. Every entry, transfer and loan movement by day, with filters, saved views, labels, changes to several entries at once, and CSV export and import. An import is previewed first and can be undone.
 - **Entries**: a keypad, templates, receipts, and a preview of each cat's share before saving. One expense can be split over several categories.
-- **Accounts**: balances, transfers, statements and corrections. GCash, Bank Transfer and Cash always exist, because reservations use them.
+- **Accounts**: wallets with a name you choose, each with its own records. Switch below the total; what you see and record then belongs to that account. Transfers, statements and corrections too.
 - **Reservations**: payments, matching a payment to income that is already recorded, a handover checklist, follow-up dates, refunds, and undoing a handover.
-- **Cats & Litters**: profile, care, costs and the shared card on one page for each cat.
+- **Cats**: profile, care, costs and the shared card on one page for each cat.
+- **Calendars**: planned payments, care, handovers, follow-ups, loans and goals by day, in Planned, Reminders and Reservations.
 - **Planned**: payments that repeat. Record, skip or postpone one date without changing the rest.
 - **Budgets, Goals, Debts, Reports**: spending limits with a forecast, notes on savings, money lent and borrowed, and comparisons between periods.
 

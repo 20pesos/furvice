@@ -2233,7 +2233,7 @@ form .pick-list {
   right: 14px;
 }
 
-.group-card h3 {
+.cats-page .group-card h2 {
   font-size: 24px;
   margin: 0 44px 10px 0;
   overflow-wrap: anywhere;
@@ -4766,13 +4766,13 @@ button.row-link:hover {
   margin-bottom: 14px;
 }
 
-.cal-head h3 {
+.cal-title {
   flex: 1 1 auto;
   margin: 0 !important;
   font-size: 26px;
 }
 
-.agenda-week .cal-head h3 {
+.agenda-week .cal-title {
   font-size: 20px;
 }
 

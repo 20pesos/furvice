@@ -1,4 +1,4 @@
-import { esc, plural, shiftDate, shortMonth, todayLocal } from './api.js';
+import { esc, shiftDate, shortMonth, todayLocal } from './api.js';
 import { icon } from './icons.js';
 
 // A calendar that starts on Monday, as a whole month or as one week. The keyboard works like the date grid of the
@@ -58,19 +58,21 @@ export function drawCalendar(box, { selected, mode = 'month', itemsOf, onMove, l
   const title = mode === 'month' ? monthName(month)
     : monthOf(days[0]) === monthOf(days[6]) ? monthName(monthOf(days[0])) : `${shortMonth(days[0])} to ${shortMonth(days[6])} ${days[6].slice(0, 4)}`;
   const step = mode === 'month' ? 'Month' : 'Week';
+  const heading = mode === 'month' ? 'h2' : 'h3'; // a week stands under a heading of its own
 
   const cell = (iso) => {
     const items = itemsOf(iso);
     const waiting = items.filter((i) => !i.is_done).length;
-    const words = [longDate(iso, today), iso === today ? 'today' : '', items.length > 0 ? plural(items.length, 'item') : 'nothing', items.length > 0 && waiting === 0 ? 'done' : ''].filter(Boolean).join(', ');
+    const words = [longDate(iso, today), iso === today ? 'today' : '', items.length > 0 ? items.map((i) => `${i.title}${i.is_done ? ' (done)' : ''}`).join(', ') : 'nothing'].filter(Boolean).join(', ');
     return `
-      <td role="gridcell" aria-selected="${iso === selected}"><button type="button" data-day="${iso}" tabindex="${iso === selected ? 0 : -1}" aria-label="${esc(words)}"
+      <td role="gridcell" aria-selected="${iso === selected}"><button type="button" data-day="${iso}" tabindex="${iso === selected ? 0 : -1}"
         class="cal-day ${iso === today ? 'is-today' : ''} ${mode === 'month' && monthOf(iso) !== month ? 'is-outside' : ''} ${waiting > 0 && iso < today ? 'is-late' : ''}">
-        ${mode === 'week' ? `<span class="cal-weekday">${WEEKDAYS[weekdayOf(iso)].slice(0, 3)}</span>` : ''}
-        <span class="cal-number">${dayOf(iso)}</span>
-        <span class="cal-items">${items.slice(0, MAX_NAMED).map((i) => `<span class="cal-item ${i.is_done ? 'is-done' : ''}" style="--mark:${i.color}">${esc(i.title)}</span>`).join('')}
+        <span class="visually-hidden">${esc(words)}</span>
+        ${mode === 'week' ? `<span class="cal-weekday" aria-hidden="true">${WEEKDAYS[weekdayOf(iso)].slice(0, 3)}</span>` : ''}
+        <span class="cal-number" aria-hidden="true">${dayOf(iso)}</span>
+        <span class="cal-items" aria-hidden="true">${items.slice(0, MAX_NAMED).map((i) => `<span class="cal-item ${i.is_done ? 'is-done' : ''}" style="--mark:${i.color}">${esc(i.title)}</span>`).join('')}
           ${items.length > MAX_NAMED ? `<span class="cal-more">+${items.length - MAX_NAMED}</span>` : ''}</span>
-        <span class="cal-dots">${items.slice(0, 4).map((i) => `<i class="${i.is_done ? 'is-done' : ''}" style="--mark:${i.color}"></i>`).join('')}</span>
+        <span class="cal-dots" aria-hidden="true">${items.slice(0, 4).map((i) => `<i class="${i.is_done ? 'is-done' : ''}" style="--mark:${i.color}"></i>`).join('')}</span>
       </button></td>`;
   };
   const weeks = [];
@@ -79,7 +81,7 @@ export function drawCalendar(box, { selected, mode = 'month', itemsOf, onMove, l
   box.innerHTML = `
     <div class="cal cal-${mode}">
       <div class="cal-head">
-        <h3 aria-live="polite">${title}</h3>
+        <${heading} class="cal-title" aria-live="polite">${title}</${heading}>
         <button type="button" class="icon-btn" data-step="-1" aria-label="Previous ${step}">${icon('left')}</button>
         <button type="button" class="btn btn-outline btn-sm" data-today>Today</button>
         <button type="button" class="icon-btn" data-step="1" aria-label="Next ${step}">${icon('right')}</button>
