@@ -1,5 +1,5 @@
 import { apiFetch, esc, renderPhotoBox } from '../api.js';
-import { askConfirm } from '../layers.js';
+import { act } from '../forms.js';
 
 export async function renderVisitorCollection({ root, state }) {
   const { cards } = await apiFetch('/api/visitor/cards');
@@ -37,16 +37,9 @@ export async function renderVisitorCollection({ root, state }) {
   `;
 
   root.querySelectorAll('[data-remove]').forEach((btn) => {
-    btn.addEventListener('click', async () => {
-      const ok = await askConfirm({
-        title: `Remove ${btn.dataset.name}?`,
-        message: 'The card leaves your collection. You will need its link to save it again.',
-        confirmLabel: 'Remove Card',
-        danger: true
-      });
-      if (!ok) return;
-      await apiFetch(`/api/visitor/cards/${btn.dataset.remove}`, { method: 'DELETE' });
-      await renderVisitorCollection({ root, state });
-    });
+    btn.addEventListener('click', () => act({
+      url: `/api/visitor/cards/${btn.dataset.remove}`, method: 'DELETE', message: 'Card removed.', done: () => renderVisitorCollection({ root, state }),
+      confirm: { title: `Remove ${btn.dataset.name}?`, message: 'The card leaves your collection. You will need its link to save it again.', confirmLabel: 'Remove Card', danger: true }
+    }));
   });
 }

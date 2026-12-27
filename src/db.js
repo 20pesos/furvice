@@ -1,9 +1,15 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { bindClock, nowIso } from './clock.js';
+import { backfill, migrateToV4 } from './migrations/v4.js';
 import { splitAmountEvenly } from './validators.js';
 
-const SCHEMA_VERSION = 3;
+export const SCHEMA_VERSION = 4;
+
+// The statements in this file build version 3. A new database gets them first and then takes the
+// same numbered step to version 4 as an existing one, so there is only one definition of each table.
+const BASE_VERSION = 3;
 
 // Tables whose shape changed in v2 are declared as functions so the migration can
 // build the replacement under a temporary name before swapping it in.
@@ -551,29 +557,47 @@ function backUp(db, dbPath) {
   console.log(`[Furvice] Upgrading the database. A copy of the old one was saved to ${backupPath}`);
 }
 
-export function createDb(dbPath = ':memory:') {
+/**
+ * Opens the database, creating or upgrading it when needed. `clock` returns the current Date.
+ * Before an upgrade, a copy of the old database is saved next to it.
+ */
+export function createDb(dbPath = ':memory:', { clock } = {}) {
   if (dbPath !== ':memory:') {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
   }
   const db = new DatabaseSync(dbPath);
+  bindClock(db, clock);
   if (dbPath !== ':memory:') {
     db.exec('PRAGMA journal_mode = WAL;');
   }
   db.exec('PRAGMA busy_timeout = 5000;');
 
   const version = db.prepare('PRAGMA user_version').get().user_version;
+  if (version > SCHEMA_VERSION) {
+    db.close();
+    throw new Error(`This database is version ${version}, made by a newer Furvice. This copy understands up to version ${SCHEMA_VERSION}.`);
+  }
   const isUpgrade = version < SCHEMA_VERSION && hasTable(db, 'users');
   if (isUpgrade) backUp(db, dbPath);
-  if (isUpgrade && hasTable(db, 'litters')) migrateFromV1(db);
 
+  if (version < BASE_VERSION) {
+    if (isUpgrade && hasTable(db, 'litters')) migrateFromV1(db);
+    db.exec('PRAGMA foreign_keys = ON;');
+    withTransaction(db, () => {
+      db.exec(SCHEMA);
+      if (isUpgrade) migrateFromV2(db);
+      db.exec(MONEY_TRIGGERS);
+      db.exec(`PRAGMA user_version = ${BASE_VERSION};`);
+    });
+  }
+  if (version < 4) migrateToV4(db, withTransaction);
   db.exec('PRAGMA foreign_keys = ON;');
-  withTransaction(db, () => {
-    db.exec(SCHEMA);
-    if (isUpgrade) migrateFromV2(db);
-    db.exec(MONEY_TRIGGERS);
-    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
-  });
   return db;
+}
+
+/** Demo and test data is written in the older shape; this gives it what version 4 adds. */
+export function finishSeed(db) {
+  withTransaction(db, () => backfill(db));
 }
 
 export function withTransaction(db, fn) {
@@ -586,7 +610,7 @@ export function withTransaction(db, fn) {
     try {
       db.exec('ROLLBACK;');
     } catch {
-      // ignore rollback errors after failure
+      // the original error matters more
     }
     throw err;
   }
@@ -604,6 +628,6 @@ export function logAudit(db, { ownerId, entityType, entityId, action, beforeObj 
     beforeObj !== null ? JSON.stringify(beforeObj) : null,
     afterObj !== null ? JSON.stringify(afterObj) : null,
     note || '',
-    new Date().toISOString()
+    nowIso(db)
   );
 }

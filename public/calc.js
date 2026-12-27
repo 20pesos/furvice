@@ -80,6 +80,14 @@ export function pressKey(state, key) {
   return { expr: base + key, done: false };
 }
 
+/** Reads what was typed on a normal keyboard. Returns the expression, or null when it is not one. */
+export function readExpression(text) {
+  const expr = String(text).replace(/[\s,₱]/g, '').replaceAll('−', '-').replaceAll('×', '*').replaceAll('÷', '/').replace(/^=/, '');
+  if (expr === '') return '';
+  return expr.length <= MAX_LENGTH && /^-?(\d{1,9}(\.\d{0,2})?|\.\d{1,2})([+\-*/](\d{1,9}(\.\d{0,2})?|\.\d{1,2}))*[+\-*/]?$/.test(expr)
+    ? expr.replace(/(^|[+\-*/])\./g, '$10.') : null;
+}
+
 export function formatExpression(expr) {
   if (!expr) return '0';
   return tokenize(expr).map((token, i) => {

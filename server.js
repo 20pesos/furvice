@@ -1,10 +1,13 @@
+import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { getSessionUser } from './src/auth.js';
+import { checkCsrfToken, checkRequestOrigin, getSessionUser } from './src/auth.js';
+import { readConfig } from './src/config.js';
 import { createDb } from './src/db.js';
 import { googleConfigFromEnv } from './src/google.js';
 import { sendError, sendStaticFile } from './src/http.js';
+import { createLimiter } from './src/rateLimit.js';
 import { registerAdminRoutes } from './src/routes/admin.js';
 import { registerAuthRoutes } from './src/routes/auth.js';
 import { registerCatRoutes } from './src/routes/cats.js';
@@ -15,9 +18,10 @@ import { registerPublicRoutes } from './src/routes/public.js';
 import { registerReminderRoutes } from './src/routes/reminders.js';
 import { registerReservationRoutes } from './src/routes/reservations.js';
 import { registerSettingRoutes } from './src/routes/settings.js';
+import { registerViewRoutes } from './src/routes/views.js';
 import { registerVisitorRoutes } from './src/routes/visitor.js';
 import { seedDemo } from './src/demo.js';
-import { seedDatabase } from './src/seed.js';
+import { ensureDefaultTerms, seedDatabase } from './src/seed.js';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
 
@@ -51,15 +55,44 @@ class Router {
   }
 }
 
+const CONTENT_POLICY = [
+  "default-src 'self'",
+  "style-src 'self' https://fonts.googleapis.com",
+  "style-src-attr 'unsafe-inline'",
+  "font-src 'self' https://fonts.gstatic.com",
+  "img-src 'self' data: blob:",
+  "object-src 'none'",
+  "base-uri 'none'",
+  "form-action 'self'",
+  "frame-ancestors 'none'"
+].join('; ');
+
+function setSecurityHeaders(res, secure) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'same-origin');
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('Cross-Origin-Opener-Policy', 'same-origin');
+  res.setHeader('Permissions-Policy', 'camera=(self), geolocation=(), microphone=()');
+  res.setHeader('Content-Security-Policy', CONTENT_POLICY);
+  if (secure) res.setHeader('Strict-Transport-Security', 'max-age=31536000');
+}
+
+// These two create the session, so there is no token to compare yet. Their origin is still checked.
+const NO_CSRF_TOKEN = new Set(['/api/auth/login', '/api/auth/visitor/register']);
+
 export function createAppServer({
   dbPath = path.join(ROOT_DIR, 'data', 'furvice.db'),
   uploadsDir = path.join(ROOT_DIR, 'uploads'),
   publicDir = path.join(ROOT_DIR, 'public'),
   logoPath = path.join(ROOT_DIR, 'logo.jpg'),
   google = googleConfigFromEnv(),
-  seed = seedDatabase
+  seed = seedDatabase,
+  clock = undefined,
+  secureCookies = false,
+  trustProxy = false,
+  limiter = createLimiter()
 } = {}) {
-  const db = createDb(dbPath);
+  const db = createDb(dbPath, { clock });
   seed(db);
 
   const router = new Router();
@@ -74,23 +107,29 @@ export function createAppServer({
   registerMoneyRoutes(router);
   registerReminderRoutes(router);
   registerSettingRoutes(router);
+  registerViewRoutes(router);
 
   const server = http.createServer(async (req, res) => {
+    setSecurityHeaders(res, secureCookies);
     try {
       const rawUrl = req.url || '/';
       if (rawUrl.includes('..') || rawUrl.toLowerCase().includes('%2e%2e')) {
         return sendError(res, 403, 'Forbidden path.');
       }
-
+      if (!URL.canParse(rawUrl, 'http://localhost')) return sendError(res, 400, 'Invalid address.');
       const parsed = new URL(rawUrl, 'http://localhost');
       const pathname = parsed.pathname;
 
       if (pathname.startsWith('/api/')) {
-        const matched = router.match(req.method || 'GET', pathname);
-        if (!matched) {
-          return sendError(res, 404, 'API endpoint not found.');
-        }
+        const method = req.method || 'GET';
+        const matched = router.match(method, pathname);
+        if (!matched) return sendError(res, 404, 'API endpoint not found.');
         const user = getSessionUser(db, req);
+        if (method !== 'GET') {
+          checkRequestOrigin(req, google.publicBaseUrl);
+          if (user && !NO_CSRF_TOKEN.has(pathname)) checkCsrfToken(req);
+        }
+        const forwarded = trustProxy ? String(req.headers['x-forwarded-for'] || '').split(',').at(-1).trim() : '';
         await matched.handler({
           req,
           res,
@@ -99,7 +138,10 @@ export function createAppServer({
           params: matched.params,
           query: parsed.searchParams,
           uploadsDir,
-          google
+          google,
+          limiter,
+          secureCookies,
+          clientIp: forwarded || req.socket.remoteAddress || ''
         });
         return;
       }
@@ -114,7 +156,8 @@ export function createAppServer({
         const rel = pathname.slice('/uploads/'.length);
         // Cat photos sit directly in this folder. Receipts live in a subfolder that is
         // never served here, only through the signed-in attachments route.
-        if (!/^[A-Za-z0-9_-]+\.[A-Za-z0-9]+$/.test(rel) || !sendStaticFile(res, uploadsDir, rel)) {
+        const isPhoto = /^[A-Za-z0-9_-]+\.(jpe?g|png|webp)$/i.test(rel);
+        if (!isPhoto || !sendStaticFile(res, uploadsDir, rel, { 'Cache-Control': 'private, max-age=3600' })) {
           sendError(res, 404, 'Uploaded file not found.');
         }
         return;
@@ -131,14 +174,16 @@ export function createAppServer({
         sendError(res, 404, 'Frontend index not found.');
       }
     } catch (err) {
-      const status = err.status || 500;
-      const message = status >= 500 ? 'Internal server error.' : err.message;
-      if (status >= 500) {
-        console.error('[Furvice Error]', err);
-      }
+      const status = err.status || (err instanceof URIError ? 400 : 500);
+      const requestId = crypto.randomUUID();
+      // The person gets the id; the details stay in the server log
+      if (status >= 500) console.error(`[Furvice Error ${requestId}]`, err);
       if (!res.headersSent) {
-        sendError(res, status, message);
-      }
+        sendError(res, status, status >= 500 ? 'Something went wrong on our side. Nothing was changed by this request.' : err.message, {
+          code: err.status ? err.code : undefined, fields: err.fields, details: err.details, requestId,
+          headers: status === 429 && err.details?.retry_after ? { 'Retry-After': String(err.details.retry_after) } : {}
+        });
+      } else res.destroy();
     }
   });
 
@@ -165,15 +210,27 @@ if (isMain) {
   } catch {
     // .env is optional
   }
-  const port = Number(process.env.PORT || 3000);
-  const host = process.env.HOST || '127.0.0.1';
-  const server = createAppServer({ seed: seedDemo });
-  server.listen(port, host, () => {
-    console.log(`Furvice listening on http://${host}:${port}`);
-    console.log('Demo Accounts:');
-    console.log('  Co-Owner 1: hannah / hannya2026');
-    console.log('  Co-Owner 2: claire / hannya2026');
-    console.log('  Superuser:  admin  / admin2026');
-    console.log('  Visitor:    visitor / visitor2026');
-  });
+  try {
+    const { demo, port, host, ...options } = readConfig({ rootDir: ROOT_DIR });
+    const server = createAppServer({ ...options, seed: demo ? seedDemo : ensureDefaultTerms });
+    server.listen(port, host, () => {
+      console.log(`Furvice listening on http://${host}:${port}`);
+      if (demo) {
+        console.log('Demo mode, kept in its own database. Everything in it is made up. Demo accounts:');
+        console.log('  Co-Owner 1: hannah / hannya2026');
+        console.log('  Co-Owner 2: claire / hannya2026');
+        console.log('  Superuser:  admin  / admin2026');
+        console.log('  Visitor:    visitor / visitor2026');
+      }
+    });
+    for (const signal of ['SIGINT', 'SIGTERM']) {
+      process.once(signal, () => {
+        server.closeIdleConnections();
+        server.closeAll().then(() => process.exit(0));
+      });
+    }
+  } catch (err) {
+    console.error(err.message);
+    process.exitCode = 1;
+  }
 }

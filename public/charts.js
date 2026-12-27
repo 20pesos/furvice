@@ -1,4 +1,4 @@
-import { esc, formatDate, formatPhp, shortMonth } from './api.js';
+import { HIDDEN, amountsHidden, esc, formatDate, formatPhp, shortMonth } from './api.js';
 
 // Checked for color-blind separation against the page background, in this order
 const SLICE_COLORS = ['#AE5932', '#00929C', '#C08A1A', '#2F6DB0', '#728F2E', '#B0406A'];
@@ -10,6 +10,13 @@ export function assignColors(items) {
   const colors = new Map();
   items.filter((i) => i.cat_id !== null).slice(0, SLICE_COLORS.length)
     .forEach((item, i) => colors.set(item.label, SLICE_COLORS[i]));
+  // A color the owner chose for a category wins. Two slices never share one, or they could not be told apart.
+  for (const item of items.filter((i) => i.color)) {
+    const other = [...colors].find(([label, color]) => color === item.color && label !== item.label);
+    if (other && colors.has(item.label)) colors.set(other[0], colors.get(item.label));
+    else if (other) colors.delete(other[0]);
+    colors.set(item.label, item.color);
+  }
   return colors;
 }
 
@@ -23,8 +30,8 @@ function percent(part, total) {
   return pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
 }
 
-/** A donut with a ruled list beside it that doubles as its legend and table. */
-export function renderDonut(container, { items, total, colors, emptyText }) {
+/** A donut with a ruled list beside it that doubles as its legend and table. `linkOf` leads from a row to its entries. */
+export function renderDonut(container, { items, total, colors, emptyText, linkOf = null }) {
   if (items.length === 0 || total <= 0) {
     container.innerHTML = `<p class="muted">${esc(emptyText)}</p>`;
     return;
@@ -71,7 +78,7 @@ export function renderDonut(container, { items, total, colors, emptyText }) {
         ${items.map((item, i) => `
           <li data-row="${i}">
             <span class="color-key" style="background:${colorOf(item, colors)}"></span>
-            <span class="donut-name">${esc(item.label)}</span>
+            <span class="donut-name">${linkOf ? `<a href="${linkOf(item)}" data-link="${linkOf(item)}">${esc(item.label)}</a>` : esc(item.label)}</span>
             <span class="tabular">${esc(formatPhp(item.total_php))}</span>
             <span class="tabular muted">${percent(item.total_php, total)}</span>
           </li>
@@ -119,13 +126,26 @@ function niceStep(max, steps) {
 }
 
 function shortPhp(value) {
+  if (amountsHidden()) return HIDDEN;
   if (value < 0) return `-${shortPhp(-value)}`;
   if (value >= 1e6) return `₱${Number((value / 1e6).toFixed(2))}M`;
   return value >= 1000 ? `₱${Number((value / 1000).toFixed(1))}k` : `₱${value}`;
 }
 
+/** The numbers behind a chart, for anyone who would rather read them. The first column names the row. */
+export const asTable = (label, head, rows) => `
+  <details class="chart-table"><summary>${esc(label)}</summary>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="${esc(label)}"><table class="report-table tabular">
+      <thead><tr>${head.map((h, i) => `<th scope="col" ${i > 0 ? 'class="num-col"' : ''}>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map(([name, ...cells]) => `<tr><th scope="row">${esc(name)}</th>${cells.map((c) => `<td class="num-col">${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody>
+    </table></div></details>`;
+
 /** Six months of income beside expenses. Each month is one button. */
 export function renderMonthChart(container, months, onSelect) {
+  if (months.every((m) => m.income === 0 && m.expense === 0)) {
+    container.innerHTML = '<p class="muted">No income or expenses in the last six months.</p>';
+    return;
+  }
   const biggest = Math.max(...months.map((m) => Math.max(m.income, m.expense))) || 1000;
   const step = niceStep(biggest, 4);
   const steps = Math.ceil(biggest / step);
@@ -156,12 +176,13 @@ export function renderMonthChart(container, months, onSelect) {
             <span class="month-tip tabular" aria-hidden="true">
               <span>Income <b>${esc(formatPhp(m.income))}</b></span>
               <span>Expenses <b>${esc(formatPhp(m.expense))}</b></span>
-              <span>Left over <b>${esc(formatPhp(m.net_profit))}</b></span>
+              <span>Cash margin <b>${esc(formatPhp(m.net_profit))}</b></span>
             </span>
           </button>
         `).join('')}
       </div>
     </div>
+    ${asTable('Show as a Table', ['Month', 'Income', 'Expenses', 'Cash Margin'], months.map((m) => [`${shortMonth(m.month)} ${m.month.slice(0, 4)}`, formatPhp(m.income), formatPhp(m.expense), formatPhp(m.net_profit)]))}
   `;
   container.querySelectorAll('.month').forEach((btn) => {
     btn.addEventListener('click', () => onSelect(btn.dataset.month));
@@ -194,7 +215,8 @@ export function renderBalanceLine(container, points, label) {
         <span class="line-tip tabular" hidden></span>
       </div>
       <div class="line-dates tabular" aria-hidden="true"><span>${formatDate(first.date)}</span><span>${formatDate(last.date)}</span></div>
-    </div>`;
+    </div>
+    ${asTable('Show as a Table', ['Date', 'Balance'], points.filter((p, i) => i === 0 || i === points.length - 1 || p.balance_php !== points[i - 1].balance_php).map((p) => [formatDate(p.date), formatPhp(p.balance_php)]))}`;
 
   const plot = container.querySelector('.line-plot');
   const [cursor, dot, tip] = ['.line-cursor', '.line-dot', '.line-tip'].map((c) => plot.querySelector(c));

@@ -39,9 +39,9 @@ export function openPhotoEditor({ source, filename, catName, onConfirm }) {
       if (objectUrl) URL.revokeObjectURL(objectUrl);
     },
     body: `
-        <p class="muted">Drag the photo to choose what shows.</p>
+        <p class="muted">Drag the photo to choose what shows, or use the Move buttons.</p>
         <div class="crop-stage">
-          <canvas id="crop-canvas" width="960" height="720" class="crop-canvas"></canvas>
+          <canvas id="crop-canvas" width="960" height="720" class="crop-canvas" role="img" aria-label="Preview of the cropped photo"></canvas>
         </div>
 
         <div class="crop-toolbar">
@@ -49,6 +49,7 @@ export function openPhotoEditor({ source, filename, catName, onConfirm }) {
           <button type="button" id="crop-rot-right" class="btn btn-quiet btn-sm">Rotate Right</button>
           <button type="button" id="crop-flip-x" class="btn btn-quiet btn-sm">Flip</button>
           <button type="button" id="crop-fit-mode" class="btn btn-quiet btn-sm">Fit Whole Photo</button>
+          ${[['left', 'Left'], ['right', 'Right'], ['up', 'Up'], ['down', 'Down']].map(([key, name]) => `<button type="button" class="btn btn-quiet btn-sm" data-move="${key}">Move ${name}</button>`).join('')}
           <button type="button" id="crop-reset" class="btn btn-quiet btn-sm">Reset</button>
         </div>
 
@@ -165,6 +166,12 @@ export function openPhotoEditor({ source, filename, catName, onConfirm }) {
   canvas.addEventListener('pointerup', endDrag);
   canvas.addEventListener('pointercancel', endDrag);
 
+  const STEPS = { left: [-0.05, 0], right: [0.05, 0], up: [0, -0.05], down: [0, 0.05] };
+  layer.body.querySelectorAll('[data-move]').forEach((btn) => btn.addEventListener('click', () => {
+    panX += STEPS[btn.dataset.move][0];
+    panY += STEPS[btn.dataset.move][1];
+    redraw();
+  }));
   document.getElementById('crop-rot-left').addEventListener('click', () => {
     rot = (rot + 270) % 360;
     panX = 0;

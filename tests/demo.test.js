@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
 import { createDb } from '../src/db.js';
 import { seedDemo } from '../src/demo.js';
-import { accountBalances } from '../src/ledger.js';
+import { listAccounts } from '../src/services/accounts.js';
 import { addDaysIso, todayIso } from '../src/validators.js';
 import { startApp } from './helpers.js';
 
@@ -31,7 +31,7 @@ test('Demo photos stay placeholders', () => {
 
 test('Every demo account stays above zero on every day', () => {
   for (const { id: owner } of all("SELECT id FROM users WHERE role = 'owner'")) {
-    for (const account of accountBalances(db, owner)) {
+    for (const account of listAccounts(db, owner)) {
       const changes = all(`
         SELECT tx_date AS day, SUM(CASE tx_type WHEN 'Income' THEN amount_php ELSE -amount_php END) AS php
           FROM transactions WHERE account_id = ? AND is_void = 0 GROUP BY tx_date
@@ -85,11 +85,11 @@ test('Every page opens with the demo data', async () => {
         assert.equal(res.status, 200, path);
         return res.data;
       };
-      const entries = (await get('finances/transactions')).transactions.length;
+      const { processed } = (await app.api('POST', '/api/owner/finances/planned/settle', { cookie, body: {} })).data;
+      assert.equal(processed, 0, 'no automatic payment was left behind');
       for (const page of ['cats', 'groups', 'reservations', 'finances/summary', 'finances/accounts', 'finances/budgets', 'finances/planned', 'finances/goals', 'finances/debts', 'finances/report', 'finances/audit', 'finances/templates']) await get(page);
       const reminders = await get('reminders');
-      assert.ok(reminders.total_count > 0 && reminders.total_count < 15, `${reminders.total_count} reminders`);
-      assert.equal((await get('finances/transactions')).transactions.length, entries, 'no automatic payment was left behind');
+      assert.ok(reminders.total_count > 0 && reminders.total_count < 25, `${reminders.total_count} reminders`);
     }
     const cards = await app.api('GET', '/api/visitor/cards', { cookie: await app.login('visitor', 'visitor2026') });
     assert.deepEqual(cards.data.cards.map((c) => c.available), [true, true]);

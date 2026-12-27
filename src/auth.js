@@ -1,5 +1,7 @@
 import crypto from 'node:crypto';
+import { AppError, fail } from './errors.js';
 import { sendError } from './http.js';
+import { loadPreferences } from './services/preferences.js';
 
 const SESSION_COOKIE_NAME = 'furvice_sid';
 // People stay signed in until they press Log Out. 400 days is the longest a browser will
@@ -9,7 +11,7 @@ const SESSION_TTL_MS = 400 * 24 * 60 * 60 * 1000;
 const USER_COLUMNS = [
   'id', 'username', 'display_name', 'cattery_name', 'role', 'is_active', 'google_email',
   'rehoming_min_days', 'strict_rehoming_age', 'food_refill_days', 'litter_refill_days',
-  'pickup_area_note', 'contact_messenger', 'contact_phone', 'created_at'
+  'pickup_area_note', 'contact_messenger', 'contact_phone', 'created_at', 'row_version'
 ];
 
 export function getUserById(db, id) {
@@ -54,48 +56,100 @@ export function parseCookies(req) {
   return out;
 }
 
-export function createSession(db, userId) {
+/** "Chrome on Windows": enough for someone to recognise a device, without keeping the full browser details. */
+function deviceName(req) {
+  const agent = String(req?.headers?.['user-agent'] || '');
+  const find = (list) => list.find(([pattern]) => pattern.test(agent))?.[1];
+  const browser = find([[/Edg\//, 'Edge'], [/OPR\//, 'Opera'], [/Firefox\//, 'Firefox'], [/Chrome\//, 'Chrome'], [/Safari\//, 'Safari']]);
+  const system = find([[/iPhone|iPad/, 'iPhone or iPad'], [/Android/, 'Android'], [/Windows/, 'Windows'], [/Mac OS X/, 'Mac'], [/Linux/, 'Linux']]);
+  return browser && system ? `${browser} on ${system}` : browser || system || 'Unknown device';
+}
+
+export function createSession(db, userId, { req, secure = false } = {}) {
   const token = crypto.randomBytes(32).toString('hex');
-  const tokenHash = hashToken(token);
   const now = new Date();
-  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
-
   db.prepare(`
-    INSERT INTO sessions (token_hash, user_id, expires_at, created_at)
-    VALUES (?, ?, ?, ?)
-  `).run(tokenHash, userId, expiresAt, now.toISOString());
-
-  return { token, cookieHeader: sessionCookieHeader(token) };
+    INSERT INTO sessions (token_hash, user_id, expires_at, created_at, last_seen_at, device) VALUES (?, ?, ?, ?, ?, ?)
+  `).run(hashToken(token), userId, new Date(now.getTime() + SESSION_TTL_MS).toISOString(), now.toISOString(), now.toISOString(), deviceName(req));
+  return { token, csrfToken: csrfTokenFor(token), cookieHeader: sessionCookieHeader(token, secure) };
 }
 
-function sessionCookieHeader(token) {
+function sessionCookieHeader(token, secure) {
   const maxAge = Math.floor(SESSION_TTL_MS / 1000);
-  return `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+  return `${SESSION_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? '; Secure' : ''}`;
 }
 
-export function renewSession(db, req) {
-  const token = parseCookies(req)[SESSION_COOKIE_NAME];
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS).toISOString();
-  db.prepare('UPDATE sessions SET expires_at = ? WHERE token_hash = ?').run(expiresAt, hashToken(token));
-  return sessionCookieHeader(token);
+const sessionToken = (req) => parseCookies(req)[SESSION_COOKIE_NAME] || '';
+
+export function renewSession(db, req, secure = false) {
+  const token = sessionToken(req);
+  const now = Date.now();
+  db.prepare('UPDATE sessions SET expires_at = ?, last_seen_at = ?, device = ? WHERE token_hash = ?')
+    .run(new Date(now + SESSION_TTL_MS).toISOString(), new Date(now).toISOString(), deviceName(req), hashToken(token));
+  return sessionCookieHeader(token, secure);
 }
 
-export function destroySession(db, req) {
-  const cookies = parseCookies(req);
-  const token = cookies[SESSION_COOKIE_NAME];
-  if (token) {
-    db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+export function destroySession(db, req, secure = false) {
+  const token = sessionToken(req);
+  if (token) db.prepare('DELETE FROM sessions WHERE token_hash = ?').run(hashToken(token));
+  return clearSessionCookieHeader(secure);
+}
+
+export function clearSessionCookieHeader(secure = false) {
+  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0${secure ? '; Secure' : ''}`;
+}
+
+/** Where this person is signed in. Session ids are never sent out, so none can be guessed or replayed. */
+export function listSessions(db, userId, req) {
+  const current = hashToken(sessionToken(req));
+  return db.prepare(`
+    SELECT token_hash, device, created_at, last_seen_at FROM sessions WHERE user_id = ? AND expires_at > ? ORDER BY COALESCE(last_seen_at, created_at) DESC
+  `).all(userId, new Date().toISOString()).map(({ token_hash: hash, ...s }) => ({ ...s, device: s.device || 'Unknown device', is_current: hash === current }));
+}
+
+export const destroyOtherSessions = (db, userId, req) => Number(
+  db.prepare('DELETE FROM sessions WHERE user_id = ? AND token_hash != ?').run(userId, hashToken(sessionToken(req))).changes
+);
+
+// ---------- Requests that change something must come from our own pages ----------
+
+/** Worked out from the session, so it ends with it and nothing extra is stored. */
+export const csrfTokenFor = (token) => crypto.createHmac('sha256', token).update('furvice-csrf').digest('hex');
+
+export const csrfTokenOf = (req) => {
+  const token = sessionToken(req);
+  return token ? csrfTokenFor(token) : null;
+};
+
+export function checkRequestOrigin(req, publicBaseUrl = '') {
+  const refuse = () => fail('This request did not come from Furvice, so it was refused.', 403, 'CROSS_ORIGIN');
+  if (req.headers['sec-fetch-site'] === 'cross-site') refuse();
+  const origin = req.headers.origin;
+  if (!origin) return;
+  let host = '';
+  try {
+    host = new URL(origin).host;
+  } catch {
+    refuse();
   }
-  return clearSessionCookieHeader();
+  const own = [req.headers.host];
+  if (publicBaseUrl) own.push(new URL(publicBaseUrl).host);
+  if (!own.includes(host)) refuse();
 }
 
-export function clearSessionCookieHeader() {
-  return `${SESSION_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+export function checkCsrfToken(req) {
+  const expected = Buffer.from(csrfTokenOf(req) || '');
+  const sent = Buffer.from(String(req.headers['x-csrf-token'] || ''));
+  if (expected.length === 0 || sent.length !== expected.length || !crypto.timingSafeEqual(sent, expected)) {
+    fail('This page is out of date and cannot save safely. Reload it and try again.', 403, 'CSRF');
+  }
 }
+
+/** What the browser is told about the signed-in person. */
+export const publicUser = (db, user) => (user && user.role === 'owner' ? { ...user, preferences: loadPreferences(db, user.id) } : user);
 
 export function getSessionUser(db, req) {
-  const cookies = parseCookies(req);
-  const token = cookies[SESSION_COOKIE_NAME];
+  const token = sessionToken(req);
   if (!token) return null;
   const tokenHash = hashToken(token);
   const row = db.prepare(`
@@ -123,13 +177,12 @@ export function requireAuth(ctx) {
   return true;
 }
 
-export function requireOwner(ctx) {
-  if (!requireAuth(ctx)) return false;
-  if (ctx.user.role !== 'owner') {
-    sendError(ctx.res, 403, 'Owner access only. Superusers and visitors cannot access private owner records or finances.');
-    return false;
-  }
-  return true;
+const OWNERS_ONLY = 'Owner access only. Superusers and visitors cannot access private owner records or finances.';
+
+/** Throws unless the request comes from a signed-in owner. */
+export function checkOwner(ctx) {
+  if (!ctx.user) throw new AppError('Authentication required.', 401);
+  if (ctx.user.role !== 'owner') throw new AppError(OWNERS_ONLY, 403);
 }
 
 export function requireSuperuser(ctx) {

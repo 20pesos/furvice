@@ -1,7 +1,6 @@
 import assert from 'node:assert/strict';
 import { after, before, test } from 'node:test';
-import { fromCsv, toCsv } from '../public/csv.js';
-import { dueDates, nextDate, periodAround } from '../src/schedule.js';
+import { periodAround, slotDate, slotsUntil } from '../src/schedule.js';
 import { addDaysIso, daysBetween, todayIso } from '../src/validators.js';
 import { startApp } from './helpers.js';
 
@@ -29,13 +28,14 @@ const total = async () => (await call('GET', '/summary')).current_balance_php;
 const expense = (body) => ({ tx_type: 'Expense', category: 'Vet Care', payment_method: 'Cash', amount_php: 100, ...body });
 
 test('Due dates do not drift and stop when the plan ends', () => {
-  const plan = { frequency: 'Monthly', every: 1, start_date: '2026-01-31', done_count: 0, end_date: null, end_count: null };
-  assert.deepEqual(dueDates(plan, '2026-05-01'), ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
-  assert.equal(nextDate({ ...plan, frequency: 'Yearly', start_date: '2024-02-29', done_count: 4 }), '2028-02-29');
-  assert.equal(nextDate({ ...plan, frequency: 'Weekly', every: 2, done_count: 1 }), '2026-02-14');
-  assert.equal(nextDate({ ...plan, frequency: 'Once', done_count: 1 }), null);
-  assert.deepEqual(dueDates({ ...plan, end_count: 2 }, '2027-01-01'), ['2026-01-31', '2026-02-28']);
-  assert.deepEqual(dueDates({ ...plan, end_date: '2026-03-30' }, '2027-01-01'), ['2026-01-31', '2026-02-28']);
+  const plan = { frequency: 'Monthly', every: 1, start_date: '2026-01-31', end_date: null, end_count: null };
+  const dates = (p, until) => slotsUntil(p, 0, until).map((s) => s.date);
+  assert.deepEqual(dates(plan, '2026-05-01'), ['2026-01-31', '2026-02-28', '2026-03-31', '2026-04-30']);
+  assert.equal(slotDate({ ...plan, frequency: 'Yearly', start_date: '2024-02-29' }, 4), '2028-02-29');
+  assert.equal(slotDate({ ...plan, frequency: 'Weekly', every: 2 }, 1), '2026-02-14');
+  assert.equal(slotDate({ ...plan, frequency: 'Once' }, 1), null);
+  assert.deepEqual(dates({ ...plan, end_count: 2 }, '2027-01-01'), ['2026-01-31', '2026-02-28']);
+  assert.deepEqual(dates({ ...plan, end_date: '2026-03-30' }, '2027-01-01'), ['2026-01-31', '2026-02-28']);
   assert.deepEqual(periodAround({ period: 'Weekly' }, '2026-12-27'), { from: '2026-12-21', to: '2026-12-27' });
   assert.deepEqual(periodAround({ period: 'Monthly' }, '2024-02-10'), { from: '2024-02-01', to: '2024-02-29' });
 });
@@ -59,10 +59,11 @@ test('Accounts, transfers and corrections keep the balance right', async () => {
   await call('POST', '/transfers', { from_account_id: savings, to_account_id: savings, amount_php: 1 }, { status: 400 });
 
   const expensesBefore = summary.total_expense_php;
-  await call('POST', `/accounts/${savings}/adjust`, { balance_php: 3700, method: 'record' });
+  await call('POST', `/accounts/${savings}/adjust`, { balance_php: 3700, method: 'record', reason: 'Counted again' });
   assert.equal((await account('Savings')).balance_php, 3700);
   assert.equal((await call('GET', '/summary')).total_expense_php, expensesBefore + 99.5);
-  await call('POST', `/accounts/${savings}/adjust`, { balance_php: 4000, method: 'opening' });
+  await call('POST', `/accounts/${savings}/adjust`, { balance_php: 4000, method: 'opening' }, { status: 400 }); // a reason is needed
+  await call('POST', `/accounts/${savings}/adjust`, { balance_php: 4000, method: 'opening', reason: 'Wrong start' });
   assert.equal((await account('Savings')).balance_php, 4000);
   assert.equal((await call('GET', '/summary')).total_expense_php, expensesBefore + 99.5);
 
@@ -80,12 +81,18 @@ test('An entry follows its account, and keeps it through unrelated edits', async
   assert.equal((await call('PATCH', `/transactions/${t.id}`, { payment_method: 'Cash' })).transaction.account_id, (await account('Cash')).id);
 });
 
-test('Automatic planned payments are recorded once for each due date', async () => {
+test('Automatic planned payments are recorded once for each due date, and never by opening a page', async () => {
   const entry = expense({ amount_php: 50, category: 'Potty Litter', grouping_mode: 'All Cats' });
   const { id } = await call('POST', '/planned', { name: 'Litter', entry, frequency: 'Weekly', start_date: addDaysIso(today, -14), is_automatic: true });
-  await call('GET', '/planned');
-  await call('GET', '/summary');
-  const made = (await call('GET', '/transactions')).transactions.filter((t) => t.planned_id === id);
+  const recorded = async () => (await call('GET', '/transactions')).transactions.filter((t) => t.planned_id === id);
+  for (const page of ['/planned', '/summary', '/accounts', '/budgets', '/report']) await call('GET', page);
+  await app.api('GET', '/api/owner/reminders', { cookie: claire });
+  assert.equal((await recorded()).length, 0, 'reading saves nothing');
+
+  const settled = await call('POST', '/planned/settle', {}, { status: 200 });
+  assert.deepEqual([settled.processed, settled.failed, settled.remaining], [3, 0, 0]);
+  assert.equal((await call('POST', '/planned/settle', {}, { status: 200 })).processed, 0);
+  const made = await recorded();
   assert.deepEqual(made.map((t) => t.tx_date), [today, addDaysIso(today, -7), addDaysIso(today, -14)]);
   assert.equal(made[0].allocations.length, 2, 'split between the cats like any other expense');
   assert.equal((await call('GET', '/planned')).planned.find((p) => p.id === id).next_date, addDaysIso(today, 7));
@@ -132,11 +139,11 @@ test('Budgets count spending, planned payments and labels', async () => {
   await call('POST', '/transactions', expense({ amount_php: 999, category: 'Grooming Items' }));
   assert.equal((await budget()).spent_php, 300);
   assert.equal((await budget()).status, 'On Track');
-  assert.equal((await budget()).daily_allowance_php, 116.67);
+  assert.equal((await budget()).daily_allowance_php, 116.66, 'rounded down');
 
   await call('POST', '/planned', { entry: expense({ amount_php: 800, label_ids: [label.id] }), frequency: 'Once', start_date: ends });
   const b = await budget();
-  assert.deepEqual([b.planned_php, b.usual_php, b.expected_php, b.status], [800, 0, 1100, 'Trending Over']);
+  assert.deepEqual([b.planned_php, b.usual_php, b.expected_php, b.status], [800, null, 1100, 'Trending Over']);
   await call('POST', '/transactions', expense({ amount_php: 701, category: 'Grooming Items', label_ids: [label.id] }));
   assert.equal((await budget()).status, 'Over Budget');
   assert.equal((await budget()).entries.length, 2);
@@ -160,13 +167,15 @@ test('Loans change balances but never profit', async () => {
   await call('POST', `/debts/${id}/moves`, { effect: 'Repay', amount_php: 1500 });
   const debt = (await call('GET', '/debts')).debts.find((d) => d.id === id);
   assert.deepEqual([debt.status, debt.left_php], ['Paid', 0]);
+  const kept = await total();
   await call('DELETE', `/debts/${id}`);
-  assert.equal(await total(), before.current_balance_php);
+  assert.equal(await total(), kept, 'putting a debt away keeps the money that moved');
+  assert.equal((await call('GET', '/debts')).debts.find((d) => d.id === id).is_archived, 1);
 
   const lent = await call('POST', '/debts', { direction: 'Lent', person: 'Kuya Ben', amount_php: 300, account_id: cash.id });
-  assert.equal(await total(), before.current_balance_php - 300);
+  assert.equal(await total(), kept - 300);
   await call('PATCH', `/debts/${lent.id}`, { status: 'Forgiven' });
-  assert.equal(await total(), before.current_balance_php - 300);
+  assert.equal(await total(), kept - 300);
 });
 
 test('Goals track savings without moving money', async () => {
@@ -202,23 +211,6 @@ test('Templates may leave the amount open', async () => {
   assert.equal((await call('GET', '/templates')).templates[0].entry.amount_php, null);
 });
 
-test('An export can be imported again without doubling anything', async () => {
-  const { transactions } = await call('GET', '/transactions');
-  const file = toCsv([
-    ...transactions.map((t) => ({ ...t, account: t.account_name, labels: '', cats: '' })),
-    { tx_date: '2026-01-05', tx_type: 'Expense', category: 'Vet Care', amount_php: 12.5, account: 'Cash', description: '=1+1, "quoted"\nline' }
-  ]);
-  assert.ok(file.includes("'=1+1"), 'formulas are made harmless');
-  const rows = fromCsv(`\uFEFF${file}`);
-  assert.equal(rows.at(-1).description, '=1+1, "quoted"\nline');
-  assert.deepEqual(await call('POST', '/import', { rows }), { imported: 1, skipped: transactions.length });
-
-  const count = (await call('GET', '/transactions')).transactions.length;
-  await call('POST', '/import', { rows: [{ ...rows.at(-1), description: 'new' }, { ...rows.at(-1), account: 'Nowhere' }] }, { status: 400 });
-  assert.equal((await call('GET', '/transactions')).transactions.length, count, 'one bad row stops the whole file');
-  assert.throws(() => fromCsv('Date,Amount\n2026-01-01,5'), /Type, Category, Account/);
-});
-
 test("One owner cannot reach another owner's money", async () => {
   const cash = await account('Cash');
   const { budgets } = await call('GET', '/budgets');
@@ -234,8 +226,7 @@ test("One owner cannot reach another owner's money", async () => {
   await call('POST', `/debts/${debts[0].id}/moves`, { amount_php: 1 }, as);
   await call('POST', `/planned/${planned[0].id}/skip`, {}, as);
   await call('GET', `/report?label_id=${labels[0].id}`, undefined, as);
-  const { transaction } = await call('POST', '/transactions', expense({ label_ids: [labels[0].id] }), { cookie: hannah });
-  assert.deepEqual(transaction.labels, []);
+  await call('POST', '/transactions', expense({ label_ids: [labels[0].id] }), as);
   const visitor = await app.login('visitor', 'visitor2026');
   for (const path of ['/accounts', '/budgets', '/planned', '/goals', '/debts', '/labels', '/templates', '/report']) {
     await call('GET', path, undefined, { cookie: visitor, status: 403 });

@@ -2,21 +2,46 @@
 
 Furvice keeps a cattery's cats, reservations, reminders and finances in one place. Each cattery sees only its own records. Buyers open a shared cat card from a link, and can sign in as a visitor to keep the cards they like.
 
-## Start
+## Try it
 
-Requires Node.js 22 or newer. There is nothing to install.
+Requires Node.js 22.16 or newer (`.nvmrc` names the version it is tested with).
+
+```bash
+npm install
+```
+
+```bash
+npm run demo
+```
+
+Open `http://127.0.0.1:3000`. Demo mode keeps its own file, `data/demo.db`, and fills it on the first start with about ten months of a working cattery. All names, contacts and shops are made up. To start over, stop the server and delete `data/demo.db*`.
+
+| Role | Username | Password | Can use |
+|---|---|---|---|
+| Owner | `hannah` | `hannya2026` | Their own cats, groups, reservations, reminders and finances |
+| Owner | `claire` | `hannya2026` | The same, for a separate cattery |
+| Admin | `admin` | `admin2026` | Creating accounts and editing terms; no access to owners' records |
+| Visitor | `visitor` | `visitor2026` | Saved cat cards only |
+
+These accounts exist only in demo mode, which refuses to run with `NODE_ENV=production`.
+
+## Use it for real
+
+A normal start never adds demo data. Add the first administrator, then start:
+
+```bash
+npm run create-admin -- keeper
+```
 
 ```bash
 npm start
 ```
 
-Open `http://127.0.0.1:3000`. The first start creates `data/furvice.db` with demo data: about ten months of a working cattery, dated back from that day. All names, contacts and shops in it are made up, and cats show a photo placeholder until you add a photo.
+The administrator's password is typed, or read from `FURVICE_ADMIN_PASSWORD`. Sign in as the administrator to add cattery accounts. An existing `data/furvice.db` keeps working and is upgraded on the first start, after a copy of it is saved next to it.
 
-To start the demo over, stop the server, move `data/furvice.db*` somewhere safe, and start it again.
+**[docs/operations.md](docs/operations.md)** covers putting it online, backups, restoring, going back a version, automatic entries and measured speed. **[docs/version-4.md](docs/version-4.md)** lists what changed in version 4 and which rules now work differently.
 
-If `data/furvice.db` comes from an older version, the first start upgrades it and saves a copy of the old file next to it (`furvice.db.before-v3-<time>.bak`).
-
-## Google sign-in
+### Google sign-in
 
 The Google buttons need credentials from your own Google Cloud project:
 
@@ -26,18 +51,26 @@ The Google buttons need credentials from your own Google Cloud project:
 
 A new Google account gets its own empty cattery. To use Google with an existing cattery, sign in with the password first, then choose Link Google Account in Reminders & Settings.
 
-## Accounts
+## What it does
 
-| Role | Username | Password | Can use |
-|---|---|---|---|
-| Owner | `hannah` | `hannya2026` | Her own cats, groups, reservations, reminders and finances |
-| Owner | `claire` | `hannya2026` | The same, for a separate cattery home |
-| Admin | `admin` | `admin2026` | Creating accounts and editing terms; no access to owners' records |
-| Visitor | `visitor` | `visitor2026` | Saved cat cards only |
+- **Today** on the Finances page: what is overdue or due within 7 days, each with the button that deals with it.
+- **Ledger**: every entry, transfer and loan movement in one list, with filters, saved views, labels, changes to several entries at once, and CSV export and import. An import is previewed first and can be undone.
+- **Entries**: a keypad, templates, receipts, and a preview of each cat's share before saving. One expense can be split over several categories.
+- **Accounts**: balances, transfers, statements and corrections. GCash, Bank Transfer and Cash always exist, because reservations use them.
+- **Reservations**: payments, matching a payment to income that is already recorded, a handover checklist, follow-up dates, refunds, and undoing a handover.
+- **Cats & Litters**: profile, care, costs and the shared card on one page for each cat.
+- **Planned**: payments that repeat. Record, skip or postpone one date without changing the rest.
+- **Budgets, Goals, Debts, Reports**: spending limits with a forecast, notes on savings, money lent and borrowed, and comparisons between periods.
 
-These are demo accounts. Change them before putting the site online.
+Furvice only records. It does not move money, connect to a bank or read your messages.
 
-People stay signed in until they choose Log Out.
+### How money is counted
+
+- Transfers and loans change account balances but never count as income, expenses or profit.
+- A buyer payment becomes income when it is verified, once.
+- An expense is Unassigned, or belongs to One Cat, a Group of Cats or All Cats. All Cats means every cat still with you. Shares are exact to the centavo and stay as saved when a group changes or a cat goes home.
+- Voided records stay in the history and count toward nothing.
+- Dates follow the cattery's time zone, Asia/Manila unless you change it.
 
 ## Tests
 
@@ -45,29 +78,12 @@ People stay signed in until they choose Log Out.
 npm test
 ```
 
-The tests use temporary databases and a stand-in for Google, so they never touch `data/` or the network.
+The tests use temporary databases and a stand-in for Google, so they never touch `data/` or the network. `tests/acceptance.test.js` follows the numbered scenarios of the version 4 brief.
 
 ## Layout
 
 - `server.js` starts the server and connects the routes.
-- `src/` holds the database, sign-in and API routes. `src/db.js` contains the schema and the upgrade, and `src/demo.js` the demo data.
-- `public/` holds the site. Pages are in `public/views/`; shared pop-ups, charts and the keypad calculator sit beside them.
+- `src/routes/` checks who is asking; `src/services/` holds the rules and the saving; `src/migrations/` the database upgrades.
+- `public/` holds the site, without a build step. Pages are in `public/views/`.
+- `scripts/` holds the commands for whoever runs the server.
 - `DESIGN.md` has the visual rules.
-
-## Finance tools
-
-Everything is under Finances, for every owner, with no limits on how many you add.
-
-- **Accounts**: opening balances, transfers, low-balance warnings, and correcting a balance. GCash, Bank Transfer and Cash always exist, because reservations use them.
-- **Budgets**: weekly, monthly, yearly or one-time, by category or label. The forecast adds planned payments still to come and your usual daily spending over the last 90 days.
-- **Planned**: payments that repeat. Automatic ones are recorded the next time you open Finances or Reminders on or after the due date, under the date they were due.
-- **Goals**: notes on what you set aside. They do not move money.
-- **Debts**: money lent and borrowed.
-- **Reports**: cash flow against the period before, balance over time, and the next 30 days.
-- **Transaction History**: search, filters, and CSV export and import.
-
-Transfers and loans change account balances but never count as income, expenses or profit.
-
-## How expenses are grouped
-
-An expense is Unassigned, or belongs to One Cat, a Group of Cats or All Cats. All Cats means every cat still with you; rehomed cats are left out. Shared expenses are split evenly to the centavo, so the By Cat and By Category charts always add up to the same total. Changing a group or rehoming a cat later does not change expenses already recorded.

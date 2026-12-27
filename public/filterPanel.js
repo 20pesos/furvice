@@ -43,7 +43,7 @@ export function toggleFilterPanel({ filter, breeds, trigger, onChange }) {
   panel.setAttribute('role', 'dialog');
   panel.setAttribute('aria-label', 'Filter cats');
   const chips = (key, options) => options.map((o) => `
-    <button type="button" class="chip ${String(filter[key]).toLowerCase() === o.key.toLowerCase() ? 'active' : ''}" data-key="${key}" data-value="${esc(o.key)}">${esc(o.label)}</button>
+    <button type="button" class="chip ${String(filter[key]).toLowerCase() === o.key.toLowerCase() ? 'active' : ''}" aria-pressed="${String(filter[key]).toLowerCase() === o.key.toLowerCase()}" data-key="${key}" data-value="${esc(o.key)}">${esc(o.label)}</button>
   `).join('');
 
   panel.innerHTML = `
@@ -83,7 +83,10 @@ export function toggleFilterPanel({ filter, breeds, trigger, onChange }) {
   panel.querySelectorAll('.chip').forEach((chip) => {
     chip.addEventListener('click', () => {
       filter[chip.dataset.key] = chip.dataset.value;
-      panel.querySelectorAll(`[data-key="${chip.dataset.key}"]`).forEach((c) => c.classList.toggle('active', c === chip));
+      panel.querySelectorAll(`[data-key="${chip.dataset.key}"]`).forEach((c) => {
+        c.classList.toggle('active', c === chip);
+        c.setAttribute('aria-pressed', String(c === chip));
+      });
       onChange();
     });
   });

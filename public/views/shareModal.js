@@ -1,9 +1,9 @@
 import { apiFetch, esc } from '../api.js';
-import { openLayer } from '../layers.js';
+import { askConfirm, openLayer } from '../layers.js';
 
-/** Creates the card link if there is none yet, then lets the owner copy, replace or turn it off. */
-export async function openShareCard({ cat, onUpdated }) {
-  const layer = openLayer({ title: `Share ${cat.name}`, body: '<p class="muted">Preparing the link...</p>' });
+/** Lets the owner make a card link, copy it, replace it or turn it off. Nothing is shared until they choose to. */
+export function openShareCard({ cat, onUpdated, onClose = null }) {
+  const layer = openLayer({ title: `Share ${cat.name}`, onClose });
   const endpoint = `/api/owner/cats/${cat.id}/share`;
   let token = cat.share_enabled === 1 ? cat.share_token : null;
   let feedback = null;
@@ -41,14 +41,22 @@ export async function openShareCard({ cat, onUpdated }) {
           <button type="button" class="btn btn-danger btn-sm" data-revoke>Stop Sharing</button>
         </div>
       ` : `
-        <p class="muted">${esc(cat.name)}'s card is not shared.</p>
+        <p>${esc(cat.name)}'s card is not shared. A link lets anyone who has it see the card, without the price, private notes or anything marked Unknown.</p>
         <div class="layer-buttons"><button type="button" class="btn btn-primary" data-create>Create Link</button></div>
       `}
     `;
     const on = (name, handler) => layer.body.querySelector(`[data-${name}]`)?.addEventListener('click', handler);
     on('create', () => create('Link created.'));
-    on('renew', () => create('New link created. The old one no longer works.', true));
-    on('revoke', () => run(() => apiFetch(endpoint, { method: 'DELETE' }), 'Sharing is off. The old link no longer works.'));
+    on('renew', async () => {
+      if (await askConfirm({ title: 'Replace the link?', message: 'The link you sent before stops working at once, also for visitors who saved the card.', confirmLabel: 'Replace Link', danger: true })) {
+        create('New link created. The old one no longer works.', true);
+      }
+    });
+    on('revoke', async () => {
+      if (await askConfirm({ title: 'Stop sharing?', message: 'The link stops working at once, also for visitors who saved the card.', confirmLabel: 'Stop Sharing', danger: true })) {
+        run(() => apiFetch(endpoint, { method: 'DELETE' }), 'Sharing is off. The old link no longer works.');
+      }
+    });
     on('copy', async () => {
       const input = layer.body.querySelector('#share-url');
       input.select();
@@ -63,6 +71,5 @@ export async function openShareCard({ cat, onUpdated }) {
     });
   }
 
-  if (token) render();
-  else await create('');
+  render();
 }
