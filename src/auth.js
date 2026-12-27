@@ -34,6 +34,28 @@ export function verifyPassword(plain, stored) {
   return crypto.timingSafeEqual(derived, expected);
 }
 
+// Printed in the README and set by older versions on their first start, so anyone can know them
+export const DEMO_PASSWORDS = { hannah: 'hannya2026', claire: 'hannya2026', admin: 'admin2026', visitor: 'visitor2026' };
+
+/** Active accounts that still open with their published demo password. */
+export function accountsWithDemoPassword(db) {
+  return Object.entries(DEMO_PASSWORDS).filter(([username, password]) => {
+    const row = db.prepare('SELECT password_hash FROM users WHERE LOWER(username) = ? AND is_active = 1').get(username);
+    return row && verifyPassword(password, row.password_hash);
+  }).map(([username]) => username);
+}
+
+export const minPasswordLength = (role) => (role === 'superuser' ? 12 : 8);
+
+/** Why a new password cannot be used, or an empty string. */
+export function passwordProblem(password, role) {
+  const min = minPasswordLength(role);
+  if (typeof password !== 'string' || password.length < min) return `Use at least ${min} characters.`;
+  if (password.length > 200) return 'Use at most 200 characters.';
+  if (Object.values(DEMO_PASSWORDS).includes(password)) return 'This is a published demo password. Choose another one.';
+  return '';
+}
+
 function hashToken(token) {
   return crypto.createHash('sha256').update(token).digest('hex');
 }

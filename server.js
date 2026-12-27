@@ -2,7 +2,7 @@ import crypto from 'node:crypto';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { checkCsrfToken, checkRequestOrigin, getSessionUser } from './src/auth.js';
+import { accountsWithDemoPassword, checkCsrfToken, checkRequestOrigin, getSessionUser } from './src/auth.js';
 import { readConfig } from './src/config.js';
 import { createDb } from './src/db.js';
 import { googleConfigFromEnv } from './src/google.js';
@@ -211,8 +211,13 @@ if (isMain) {
     // .env is optional
   }
   try {
-    const { demo, port, host, ...options } = readConfig({ rootDir: ROOT_DIR });
+    const { demo, isProduction, port, host, ...options } = readConfig({ rootDir: ROOT_DIR });
     const server = createAppServer({ ...options, seed: demo ? seedDemo : ensureDefaultTerms });
+    const open = isProduction ? accountsWithDemoPassword(server.db) : [];
+    if (open.length > 0) {
+      server.db.close();
+      throw new Error(`Furvice cannot start:\n  - These accounts still have a published demo password: ${open.join(', ')}.\n    Set a new one for each with: npm run set-password -- <username>`);
+    }
     server.listen(port, host, () => {
       console.log(`Furvice listening on http://${host}:${port}`);
       if (demo) {

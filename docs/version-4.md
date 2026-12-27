@@ -19,6 +19,8 @@ These are deliberate changes. Old records keep their amounts, dates and links.
 | A handover could be completed with money still owed, without a word | It is still allowed, after a clear warning. The minimum age still blocks it only if the owner turned that on |
 | The first start added demo accounts | Only `npm run demo` does |
 
+Added after the first release of version 4: changing a password, `npm run set-password`, and a production check for published demo passwords. New cattery passwords need 8 characters, and an administrator's 12.
+
 ## Data the upgrade adds
 
 - Version numbers on records, so that two open forms cannot overwrite each other, and a receipt for each save, so that a repeated one is not recorded twice.

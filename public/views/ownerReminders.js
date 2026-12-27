@@ -7,6 +7,7 @@ import { redraw } from '../layers.js';
 import { FINANCES, categoryIcon, loadCategoryLooks } from '../money.js';
 import { BUCKETS, TYPE_NAMES, bindReminders, renderReminder } from '../reminders.js';
 import { GOOGLE_MESSAGES } from './login.js';
+import { hasPassword, openPasswordForm } from './passwordForm.js';
 import { openTermsForm, renderTerms } from './termsForm.js';
 
 const SECTIONS = [['reminders', 'Reminders'], ['cattery', 'Cattery'], ['terms', 'Meetup Terms'], ['display', 'Display'], ['account', 'Sign-In']];
@@ -227,6 +228,7 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
         ${s.google_email ? `<p>Linked to ${esc(s.google_email)}. You can sign in with that account.</p>`
           : google ? '<p>Link your Google account to sign in without a password.</p><a class="btn btn-outline btn-sm" href="/api/auth/google/start?intent=link">Link Google Account</a>'
             : '<p class="muted">Google sign-in is not set up on this server.</p>'}
+        ${hasPassword(state.user) ? '<h2>Password</h2><button type="button" class="btn btn-outline btn-sm" data-password>Change Password</button>' : ''}
         <h2>Where You Are Signed In</h2>
         <ul class="ruled-list">${sessions.map((x) => `<li class="ruled-row"><div class="ruled-main"><strong>${esc(x.device || 'Unknown device')}</strong><span class="ruled-note">Last used ${esc(formatInstant(x.last_seen_at))}, signed in ${esc(formatInstant(x.created_at))}</span></div>${x.is_current ? '<span class="status-word">This device</span>' : ''}</li>`).join('')}</ul>
         ${others > 0 ? `<p><button type="button" class="btn btn-outline btn-sm" data-out>Sign Out ${plural(others, 'Other Device')}</button></p>` : ''}
@@ -237,6 +239,7 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
         url: '/api/auth/sessions/sign-out-others', message: (r) => `${plural(r.signed_out, 'device')} signed out.`, done: draw,
         confirm: { title: 'Sign out everywhere else?', message: 'Every other browser and device has to sign in again.', confirmLabel: 'Sign Out Others' }
       }));
+      on('password', () => openPasswordForm({ user: state.user, reload: draw }));
       on('log', openChangeLog);
     }
   };
