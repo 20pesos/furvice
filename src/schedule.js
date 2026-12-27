@@ -7,8 +7,11 @@ export function addMonthsIso(iso, count) {
   return new Date(Date.UTC(y, m - 1 + count, Math.min(d, lastDay))).toISOString().slice(0, 10);
 }
 
-// Counting from the start date each time means 31 Jan, 28 Feb, 31 Mar does not drift
-function dateNumber(plan, n) {
+/**
+ * The due date of payment number `n` (from 0), or null when a one-time plan has no such payment.
+ * Counting from the start date each time means 31 Jan, 28 Feb, 31 Mar does not drift.
+ */
+export function dateNumber(plan, n) {
   if (plan.frequency === 'Once') return n === 0 ? plan.start_date : null;
   const steps = n * plan.every;
   if (plan.frequency === 'Daily') return addDaysIso(plan.start_date, steps);
@@ -16,21 +19,22 @@ function dateNumber(plan, n) {
   return addMonthsIso(plan.start_date, plan.frequency === 'Yearly' ? steps * 12 : steps);
 }
 
-/** The next due date after `ahead` more payments, or null once the plan has ended. */
-export function nextDate(plan, ahead = 0) {
-  const n = plan.done_count + ahead;
+/** The due date of payment number `n`, or null once the plan's end date or count is reached. */
+export function slotDate(plan, n) {
   if (plan.end_count !== null && n >= plan.end_count) return null;
   const date = dateNumber(plan, n);
   return date && plan.end_date && date > plan.end_date ? null : date;
 }
 
-/** Every due date not yet recorded, up to and including `until`. */
-export function dueDates(plan, until) {
-  const dates = [];
-  for (let date = nextDate(plan); date && date <= until && dates.length < 800; date = nextDate(plan, dates.length)) {
-    dates.push(date);
+/** Due dates from payment `first` up to and including `until`, as { ordinal, date }. */
+export function slotsUntil(plan, first, until, limit = 800) {
+  const slots = [];
+  for (let n = first; slots.length < limit; n++) {
+    const date = slotDate(plan, n);
+    if (!date || date > until) break;
+    slots.push({ ordinal: n, date });
   }
-  return dates;
+  return slots;
 }
 
 /** The week (from Monday), month or year around `day`, or a one-time budget's own dates. */

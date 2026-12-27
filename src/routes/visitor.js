@@ -1,6 +1,7 @@
+import { defaultToday, nowIso } from '../clock.js';
 import { requireVisitor } from '../auth.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
-import { cleanText, computeAge, parseUnknownFields, todayIso } from '../validators.js';
+import { cleanText, computeAge, parseUnknownFields } from '../validators.js';
 
 export function registerVisitorRoutes(router) {
   // A card stays in the collection, but its details disappear if the owner revokes the link.
@@ -19,7 +20,7 @@ export function registerVisitorRoutes(router) {
       ORDER BY s.id DESC
     `).all(ctx.user.id);
 
-    const today = todayIso();
+    const today = defaultToday(ctx.db);
     sendJson(ctx.res, 200, {
       cards: rows.map((r) => {
         const base = { id: r.id, share_token: r.share_token, saved_at: r.saved_at, name: r.cat_name, available: r.cat_id !== null };
@@ -51,7 +52,7 @@ export function registerVisitorRoutes(router) {
     ctx.db.prepare(`
       INSERT INTO saved_cards (user_id, share_token, cat_name, saved_at) VALUES (?, ?, ?, ?)
       ON CONFLICT(user_id, share_token) DO NOTHING
-    `).run(ctx.user.id, token, cat.name, new Date().toISOString());
+    `).run(ctx.user.id, token, cat.name, nowIso(ctx.db));
     const saved = ctx.db.prepare('SELECT id FROM saved_cards WHERE user_id = ? AND share_token = ?').get(ctx.user.id, token);
     sendJson(ctx.res, 201, { id: saved.id });
   });

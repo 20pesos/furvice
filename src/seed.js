@@ -1,5 +1,7 @@
 import { hashPassword } from './auth.js';
-import { addDaysIso, splitAmountEvenly, todayIso } from './validators.js';
+import { defaultToday, nowIso } from './clock.js';
+import { finishSeed } from './db.js';
+import { addDaysIso, splitAmountEvenly } from './validators.js';
 
 /** Returns a function that adds one row to a table and gives back its id. */
 export function inserter(db) {
@@ -10,6 +12,26 @@ export function inserter(db) {
     `).run(...Object.values(row));
     return Number(res.lastInsertRowid);
   };
+}
+
+/** The meetup and delivery terms every new cattery starts from. */
+function addDefaultTerms(db, updatedBy, now) {
+  inserter(db)('cattery_terms', {
+    meetup_hours: '10:00 AM to 5:00 PM daily by confirmed appointment.',
+    meetup_days: 'Monday through Sunday (morning handovers recommended for cooler travel).',
+    service_areas: 'Metro Manila meetup hubs (Vertis North, Katipunan, Ortigas, Makati, BGC) and climate-controlled pet courier across NCR, Cavite, and Rizal.',
+    delivery_fee_notes: 'Handovers at designated meetup hubs carry no extra fee. Doorstep pet transport is quoted by distance and settled prior to dispatch.',
+    rescheduling_policy: 'Schedule changes require at least 24 hours notice before the agreed handover window. Authorized representatives must present buyer confirmation and a valid government ID.',
+    handover_checklist: 'Signed clinic vaccination booklet, deworming schedule card, 3-day starter kibble portion, litter transition guide, and pedigree or registry slip where applicable.',
+    off_platform_contact: 'Each kitten profile is shared via a private collectible card link directly by the assigned co-owner. Reach out on Facebook Messenger or SMS to inquire. No buyer account is needed.',
+    updated_by: updatedBy,
+    updated_at: now
+  });
+}
+
+/** What a new, empty database needs before anyone signs in. Existing data is left alone. */
+export function ensureDefaultTerms(db) {
+  if (!db.prepare('SELECT 1 FROM cattery_terms WHERE owner_id IS NULL').get()) addDefaultTerms(db, null, nowIso(db));
 }
 
 /** Two co-owners, one platform admin, one visitor, and the shared meetup and delivery terms. */
@@ -54,17 +76,7 @@ export function seedAccounts(db, now) {
     created_at: now
   });
 
-  insert('cattery_terms', {
-    meetup_hours: '10:00 AM to 5:00 PM daily by confirmed appointment.',
-    meetup_days: 'Monday through Sunday (morning handovers recommended for cooler travel).',
-    service_areas: 'Metro Manila meetup hubs (Vertis North, Katipunan, Ortigas, Makati, BGC) and climate-controlled pet courier across NCR, Cavite, and Rizal.',
-    delivery_fee_notes: 'Handovers at designated meetup hubs carry no extra fee. Doorstep pet transport is quoted by distance and settled prior to dispatch.',
-    rescheduling_policy: 'Schedule changes require at least 24 hours notice before the agreed handover window. Authorized representatives must present buyer confirmation and a valid government ID.',
-    handover_checklist: 'Signed clinic vaccination booklet, deworming schedule card, 3-day starter kibble portion, litter transition guide, and pedigree or registry slip where applicable.',
-    off_platform_contact: 'Each kitten profile is shared via a private collectible card link directly by the assigned co-owner. Reach out on Facebook Messenger or SMS to inquire. No buyer account is needed.',
-    updated_by: adminId,
-    updated_at: now
-  });
+  addDefaultTerms(db, adminId, now);
   return { hannahId, claireId, adminId, visitorId };
 }
 
@@ -73,8 +85,8 @@ export function seedDatabase(db) {
   const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
   if (existingCount > 0) return;
 
-  const now = new Date().toISOString();
-  const today = todayIso();
+  const now = nowIso(db);
+  const today = defaultToday(db);
   const daysAgo = (n) => addDaysIso(today, -n);
 
   const insert = inserter(db);
@@ -284,4 +296,6 @@ export function seedDatabase(db) {
     tx_type: 'Expense', amount_php: 3200, category: 'Food - Dry', payment_method: 'Bank Transfer', tx_date: daysAgo(4),
     description: 'Claire private Orijen Kitten 5.4kg bag', grouping_mode: 'Group of Cats', group_id: ragdollGroupId
   }, [mistyId, casperId]);
+
+  finishSeed(db);
 }

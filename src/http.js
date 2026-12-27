@@ -1,5 +1,6 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { DEFAULT_CODES } from './errors.js';
 
 const MIME_TYPES = {
   '.html': 'text/html; charset=utf-8',
@@ -23,10 +24,13 @@ export function sendJson(res, status, payload, extraHeaders = {}) {
   res.end(body);
 }
 
-export function sendError(res, status, message, details = undefined) {
-  const body = { error: message };
-  if (details !== undefined) body.details = details;
-  sendJson(res, status, body);
+/** `error` is the text people read. `code` stays the same between versions, so the client can act on it. */
+export function sendError(res, status, message, { code, fields, details, requestId, headers } = {}) {
+  const body = { error: message, code: code || DEFAULT_CODES[status] || 'ERROR' };
+  if (fields) body.field_errors = fields;
+  if (details) body.details = details;
+  if (requestId) body.request_id = requestId;
+  sendJson(res, status, body, headers);
 }
 
 export function sendRedirect(res, location, cookies = []) {
@@ -36,52 +40,50 @@ export function sendRedirect(res, location, cookies = []) {
   res.end();
 }
 
-export function readJsonBody(req, maxBytes = 8 * 1024 * 1024) {
+const tooLarge = () => {
+  const err = new Error('That is too large to upload.');
+  err.status = 413;
+  return err;
+};
+
+/** Reads a JSON body. Anything else is refused, so another site's plain form can never be taken for a save. */
+export function readJsonBody(req, maxBytes = 2 * 1024 * 1024) {
   return new Promise((resolve, reject) => {
+    const hasBody = Number(req.headers['content-length'] || 0) > 0 || req.headers['transfer-encoding'] !== undefined;
+    const type = String(req.headers['content-type'] || '').split(';')[0].trim().toLowerCase();
+    if (hasBody && type !== 'application/json') {
+      req.resume();
+      const err = new Error('Send the details as application/json.');
+      err.status = 415;
+      return reject(err);
+    }
     const chunks = [];
     let total = 0;
-    let settled = false;
-
+    let isTooLarge = Number(req.headers['content-length'] || 0) > maxBytes;
+    // The rest of an oversized upload is read and dropped, so the browser gets the answer instead of a broken connection
     req.on('data', (chunk) => {
-      if (settled) return;
       total += chunk.length;
-      if (total > maxBytes) {
-        settled = true;
-        const err = new Error('Payload too large');
-        err.status = 413;
-        reject(err);
-        req.destroy();
-        return;
-      }
-      chunks.push(chunk);
+      if (total > maxBytes) isTooLarge = true;
+      if (isTooLarge) chunks.length = 0;
+      else chunks.push(chunk);
+      if (total > maxBytes * 4) req.destroy(tooLarge());
     });
-
     req.on('end', () => {
-      if (settled) return;
-      settled = true;
+      if (isTooLarge) return reject(tooLarge());
       const raw = Buffer.concat(chunks).toString('utf8').trim();
-      if (!raw) {
-        resolve({});
-        return;
-      }
       try {
-        resolve(JSON.parse(raw));
+        return resolve(raw ? JSON.parse(raw) : {});
       } catch {
         const err = new Error('Invalid JSON payload');
         err.status = 400;
-        reject(err);
+        return reject(err);
       }
     });
-
-    req.on('error', (err) => {
-      if (settled) return;
-      settled = true;
-      reject(err);
-    });
+    req.on('error', reject);
   });
 }
 
-export function sendStaticFile(res, rootDir, relPath) {
+export function sendStaticFile(res, rootDir, relPath, headers = { 'Cache-Control': 'no-cache' }) {
   const resolvedRoot = path.resolve(rootDir);
   const safeRel = relPath.replace(/^\/+/, '');
   const candidate = path.resolve(resolvedRoot, safeRel);
@@ -104,8 +106,21 @@ export function sendStaticFile(res, rootDir, relPath) {
   const buf = fs.readFileSync(candidate);
   res.writeHead(200, {
     'Content-Type': mime,
-    'Content-Length': buf.length
+    'Content-Length': buf.length,
+    ...headers
   });
   res.end(buf);
   return true;
+}
+
+/** Sends a private file or export. It is never kept by the browser or a proxy. */
+export function sendDownload(res, { body, type, name = null, headers = {} }) {
+  res.writeHead(200, {
+    'Content-Type': type,
+    'Content-Length': Buffer.byteLength(body),
+    'Cache-Control': 'no-store',
+    ...(name ? { 'Content-Disposition': `attachment; filename="${name.replace(/[^A-Za-z0-9._ -]/g, '_')}"` } : {}),
+    ...headers
+  });
+  res.end(body);
 }

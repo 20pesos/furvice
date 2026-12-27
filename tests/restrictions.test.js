@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import http from 'node:http';
 import { after, before, test } from 'node:test';
 import { addDaysIso, splitAmountEvenly, todayIso } from '../src/validators.js';
-import { startApp } from './helpers.js';
+import { picture, startApp } from './helpers.js';
 
 let app;
 let api;
@@ -286,11 +286,15 @@ test('3. Cat, breed, health log, and file upload restrictions', async () => {
     0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
     0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52
   ]);
+  const headerOnly = await api('POST', `/api/owner/cats/${pudding.id}/photo`, {
+    cookie: hannahCookie, body: { filename: 'header.png', data_base64: validPng.toString('base64') }
+  });
+  assert.equal(headerOnly.status, 400, 'a file header alone is not a picture');
   const goodUpload = await api('POST', `/api/owner/cats/${pudding.id}/photo`, {
     cookie: hannahCookie,
     body: {
       filename: 'real.png',
-      data_base64: validPng.toString('base64')
+      data_base64: (await picture()).toString('base64')
     }
   });
   assert.equal(goodUpload.status, 200);

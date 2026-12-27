@@ -1,9 +1,11 @@
 import { randomBytes } from 'node:crypto';
-import { withTransaction } from './db.js';
-import { writeAllocations, writeLabels } from './ledger.js';
-import { dueDates } from './schedule.js';
+import { defaultToday, nowIso } from './clock.js';
+import { finishSeed, withTransaction } from './db.js';
+import { toCentavos } from './money.js';
+import { slotsUntil } from './schedule.js';
 import { inserter, seedAccounts } from './seed.js';
-import { addDaysIso, todayIso } from './validators.js';
+import { writeAllocations, writeLabels } from './services/entries.js';
+import { addDaysIso } from './validators.js';
 
 // Everything here is made up. Days are counted back from the day the database is created,
 // so the demo always looks like a cattery in the middle of its work.
@@ -26,8 +28,8 @@ const roundTo = (value, step) => Math.round(value / step) * step;
  */
 function openCattery(db, ownerId) {
   const insert = inserter(db);
-  const today = todayIso();
-  const now = new Date().toISOString();
+  const today = defaultToday(db);
+  const now = nowIso(db);
   const date = (ago) => addDaysIso(today, -ago);
   const stamp = (ago, time = '12:00') => (ago <= 0 ? now : `${date(ago)}T${time}:00.000Z`);
   const accounts = Object.fromEntries(
@@ -90,7 +92,7 @@ function openCattery(db, ownerId) {
       owner_id: ownerId, ...value, planned_id: planned, is_void: voided ? 1 : 0, void_reason: voided,
       created_at: stamp(ago, time || '12:00'), updated_at: stamp(ago, time || '12:00')
     });
-    writeAllocations(db, id, amount, catIds);
+    writeAllocations(db, id, toCentavos(amount), catIds);
     writeLabels(db, id, labels);
     return { id, value };
   }
@@ -401,10 +403,10 @@ function seedHannah(db, ownerId) {
   // Payments that repeat
   const plan = (values) => c.row('planned_payments', { every: 1, done_count: 0, is_automatic: 0, created_at: c.stamp(299), ...values });
   const powerDates = { frequency: 'Monthly', every: 1, start_date: c.date(290), done_count: 0, end_date: null, end_count: null };
-  const powerCount = dueDates(powerDates, c.today).length;
+  const powerDue = slotsUntil(powerDates, 0, c.today);
   const power = { account: 'Bank Transfer', amount: 1380, category: 'Other Expense', payee: 'Demo Electric Company', description: 'Kitten room electricity share' };
-  const powerId = plan({ name: 'Kitten room electricity', entry: c.savedEntry(power), frequency: 'Monthly', start_date: powerDates.start_date, done_count: powerCount, is_automatic: 1 });
-  for (const due of dueDates(powerDates, c.today)) c.spend((Date.parse(c.today) - Date.parse(due)) / 86400000, { ...power, planned: powerId });
+  const powerId = plan({ name: 'Kitten room electricity', entry: c.savedEntry(power), frequency: 'Monthly', start_date: powerDates.start_date, done_count: powerDue.length, is_automatic: 1 });
+  for (const { date } of powerDue) c.spend((Date.parse(c.today) - Date.parse(date)) / 86400000, { ...power, planned: powerId });
 
   const sand = { account: 'GCash', amount: 1450, category: 'Potty Litter', payee: PET_SHOP, description: 'Unscented tofu litter, 6 bags' };
   const sandId = plan({ name: 'Litter order', entry: c.savedEntry(sand), frequency: 'Weekly', every: 3, start_date: c.date(294), done_count: 14 });
@@ -521,7 +523,7 @@ function seedClaire(db, ownerId) {
 export function seedDemo(db) {
   if (db.prepare('SELECT COUNT(*) AS n FROM users').get().n > 0) return;
   withTransaction(db, () => {
-    const started = `${addDaysIso(todayIso(), -300)}T08:00:00.000Z`;
+    const started = `${addDaysIso(defaultToday(db), -300)}T08:00:00.000Z`;
     const { hannahId, claireId, visitorId } = seedAccounts(db, started);
     seedHannah(db, hannahId);
     seedClaire(db, claireId);
@@ -532,4 +534,5 @@ export function seedDemo(db) {
       insert('saved_cards', { user_id: visitorId, share_token: cat.share_token, cat_name: cat.name, saved_at: cat.shared_at });
     }
   });
+  finishSeed(db);
 }

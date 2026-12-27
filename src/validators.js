@@ -1,3 +1,6 @@
+import { dateIn, DEFAULT_TIME_ZONE } from './clock.js';
+import { splitCentavos, toCentavos, toPhp } from './money.js';
+
 export const VALID_INCOME_CATEGORIES = [
   'Reservation Fee',
   'Full Payment',
@@ -57,12 +60,8 @@ export function parseUnknownFields(raw) {
   return Object.keys(UNKNOWN_FIELD_COLUMNS).filter((key) => list.includes(key));
 }
 
-export function todayIso(now = new Date()) {
-  const y = now.getFullYear();
-  const m = String(now.getMonth() + 1).padStart(2, '0');
-  const d = String(now.getDate()).padStart(2, '0');
-  return `${y}-${m}-${d}`;
-}
+/** Today in the default time zone. Owner screens use the owner's own zone, through clock.js. */
+export const todayIso = (now = new Date()) => dateIn(DEFAULT_TIME_ZONE, now);
 
 export function addDaysIso(isoDate, deltaDays) {
   const [y, m, d] = isoDate.split('-').map(Number);
@@ -124,26 +123,8 @@ export function computeAge(birthDate, refDate = todayIso()) {
   return { days, weeks, months, label };
 }
 
-export function roundMoney(val) {
-  const n = Number(val);
-  if (!Number.isFinite(n)) return NaN;
-  return Math.round((n + Number.EPSILON) * 100) / 100;
-}
-
-export function splitAmountEvenly(totalPhp, count) {
-  if (!Number.isInteger(count) || count <= 0) {
-    throw new Error('Count must be a positive integer');
-  }
-  const totalCents = Math.round(Number(totalPhp) * 100);
-  const baseCents = Math.floor(totalCents / count);
-  const remainder = totalCents - baseCents * count;
-  const out = [];
-  for (let i = 0; i < count; i++) {
-    const cents = baseCents + (i < remainder ? 1 : 0);
-    out.push(cents / 100);
-  }
-  return out;
-}
+/** splitCentavos for amounts in PHP. */
+export const splitAmountEvenly = (totalPhp, count) => splitCentavos(toCentavos(totalPhp), count).map(toPhp);
 
 export function detectImageType(buffer) {
   if (!Buffer.isBuffer(buffer) || buffer.length < 12) return null;

@@ -1,371 +1,167 @@
-import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
-import { requireOwner } from '../auth.js';
-import { logAudit, withTransaction } from '../db.js';
-import { readJsonBody, sendError, sendJson, sendStaticFile } from '../http.js';
+import { nowFor } from '../clock.js';
+import { fail, positiveId } from '../errors.js';
+import { sendDownload, sendError, sendStaticFile } from '../http.js';
+import { cleanText, isValidIsoDate } from '../validators.js';
+import { attachmentFile, deleteAttachment, prepareAttachment, receiptsDir, saveAttachment } from '../services/attachments.js';
 import {
-  accountBalances,
-  createEntry,
-  loadTransactionExtras,
-  parseEntry,
-  runDuePayments,
-  writeAllocations,
-  writeLabels
-} from '../ledger.js';
-import {
-  addDaysIso,
-  cleanText,
-  decodeBase64Image,
-  detectImageType,
-  isAllowedExtension,
-  isValidIsoDate,
-  roundMoney,
-  todayIso
-} from '../validators.js';
+  applyBulk, createEntry, entryDetail, findEntry, loadTransactionExtras, parseEntry, previewBulk, restoreEntry, sharePreview, splitEntry, undoSplit,
+  updateEntry, voidEntry
+} from '../services/entries.js';
+import { entriesCsv, statementCsv } from '../services/exports.js';
+import { parseFilters, resolveDates } from '../services/filters.js';
+import { MAX_IMPORT_BYTES, commitImport, listImports, readImport, reviseImport, stageImport, undoImport } from '../services/imports.js';
+import { ledgerQuery, listLedger } from '../services/ledger.js';
+import { expenseStructure, outlook, overview, report } from '../services/reports.js';
+import { entryLinks } from '../services/sources.js';
+import { ownerRoutes } from './ownerRoutes.js';
 
-const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
-const MAX_ATTACHMENTS = 10;
-const receiptsDir = (uploadsDir) => path.join(uploadsDir, 'receipts');
+const REPORT_FILTERS = ['preset', 'from', 'to', 'account', 'label', 'category', 'cat', 'group', 'grouping', 'kind', 'source'];
 
-// Expense totals by category and by cat, for all time or one YYYY-MM month
-function expenseStructure(db, ownerId, month = null) {
-  const where = `t.owner_id = ? AND t.is_void = 0 AND t.tx_type = 'Expense'${month ? " AND substr(t.tx_date, 1, 7) = ?" : ''}`;
-  const args = month ? [ownerId, month] : [ownerId];
-
-  const byCategory = db.prepare(`
-    SELECT t.category AS label, ROUND(SUM(t.amount_php), 2) AS total_php
-    FROM transactions t WHERE ${where}
-    GROUP BY t.category ORDER BY total_php DESC, label ASC
-  `).all(...args);
-  const byCat = db.prepare(`
-    SELECT c.name AS label, c.id AS cat_id, ROUND(SUM(a.allocated_amount_php), 2) AS total_php
-    FROM transaction_allocations a
-    JOIN transactions t ON t.id = a.transaction_id
-    JOIN cats c ON c.id = a.cat_id
-    WHERE ${where}
-    GROUP BY c.id ORDER BY total_php DESC, label ASC
-  `).all(...args);
-
-  const sum = (rows) => roundMoney(rows.reduce((acc, r) => acc + r.total_php, 0));
-  const total = sum(byCategory);
-  const unassigned = roundMoney(total - sum(byCat));
-  if (unassigned > 0) byCat.push({ label: 'Unassigned', cat_id: null, total_php: unassigned });
-  return { total_php: total, by_category: byCategory, by_cat: byCat };
+/** Report filters are the ledger's own, so a total and the list it opens always agree. */
+function reportFilters(db, owner, query) {
+  const raw = {};
+  for (const key of REPORT_FILTERS) if (query.get(key)) raw[key] = query.get(key);
+  // Names used before the ledger existed
+  if (query.get('account_id')) raw.account = query.get('account_id');
+  if (query.get('label_id')) raw.label = query.get('label_id');
+  return parseFilters(db, owner, 'ledger', raw);
 }
 
+const DOUBLE_SAVE_MS = 10000;
+
+/** Two saves with different keys but the same content seconds apart are usually a double tap. */
+function looksLikeDoubleSave(db, owner, v) {
+  const cutoff = new Date(nowFor(db).getTime() - DOUBLE_SAVE_MS).toISOString();
+  return db.prepare(`
+    SELECT id FROM transactions
+    WHERE owner_id = ? AND is_void = 0 AND tx_type = ? AND amount_php = ? AND category = ? AND account_id = ? AND tx_date = ? AND description = ? AND created_at >= ?
+  `).get(owner, v.tx_type, v.amount_php, v.category, v.account_id, v.tx_date, v.description, cutoff);
+}
+
+const sendCsv = (ctx, { text, file }) => sendDownload(ctx.res, { body: text, type: 'text/csv; charset=utf-8', name: file });
+
 export function registerFinanceRoutes(router) {
-  router.add('GET', '/api/owner/finances/summary', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    runDuePayments(ctx.db, ctx.user.id);
-    const today = todayIso();
-    const periodStarts = { today, last_7_days: addDaysIso(today, -6), last_30_days: addDaysIso(today, -29) };
+  const route = ownerRoutes(router, '/api/owner/finances');
 
-    const rows = ctx.db.prepare(`
-      SELECT tx_type, amount_php, tx_date
-      FROM transactions
-      WHERE owner_id = ? AND is_void = 0
-    `).all(ctx.user.id);
-
-    let totalIncome = 0;
-    const profits = { today: 0, last_7_days: 0, last_30_days: 0 };
-
-    // This month and the five before it
-    const months = new Map();
-    const [curY, curM] = today.split('-').map(Number);
-    for (let offset = 5; offset >= 0; offset--) {
-      const key = new Date(Date.UTC(curY, curM - 1 - offset, 1)).toISOString().slice(0, 7);
-      months.set(key, { month: key, income: 0, expense: 0 });
-    }
-
-    for (const r of rows) {
-      const isIncome = r.tx_type === 'Income';
-      const signed = isIncome ? r.amount_php : -r.amount_php;
-      if (isIncome) totalIncome += r.amount_php;
-      for (const [key, start] of Object.entries(periodStarts)) {
-        if (r.tx_date >= start && r.tx_date <= today) profits[key] += signed;
-      }
-      const m = months.get(r.tx_date.slice(0, 7));
-      if (m) m[isIncome ? 'income' : 'expense'] += r.amount_php;
-    }
-    for (const key of Object.keys(profits)) profits[key] = roundMoney(profits[key]);
-
-    const structure = expenseStructure(ctx.db, ctx.user.id);
-    const balance = roundMoney(accountBalances(ctx.db, ctx.user.id).reduce((sum, a) => sum + a.balance_php, 0));
-    sendJson(ctx.res, 200, {
-      current_balance_php: balance,
-      total_income_php: roundMoney(totalIncome),
-      total_expense_php: structure.total_php,
-      // Opening balances and loans: part of the balance, but neither earned nor spent
-      other_money_php: roundMoney(balance - totalIncome + structure.total_php),
-      profits,
-      expense_structure: structure,
-      month_over_month: [...months.values()].map((m) => ({
-        month: m.month,
-        income: roundMoney(m.income),
-        expense: roundMoney(m.expense),
-        net_profit: roundMoney(m.income - m.expense)
-      }))
-    });
+  // Overview and reports
+  route('GET', '/summary', ({ db, owner, today }) => overview(db, owner, today));
+  route('GET', '/breakdown', ({ db, owner, query }) => {
+    const month = cleanText(query.get('month'), 7);
+    if (!isValidIsoDate(`${month}-01`)) fail('Month must look like 2026-05.');
+    return { month, ...expenseStructure(db, owner, {}, { from: `${month}-01`, to: `${month}-31` }) };
+  });
+  route('GET', '/report', ({ db, owner, today, query }) => {
+    const filters = reportFilters(db, owner, query);
+    return {
+      ...report(db, owner, { filters, dates: resolveDates(filters, today), today }),
+      filters,
+      outlook: outlook(db, owner, today, filters.account || null)
+    };
   });
 
-  router.add('GET', '/api/owner/finances/breakdown', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const month = cleanText(ctx.query.get('month'), 7);
-    if (!isValidIsoDate(`${month}-01`)) return sendError(ctx.res, 400, 'Month must look like 2026-05.');
-    sendJson(ctx.res, 200, { month, ...expenseStructure(ctx.db, ctx.user.id, month) });
-  });
+  // Ledger
+  route('GET', '/ledger', ({ db, owner, today, query }) => listLedger(db, owner, { ...ledgerQuery(db, owner, query), today }));
 
-  router.add('GET', '/api/owner/finances/transactions', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    runDuePayments(ctx.db, ctx.user.id);
-    const includeVoid = ctx.query.get('include_void') === '1';
-    const rows = ctx.db.prepare(`
-      SELECT
-        t.*,
-        g.group_name,
-        acc.name AS account_name,
-        rp.id AS linked_payment_id
-      FROM transactions t
-      LEFT JOIN cat_groups g ON g.id = t.group_id
-      LEFT JOIN accounts acc ON acc.id = t.account_id
-      LEFT JOIN reservation_payments rp ON rp.linked_transaction_id = t.id
-      WHERE t.owner_id = ? ${includeVoid ? '' : 'AND t.is_void = 0'}
+  // Entries. The whole-list form is kept for existing clients; screens use the paged ledger.
+  route('GET', '/transactions', ({ db, owner, query }) => {
+    const rows = db.prepare(`
+      SELECT t.*, g.group_name, acc.name AS account_name
+      FROM transactions t LEFT JOIN cat_groups g ON g.id = t.group_id LEFT JOIN accounts acc ON acc.id = t.account_id
+      WHERE t.owner_id = ? ${query.get('include_void') === '1' ? '' : 'AND t.is_void = 0'}
       ORDER BY t.tx_date DESC, t.tx_time DESC, t.id DESC
-    `).all(ctx.user.id);
-
-    sendJson(ctx.res, 200, {
-      transactions: rows.map((r) => ({
-        ...r,
-        is_reservation_linked: Boolean(r.linked_payment_id),
-        ...loadTransactionExtras(ctx.db, r.id)
-      }))
-    });
+    `).all(owner);
+    return {
+      transactions: rows.map((r) => {
+        const links = entryLinks(db, r.id);
+        return {
+          ...r, source: links.source, linked_payment_id: links.payment_id, is_reservation_linked: Boolean(links.payment_id || links.refund_id),
+          ...loadTransactionExtras(db, r.id, r.split_parent_id ?? r.id)
+        };
+      })
+    };
   });
-
-  router.add('POST', '/api/owner/finances/transactions', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const body = await readJsonBody(ctx.req);
-    const parsed = parseEntry(ctx.db, ctx.user.id, body);
-    if (parsed.error) return sendError(ctx.res, parsed.status || 400, parsed.error);
-
-    const v = parsed.value;
-    if (!body.allow_duplicate) {
-      const cutoff = new Date(Date.now() - 10000).toISOString();
-      const dup = ctx.db.prepare(`
-        SELECT id FROM transactions
-        WHERE owner_id = ? AND is_void = 0 AND tx_type = ? AND amount_php = ?
-          AND category = ? AND tx_date = ? AND description = ? AND created_at >= ?
-        LIMIT 1
-      `).get(ctx.user.id, v.tx_type, v.amount_php, v.category, v.tx_date, v.description, cutoff);
-      if (dup) {
-        return sendError(ctx.res, 409, 'The same entry was recorded less than 10 seconds ago.');
-      }
+  route('POST', '/transactions', ({ db, owner, today, body }) => {
+    const parsed = parseEntry(db, owner, body, { today });
+    if (!body.allow_duplicate && looksLikeDoubleSave(db, owner, parsed.value)) {
+      fail('The same entry was recorded less than 10 seconds ago.', 409, 'LIKELY_DUPLICATE');
     }
-
-    const txId = withTransaction(ctx.db, () => createEntry(ctx.db, ctx.user.id, parsed));
-
-    const created = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId);
-    sendJson(ctx.res, 201, { transaction: { ...created, ...loadTransactionExtras(ctx.db, txId) } });
+    return { transaction: entryDetail(db, owner, createEntry(db, owner, parsed)) };
   });
+  route('GET', '/share-preview', ({ db, owner, today, query }) => sharePreview(db, owner, Object.fromEntries(query), today));
 
-  router.add('PATCH', '/api/owner/finances/transactions/:id', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const id = Number(ctx.params.id);
-    if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid transaction ID.');
+  // Named paths come before the ones with an id
+  route('POST', '/transactions/bulk/preview', ({ db, owner, body }) => {
+    if (!['void', 'label'].includes(body.action)) fail('Choose what to do with the selected entries.');
+    return previewBulk(db, owner, body.action, body.items);
+  }, { status: 200, keyRequired: false });
+  route('POST', '/transactions/bulk/void', ({ db, owner, body }) => applyBulk(db, owner, 'void', body), { status: 200 });
+  route('POST', '/transactions/bulk/label', ({ db, owner, body }) => applyBulk(db, owner, 'label', body), { status: 200 });
 
-    const existing = ctx.db.prepare('SELECT * FROM transactions WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
-    if (!existing) return sendError(ctx.res, 404, 'Transaction not found.');
-    if (existing.is_void === 1) return sendError(ctx.res, 400, 'Voided transactions cannot be edited.');
-
-    const linked = ctx.db.prepare('SELECT id FROM reservation_payments WHERE linked_transaction_id = ?').get(id);
-    if (linked) {
-      return sendError(
-        ctx.res,
-        409,
-        'Reservation-linked income cannot be edited in Finances. Manage or void this payment in Reservations.'
-      );
-    }
-
-    const body = await readJsonBody(ctx.req);
-    const parsed = parseEntry(ctx.db, ctx.user.id, body, existing);
-    if (parsed.error) return sendError(ctx.res, parsed.status || 400, parsed.error);
-    const v = parsed.value;
-
-    withTransaction(ctx.db, () => {
-      const row = { ...v, updated_at: new Date().toISOString() };
-      ctx.db.prepare(`
-        UPDATE transactions SET ${Object.keys(row).map((c) => `${c} = ?`).join(', ')} WHERE id = ? AND owner_id = ?
-      `).run(...Object.values(row), id, ctx.user.id);
-      writeAllocations(ctx.db, id, v.amount_php, parsed.catIds);
-      if (parsed.labelIds) writeLabels(ctx.db, id, parsed.labelIds);
-
-      const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
-      logAudit(ctx.db, {
-        ownerId: ctx.user.id,
-        entityType: 'transaction',
-        entityId: id,
-        action: 'UPDATE',
-        beforeObj: existing,
-        afterObj: after
-      });
-    });
-
-    const updated = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
-    sendJson(ctx.res, 200, { transaction: { ...updated, ...loadTransactionExtras(ctx.db, id) } });
+  route('GET', '/transactions/:id', ({ db, owner, id }) => ({ transaction: entryDetail(db, owner, id) }));
+  route('PATCH', '/transactions/:id', ({ db, owner, id, body, today }) => ({ transaction: updateEntry(db, owner, id, body, today) }));
+  route('DELETE', '/transactions/:id', ({ db, owner, id, body }) => {
+    voidEntry(db, owner, id, body);
+    return { ok: true, row_version: findEntry(db, owner, id).row_version };
   });
+  route('POST', '/transactions/:id/restore', ({ db, owner, id, body }) => ({ transaction: restoreEntry(db, owner, id, body) }), { status: 200 });
+  route('POST', '/transactions/:id/split', ({ db, owner, id, body, today }) => splitEntry(db, owner, id, body, today));
+  route('POST', '/transactions/:id/undo-split', ({ db, owner, id, body }) => ({ transaction: undoSplit(db, owner, id, body) }), { status: 200 });
 
   // Receipts and photos, one image per request
-  router.add('POST', '/api/owner/finances/transactions/:id/attachments', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const id = Number(ctx.params.id);
-    const tx = ctx.db.prepare('SELECT id FROM transactions WHERE id = ? AND owner_id = ?').get(Number.isInteger(id) ? id : 0, ctx.user.id);
-    if (!tx) return sendError(ctx.res, 404, 'Transaction not found.');
-
-    const body = await readJsonBody(ctx.req, 15 * 1024 * 1024);
-    const filename = cleanText(body.filename, 140);
-    const buf = decodeBase64Image(body.data_base64);
-    if (!filename || buf.length === 0) return sendError(ctx.res, 400, 'Choose an image to attach.');
-    if (buf.length > MAX_ATTACHMENT_BYTES) return sendError(ctx.res, 413, 'Images can be up to 10 MB each.');
-    const detected = detectImageType(buf);
-    if (!detected || !isAllowedExtension(filename, detected)) {
-      return sendError(ctx.res, 400, 'Only JPEG, PNG, or WebP images can be attached.');
-    }
-    const count = ctx.db.prepare('SELECT COUNT(*) AS cnt FROM transaction_attachments WHERE transaction_id = ?').get(id).cnt;
-    if (count >= MAX_ATTACHMENTS) return sendError(ctx.res, 400, `An entry can have up to ${MAX_ATTACHMENTS} images.`);
-
-    fs.mkdirSync(receiptsDir(ctx.uploadsDir), { recursive: true });
-    const storedName = `${crypto.randomUUID()}.${detected}`;
-    fs.writeFileSync(path.join(receiptsDir(ctx.uploadsDir), storedName), buf);
-    const res = ctx.db.prepare(`
-      INSERT INTO transaction_attachments (transaction_id, owner_id, stored_name, original_name, size_bytes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(id, ctx.user.id, storedName, filename, buf.length, new Date().toISOString());
-
-    sendJson(ctx.res, 201, {
-      attachment: { id: Number(res.lastInsertRowid), original_name: filename, size_bytes: buf.length }
-    });
-  });
-
-  const findAttachment = (ctx) => ctx.db.prepare('SELECT * FROM transaction_attachments WHERE id = ? AND owner_id = ?')
-    .get(Number(ctx.params.id) || 0, ctx.user.id);
-
-  router.add('GET', '/api/owner/finances/attachments/:id', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const att = findAttachment(ctx);
-    if (!att || !sendStaticFile(ctx.res, receiptsDir(ctx.uploadsDir), att.stored_name)) {
-      sendError(ctx.res, 404, 'Attachment not found.');
+  route('POST', '/transactions/:id/attachments', saveAttachment, { maxBytes: 15 * 1024 * 1024, prepare: prepareAttachment, limit: 'upload' });
+  route('GET', '/attachments/:id', ({ db, owner, id, query }) => attachmentFile(db, owner, id, query.get('original') === '1'), {
+    respond: (ctx, file) => {
+      const headers = { 'Cache-Control': 'private, no-store', 'Content-Disposition': 'inline' };
+      if (!sendStaticFile(ctx.res, receiptsDir(ctx.uploadsDir), file.name, headers)) sendError(ctx.res, 404, 'The file of this attachment is missing.');
     }
   });
+  route('DELETE', '/attachments/:id', deleteAttachment, { keyRequired: false });
 
-  router.add('DELETE', '/api/owner/finances/attachments/:id', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const att = findAttachment(ctx);
-    if (!att) return sendError(ctx.res, 404, 'Attachment not found.');
-    ctx.db.prepare('DELETE FROM transaction_attachments WHERE id = ?').run(att.id);
-    fs.rmSync(path.join(receiptsDir(ctx.uploadsDir), att.stored_name), { force: true });
-    sendJson(ctx.res, 200, { ok: true });
-  });
+  // Exports
+  route('GET', '/export/entries', ({ db, owner, today, query }) => {
+    const { history, ids, format: _f, ...raw } = Object.fromEntries(query);
+    const chosen = ids ? ids.split(',').map((id) => positiveId(id) || fail('The selection is not valid.')) : null;
+    if (chosen && chosen.length > 200) fail('Choose up to 200 entries at a time.');
+    const filters = parseFilters(db, owner, 'ledger', raw, { allowText: true });
+    return { ...entriesCsv(db, owner, { filters, today, history: history === '1', ids: chosen }), file: `furvice-entries-${today}.csv` };
+  }, { limit: 'export', respond: sendCsv });
+  route('GET', '/export/statement', ({ db, owner, today, query }) => {
+    const filters = parseFilters(db, owner, 'ledger', { account: query.get('account'), preset: query.get('preset'), from: query.get('from'), to: query.get('to') });
+    if (filters.account?.length !== 1) fail('Choose one account for the statement.');
+    const { account, text } = statementCsv(db, owner, { accountId: filters.account[0], ...resolveDates(filters, today), today });
+    return { text, file: `furvice-statement-${account.name}-${today}.csv` };
+  }, { limit: 'export', respond: sendCsv });
 
-  router.add('DELETE', '/api/owner/finances/transactions/:id', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const id = Number(ctx.params.id);
-    if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid transaction ID.');
+  // Imports: read and checked first, recorded only after the owner confirms
+  route('GET', '/imports', ({ db, owner }) => listImports(db, owner));
+  route('POST', '/imports/preview', ({ db, owner, body, today }) => stageImport(db, owner, body, today), { maxBytes: MAX_IMPORT_BYTES, limit: 'import' });
+  route('GET', '/imports/:id', ({ db, owner, id }) => readImport(db, owner, id));
+  route('PATCH', '/imports/:id', ({ db, owner, id, body, today }) => reviseImport(db, owner, id, body, today));
+  route('POST', '/imports/:id/commit', ({ db, owner, id, body, key, today }) => commitImport(db, owner, id, body, key, today));
+  route('POST', '/imports/:id/undo', ({ db, owner, id, body }) => undoImport(db, owner, id, body), { status: 200 });
+  route('POST', '/import', () => fail('Imports are now checked before anything is saved. Reload the page and import again.', 410, 'GONE'), { maxBytes: MAX_IMPORT_BYTES, keyRequired: false });
 
-    const existing = ctx.db.prepare('SELECT * FROM transactions WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
-    if (!existing) return sendError(ctx.res, 404, 'Transaction not found.');
-    if (existing.is_void === 1) return sendError(ctx.res, 400, 'Transaction is already void.');
-
-    const linked = ctx.db.prepare('SELECT id FROM reservation_payments WHERE linked_transaction_id = ?').get(id);
-    if (linked) {
-      return sendError(
-        ctx.res,
-        409,
-        'Reservation-linked income cannot be voided in Finances. Void the payment in Reservations instead.'
-      );
+  // What was changed, newest first
+  route('GET', '/audit', ({ db, owner, query }) => {
+    const where = ['owner_id = ?'];
+    const args = [owner];
+    if (query.get('entity_type')) {
+      where.push('entity_type = ?');
+      args.push(cleanText(query.get('entity_type'), 40));
     }
-
-    const body = await readJsonBody(ctx.req);
-    const reason = cleanText(body.reason, 200) || 'Voided by owner';
-
-    withTransaction(ctx.db, () => {
-      const now = new Date().toISOString();
-      ctx.db.prepare(`
-        UPDATE transactions SET is_void = 1, void_reason = ?, updated_at = ? WHERE id = ? AND owner_id = ?
-      `).run(reason, now, id, ctx.user.id);
-
-      const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
-      logAudit(ctx.db, {
-        ownerId: ctx.user.id,
-        entityType: 'transaction',
-        entityId: id,
-        action: 'VOID',
-        beforeObj: existing,
-        afterObj: after,
-        note: reason
-      });
-    });
-
-    sendJson(ctx.res, 200, { ok: true });
-  });
-
-  router.add('POST', '/api/owner/finances/transactions/:id/restore', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const id = Number(ctx.params.id);
-    if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid transaction ID.');
-
-    const existing = ctx.db.prepare('SELECT * FROM transactions WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
-    if (!existing) return sendError(ctx.res, 404, 'Transaction not found.');
-    if (existing.is_void !== 1) return sendError(ctx.res, 400, 'Only voided transactions can be restored.');
-
-    const linked = ctx.db.prepare('SELECT id FROM reservation_payments WHERE linked_transaction_id = ?').get(id);
-    if (linked) {
-      return sendError(
-        ctx.res,
-        409,
-        'Reservation-linked transactions cannot be restored in Finances.'
-      );
+    for (const [name, sql] of [['entity_id', 'entity_id = ?'], ['before', 'id < ?']]) {
+      if (!query.get(name)) continue;
+      where.push(sql);
+      args.push(positiveId(query.get(name)) || fail('That record was not found.', 404));
     }
-
-    withTransaction(ctx.db, () => {
-      const now = new Date().toISOString();
-      ctx.db.prepare(`
-        UPDATE transactions SET is_void = 0, void_reason = '', updated_at = ? WHERE id = ? AND owner_id = ?
-      `).run(now, id, ctx.user.id);
-
-      const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
-      logAudit(ctx.db, {
-        ownerId: ctx.user.id,
-        entityType: 'transaction',
-        entityId: id,
-        action: 'UPDATE',
-        beforeObj: existing,
-        afterObj: after,
-        note: 'Undo void: restored transaction'
-      });
-    });
-
-    const restored = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
-    sendJson(ctx.res, 200, { transaction: restored });
-  });
-
-  router.add('GET', '/api/owner/finances/audit', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const logs = ctx.db.prepare(`
-      SELECT * FROM audit_logs WHERE owner_id = ? ORDER BY id DESC LIMIT 100
-    `).all(ctx.user.id);
+    const logs = db.prepare(`SELECT * FROM audit_logs WHERE ${where.join(' AND ')} ORDER BY id DESC LIMIT 100`).all(...args);
     // Cat codes are internal, so strip them from entries logged before they were hidden
     const clean = (json) => {
-      if (!json) return null;
-      const { cat_code: _hidden, ...rest } = JSON.parse(json);
+      const value = json ? JSON.parse(json) : null;
+      if (!value || typeof value !== 'object') return value;
+      const { cat_code: _hidden, ...rest } = value;
       return rest;
     };
-    sendJson(ctx.res, 200, {
-      audit_logs: logs.map(({ before_json: before, after_json: after, ...log }) => ({
-        ...log,
-        before: clean(before),
-        after: clean(after)
-      }))
-    });
+    return { audit_logs: logs.map(({ before_json: before, after_json: after, ...log }) => ({ ...log, before: clean(before), after: clean(after) })) };
   });
 }

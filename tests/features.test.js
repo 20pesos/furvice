@@ -3,7 +3,7 @@ import http from 'node:http';
 import { after, before, test } from 'node:test';
 import { evaluate, formatExpression, pressKey } from '../public/calc.js';
 import { todayIso } from '../src/validators.js';
-import { startApp } from './helpers.js';
+import { picture, startApp } from './helpers.js';
 
 const PNG = Buffer.from([
   0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a,
@@ -246,13 +246,15 @@ test('Attachments are images up to 10 MB and stay private', async () => {
   const url = `/api/owner/finances/transactions/${tx.id}/attachments`;
   const send = (cookie, filename, buffer) => api('POST', url, { cookie, body: { filename, data_base64: buffer.toString('base64') } });
 
-  const large = Buffer.concat([PNG, Buffer.alloc(10 * 1024 * 1024 - PNG.length)]);
+  const photo = await picture();
+  const large = Buffer.concat([photo, Buffer.alloc(10 * 1024 * 1024 - photo.length)]);
   assert.equal((await send(claire, 'exactly-10mb.png', large)).status, 201);
   assert.equal((await send(claire, 'over.png', Buffer.concat([large, Buffer.alloc(1)]))).status, 413);
   assert.equal((await send(claire, 'page.png', Buffer.from('<html></html>'))).status, 400);
-  assert.equal((await send(hannah, 'receipt.png', PNG)).status, 404);
+  assert.equal((await send(claire, 'broken.png', PNG)).status, 400, 'a file header alone is not a picture');
+  assert.equal((await send(hannah, 'receipt.png', photo)).status, 404);
 
-  const { id } = (await send(claire, 'receipt.png', PNG)).data.attachment;
+  const { id } = (await send(claire, 'receipt.png', photo)).data.attachment;
   const file = `/api/owner/finances/attachments/${id}`;
   assert.equal((await api('GET', file, { cookie: claire })).status, 200);
   assert.equal((await api('GET', file, { cookie: hannah })).status, 404);

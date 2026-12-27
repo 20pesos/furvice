@@ -1,3 +1,4 @@
+import { nowIso } from '../clock.js';
 import { hashPassword, requireSuperuser } from '../auth.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { copyDefaultTerms } from '../terms.js';
@@ -41,7 +42,7 @@ export function registerAdminRoutes(router) {
       return sendError(ctx.res, 409, 'Username already exists.');
     }
 
-    const now = new Date().toISOString();
+    const now = nowIso(ctx.db);
     const res = ctx.db.prepare(`
       INSERT INTO users (
         username, display_name, cattery_name, password_hash, role, is_active,
