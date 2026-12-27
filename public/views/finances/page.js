@@ -5,11 +5,15 @@ import { renderFinanceTabs, showCurrentTab } from '../../money.js';
 /** The link back to the list a detail page belongs to. */
 export const backLink = (href, label) => `<a class="back-link" href="${href}" data-link="${href}" data-back>${icon('left')} ${label}</a>`;
 
+/** The actions that are not needed every day, behind one button. */
+export const moreMenu = (label, buttons) => `<details class="row-menu"><summary aria-label="More for ${label}">${icon('more')}</summary><span class="menu-list">${buttons}</span></details>`;
+export const menuButton = (name, id, label, look = 'btn-quiet') => `<button type="button" class="btn ${look} btn-sm" data-${name}="${id}">${label}</button>`;
+
 /**
  * Shared frame of the finance pages. `fetch(id)` gets the data, `draw(data)` returns the HTML and
  * `bind({ data, load, on, saved })` wires it up; `on('edit', fn)` listens to every [data-edit].
  */
-export function page({ title, intro = '', button = '', parent = null, fetch, draw, bind }) {
+export function page({ title, button = '', parent = null, fetch, draw, bind }) {
   return async (ctx, id) => {
     const { root, isStale } = ctx;
     async function load() {
@@ -22,8 +26,7 @@ export function page({ title, intro = '', button = '', parent = null, fetch, dra
           ${parent ? backLink(...parent) : ''}
           <header class="page-head">
             <h1>${typeof title === 'function' ? title(data) : title}</h1>
-            ${button ? `<button type="button" class="btn btn-primary" data-new>${button}</button>` : ''}
-            ${intro ? `<p class="muted">${intro}</p>` : ''}
+            ${button ? `<button type="button" class="btn btn-primary" data-new>${icon('plus')} ${button}</button>` : ''}
           </header>
           ${draw(data, ctx)}
         </div>`);

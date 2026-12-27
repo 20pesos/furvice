@@ -1,7 +1,8 @@
-import { apiFetch, esc, formatDate, formatInstant, formatPhp, parseMoney, plural } from '../../api.js';
+import { apiFetch, esc, formatDate, formatInstant, formatPhp, parseMoney } from '../../api.js';
+import { dateTile } from '../../calendar.js';
 import { act, field, moneyField, openForm } from '../../forms.js';
 import { FINANCES, meter, plainAmount } from '../../money.js';
-import { groupsOf, page } from './page.js';
+import { groupsOf, menuButton, moreMenu, page } from './page.js';
 
 const goalForm = (goal, reload) => openForm({
   title: goal ? 'Edit Goal' : 'New Goal',
@@ -32,7 +33,7 @@ const savingsForm = (goal, takeOut, reload) => openForm({
   record: goal,
   reload,
   fields: `
-    <p class="muted">This is a note about what you set aside. No account balance changes.</p>
+    <p class="muted">No account balance changes.</p>
     ${moneyField('amount_php', 'Amount', '', { required: true, hint: takeOut ? `You have ${esc(formatPhp(goal.saved_php))} noted.` : '' })}
     ${field('note', 'Note (optional)', 'type="text" maxlength="160"')}`,
   onSubmit: async (data, { save }) => {
@@ -43,13 +44,8 @@ const savingsForm = (goal, takeOut, reload) => openForm({
 
 function goalNote(g) {
   if (g.over_php > 0) return `${formatPhp(g.over_php)} over the target`;
-  if (g.left_php === 0) return g.status === 'Reached' ? 'Reached' : 'You have the full amount';
-  return [
-    `${formatPhp(g.left_php)} to go`,
-    g.target_date ? `target ${formatDate(g.target_date)}` : '',
-    g.needed_per_month_php ? `about ${formatPhp(g.needed_per_month_php)} a month needed` : '',
-    g.expected_date ? `at your pace so far, ${formatDate(g.expected_date)}` : ''
-  ].filter(Boolean).join(', ');
+  if (g.left_php === 0) return 'Reached';
+  return [`${formatPhp(g.left_php)} to go`, g.needed_per_month_php ? `${formatPhp(g.needed_per_month_php)} a month` : '', g.expected_date ? `likely ${formatDate(g.expected_date)}` : ''].filter(Boolean).join(', ');
 }
 
 const history = (g) => [
@@ -60,32 +56,29 @@ const history = (g) => [
 const goalRow = (g) => {
   const events = history(g);
   return `
-    <li class="goal-row">
-      <div class="goal-head"><strong>${esc(g.name)}</strong><span class="tabular"><strong>${esc(formatPhp(g.saved_php))}</strong> of ${esc(formatPhp(g.target_php))}</span></div>
-      ${meter(g.saved_php / g.target_php, 'ok')}
-      <span class="ruled-note tabular">${esc(goalNote(g))}</span>
-      ${g.note ? `<span class="ruled-note">${esc(g.note)}</span>` : ''}
-      <details id="goal-${g.id}"><summary>${plural(events.length, 'event')}</summary><ul class="audit-list">${events.map((e) => `<li><span class="muted small tabular">${esc(e.date)}</span><span>${esc(e.text)}</span></li>`).join('')}</ul></details>
+    <li class="dated-row">
+      ${dateTile(g.target_date)}
+      <div class="dated-main">
+        <div class="goal-head"><strong>${esc(g.name)}</strong><span class="tabular"><strong>${esc(formatPhp(g.saved_php))}</strong> <span class="muted">of ${esc(formatPhp(g.target_php))}</span></span></div>
+        ${meter(g.saved_php / g.target_php, 'ok')}
+        <span class="ruled-note tabular">${esc(goalNote(g))}</span>
+        <details id="goal-${g.id}"><summary>History</summary>${g.note ? `<p>${esc(g.note)}</p>` : ''}<ul class="audit-list">${events.map((e) => `<li><span class="muted small tabular">${esc(e.date)}</span><span>${esc(e.text)}</span></li>`).join('')}</ul></details>
+      </div>
       <span class="tx-actions">
-        ${g.status === 'Active' ? `
-          <button type="button" class="btn btn-outline btn-sm" data-add="${g.id}">Add Savings</button>
-          ${g.saved_php > 0 ? `<button type="button" class="btn btn-quiet btn-sm" data-take="${g.id}">Take Out</button>` : ''}
-          <button type="button" class="btn btn-quiet btn-sm" data-reached="${g.id}">Mark as Reached</button>
-          <button type="button" class="btn btn-quiet btn-sm" data-pause="${g.id}">Pause</button>`
-          : `<button type="button" class="btn btn-quiet btn-sm" data-activate="${g.id}">Make Active</button>`}
-        <button type="button" class="btn btn-quiet btn-sm" data-edit="${g.id}">Edit</button>
-        <button type="button" class="btn btn-quiet btn-sm" data-delete="${g.id}">Delete</button>
+        ${g.status === 'Active' ? menuButton('add', g.id, 'Add', 'btn-outline') : menuButton('activate', g.id, 'Make Active', 'btn-outline')}
+        ${moreMenu(esc(g.name), `
+          ${g.status === 'Active' ? `${g.saved_php > 0 ? menuButton('take', g.id, 'Take Out') : ''}${menuButton('reached', g.id, 'Mark as Reached')}${menuButton('pause', g.id, 'Pause')}` : ''}
+          ${menuButton('edit', g.id, 'Edit')}${menuButton('delete', g.id, 'Delete', 'btn-danger')}`)}
       </span>
     </li>`;
 };
 
 export const renderGoals = page({
   title: 'Goals',
-  intro: 'Keep track of what you set aside. This does not move money between accounts.',
   button: 'New Goal',
   fetch: () => apiFetch(`${FINANCES}/goals`),
   draw: ({ goals }) => (goals.length === 0
-    ? '<p class="empty-note">No goals yet. A vet emergency fund or a new enclosure are common ones.</p>'
+    ? '<p class="empty-note">No goals yet.</p>'
     : groupsOf(['Active', 'Paused', 'Reached'].map((status) => [status, goals.filter((g) => g.status === status)])).map(([status, list]) => `
       <section class="money-group"><h2>${status}</h2><ul class="ruled-list">${list.map(goalRow).join('')}</ul></section>`).join('')),
   bind: ({ data, load, on }) => {

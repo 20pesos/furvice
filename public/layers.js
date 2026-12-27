@@ -20,6 +20,13 @@ function lockPage() {
 
 document.addEventListener('keydown', (e) => {
   const top = topLayer();
+  const menu = e.key === 'Escape' ? (top?.root || document).querySelector('details.row-menu[open]') : null;
+  if (menu) {
+    menu.open = false;
+    menu.querySelector('summary').focus();
+    e.preventDefault();
+    return;
+  }
   if (!top) return;
   if (e.key === 'Escape') {
     e.preventDefault();
@@ -61,6 +68,13 @@ export function redraw(root, html) {
   root.innerHTML = html;
   if (hadFocus) find()?.focus({ preventScroll: true });
 }
+
+// ---------- Telling the page behind ----------
+
+/** Fired on the document after something was saved in a pop-up, for everything that shows the same records. */
+export const CHANGED = 'furvice:changed';
+export const announceChange = () => document.dispatchEvent(new Event(CHANGED));
+export const hasLayer = () => stack.length > 0;
 
 // ---------- Layers ----------
 
@@ -130,8 +144,9 @@ export const hasUnsavedForm = () => stack.some((layer) => layer.isDirty());
 /** Asks before moving to another page would throw away a form. Resolves to false to stay. */
 export const confirmLeave = async () => !hasUnsavedForm() || askDiscard();
 
-export function closeAllLayers() {
-  while (stack.length > 0) topLayer().close();
+/** Closes everything, or `down` and what lies above it. */
+export function closeAllLayers(down = null) {
+  while (stack.length > 0 && (!down || down.isOpen)) topLayer().close();
 }
 
 /** Shows a message above a layer's content. `actions` are { label, onClick }. */

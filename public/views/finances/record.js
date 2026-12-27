@@ -3,11 +3,10 @@ import { openEntryPopup } from '../../entryPopup.js';
 import { act } from '../../forms.js';
 import { bindChanges, changeSection } from '../../history.js';
 import { renderLabel } from '../../labels.js';
-import { redraw, toast } from '../../layers.js';
-import { FINANCES, categoryIcon, categoryName, renderFinanceTabs, showCurrentTab } from '../../money.js';
+import { CHANGED, announceChange, openLayer, redraw, toast } from '../../layers.js';
+import { FINANCES, categoryIcon, categoryName } from '../../money.js';
 import { attachButton, bindReceipts, readFiles, renderReceipts, uploadReceipts } from '../../receipts.js';
 import { icon } from '../../icons.js';
-import { backLink } from './page.js';
 import { openSplit } from './split.js';
 
 const LEDGER = '/owner/finances/ledger';
@@ -17,27 +16,36 @@ const row = (name, value) => (value ? `<div><dt>${name}</dt><dd>${value}</dd></d
 const button = (name, label, look = 'btn-outline') => `<button type="button" class="btn ${look} btn-sm" data-do="${name}">${label}</button>`;
 
 /** Gets one ledger record: { type: 'entry' | 'move', data } */
-export async function fetchRecord(type, id) {
+async function fetchRecord(type, id) {
   if (type === 'move') return { type, data: (await apiFetch(`${FINANCES}/moves/${id}`)).move };
   return { type, data: (await apiFetch(`${FINANCES}/transactions/${id}`)).transaction };
 }
 
-export const recordTitle = ({ type, data }) => (type === 'move' ? data.movement : categoryName(data.category));
+const recordTitle = ({ type, data }) => (type === 'move' ? data.movement : categoryName(data.category));
 
-/** Everything about one record, for the page and for the panel beside the ledger. */
-export function renderRecord({ type, data }, heading = 'h3') {
-  return type === 'move' ? renderMove(data) : renderEntry(data, heading);
-}
+/** Everything about one record. */
+const renderRecord = ({ type, data }) => (type === 'move' ? renderMove(data) : renderEntry(data));
 
 const voidNotice = (r, isVoid, reason) => (isVoid ? `<p class="notice notice-info"><strong>Void.</strong> It counts toward nothing.${reason ? ` Reason: ${esc(reason)}` : ''}</p>` : '');
 
-function renderEntry(t, heading) {
+/** The saved share of each cat. A longer list is folded behind its summary. */
+function renderShares(t) {
+  const shares = t.allocations.map((a) => a.allocated_amount_php);
+  const who = t.grouping_mode === 'Group of Cats' ? t.group_name || 'Deleted group' : t.grouping_mode === 'All Cats' ? 'All cats at home' : '';
+  const list = `<ul class="ruled-list">${t.allocations.map((a) => `
+    <li class="ruled-row"><span class="ruled-main">${link(`/owner/cats/${a.cat_id}`, esc(a.cat_name))}</span><span class="tabular">${esc(formatPhp(a.allocated_amount_php))}</span></li>`).join('')}</ul>`;
+  if (shares.length <= 3) return list;
+  const about = Math.max(...shares) - Math.min(...shares) < 0.015 ? `, ${formatPhp(Math.min(...shares))} each` : '';
+  return `<details class="changes"><summary>${esc(who ? `${who}: ` : '')}${plural(shares.length, 'cat')}${esc(about)}</summary>${list}</details>`;
+}
+
+function renderEntry(t) {
   const isSplit = t.void_kind === 'Split';
   const can = t.capabilities;
   const sign = t.tx_type === 'Income' ? '+' : '-';
   return `
     <p class="record-amount tabular ${t.is_void ? 'is-void' : t.tx_type === 'Income' ? 'positive' : ''}">${esc(`${sign}${formatPhp(t.amount_php)}`)}</p>
-    ${isSplit ? `<p class="notice notice-info"><strong>Original receipt.</strong> It was split into the lines below, and only those count.</p>` : voidNotice(t, t.is_void === 1, t.void_reason)}
+    ${isSplit ? '<p class="notice notice-info"><strong>Original receipt.</strong> Only the lines below count.</p>' : voidNotice(t, t.is_void === 1, t.void_reason)}
     <dl class="info-list">
       ${row('Type', t.tx_type)}
       ${row('Date', `${formatDate(t.tx_date)}${t.tx_time ? ` at ${esc(t.tx_time)}` : ''}`)}
@@ -52,20 +60,18 @@ function renderEntry(t, heading) {
       ${row('Split', t.split_parent_id && link(`${LEDGER}/entry/${t.split_parent_id}`, 'View original receipt'))}
     </dl>
     ${isSplit ? `
-      <${heading} class="record-part">Lines</${heading}>
+      <h3 class="record-part">Lines</h3>
       <ul class="ruled-list">${(t.split_lines || []).map((l) => `
         <li class="ruled-row"><span class="ruled-main">${link(`${LEDGER}/entry/${l.id}`, esc(categoryName(l.category)))}<span class="ruled-note">${esc([l.description, l.grouping_mode].filter(Boolean).join(', '))}</span></span><span class="tabular">${esc(formatPhp(l.amount_php))}</span></li>`).join('')}
         <li class="ruled-row"><strong class="ruled-main">Total</strong><strong class="tabular">${esc(formatPhp(t.split_total_php))}</strong></li></ul>` : ''}
     ${t.tx_type === 'Expense' && !isSplit || t.allocations.length > 0 ? `
-      <${heading} class="record-part">Cats</${heading}>
-      ${t.allocations.length === 0 ? '<p class="muted">Unassigned. Not related to any cat.</p>' : `
-        <p class="muted small">${t.grouping_mode === 'Group of Cats' ? `Group: ${esc(t.group_name || 'deleted')}. ` : t.grouping_mode === 'All Cats' ? 'All cats at home at the time. ' : ''}Shares as saved.</p>
-        <ul class="ruled-list">${t.allocations.map((a) => `
-          <li class="ruled-row"><span class="ruled-main">${link(`/owner/cats/${a.cat_id}`, esc(a.cat_name))}</span><span class="tabular">${esc(formatPhp(a.allocated_amount_php))}</span></li>`).join('')}</ul>`}` : ''}
-    <${heading} class="record-part">Receipts</${heading}>
-    ${t.attachments.length === 0 ? '<p class="muted">None attached.</p>' : renderReceipts(t.attachments, { removable: !t.split_parent_id })}
+      <h3 class="record-part">Cats</h3>
+      ${t.allocations.length === 0 ? '<p class="muted">Unassigned</p>' : `
+        ${renderShares(t)}`}` : ''}
+    <h3 class="record-part">Receipts</h3>
+    ${t.attachments.length === 0 ? '' : renderReceipts(t.attachments, { removable: !t.split_parent_id })}
     ${t.split_parent_id || t.is_void ? '' : attachButton()}
-    ${t.is_reservation_linked ? '<p class="muted small">This belongs to a reservation. Change or void the payment there.</p>' : ''}
+    ${t.is_reservation_linked ? '<p class="muted">Change or void this payment in its reservation.</p>' : ''}
     <div class="record-actions">
       ${can.edit ? button('edit', 'Edit Entry', 'btn-primary') : ''}
       ${can.clone ? button('clone', 'Record Again') : ''}
@@ -93,7 +99,6 @@ function renderMove(m) {
       ${row('Note', esc(m.description))}
       ${row('Loan', m.debt_id && link('/owner/finances/debts', 'View the loan'))}
     </dl>
-    <p class="muted small">${m.kind === 'Transfer' ? 'A transfer moves money between your own accounts. It is not income or an expense.' : 'A loan changes your balance, but is not income or an expense.'}</p>
     <div class="record-actions">
       ${m.capabilities.restore ? button('restore', 'Restore', 'btn-primary') : ''}
       ${m.capabilities.void ? button('void', m.kind === 'Transfer' ? 'Void Transfer' : 'Void Movement', 'btn-danger') : ''}
@@ -102,7 +107,7 @@ function renderMove(m) {
 }
 
 /** What each button of a record does. `onChanged` runs after every change. */
-export function recordActions({ type, data }, onChanged) {
+function recordActions({ type, data }, onChanged) {
   const saved = (message) => {
     if (message) toast(message);
     onChanged();
@@ -127,7 +132,7 @@ export function recordActions({ type, data }, onChanged) {
     void: () => act({
       url, method: 'DELETE', record: data, message: 'Entry voided.', done: onChanged,
       confirm: {
-        title: 'Void this entry?', message: `It stops counting toward balances, reports and budgets, but stays in the ledger. You can restore it later.${data.plan_id ? ' The planned payment does not become due again by itself.' : ''}`,
+        title: 'Void this entry?', message: `It stops counting toward balances, reports and budgets, but stays in the history. You can restore it later.${data.plan_id ? ' The planned payment does not become due again by itself.' : ''}`,
         confirmLabel: 'Void Entry', danger: true, input: reason
       }
     }),
@@ -139,7 +144,7 @@ export function recordActions({ type, data }, onChanged) {
   };
 }
 
-export function bindRecord(root, record, onChanged) {
+function bindRecord(root, record, onChanged) {
   const { type, data } = record;
   bindChanges(root);
   const actions = recordActions(record, onChanged);
@@ -153,21 +158,33 @@ export function bindRecord(root, record, onChanged) {
   });
 }
 
-/** The full page of one record. */
-export const renderRecordPage = (type) => async ({ root, isStale }, id) => {
-  async function load() {
-    const record = await fetchRecord(type, id);
-    if (isStale()) return;
-    redraw(root, `
-      <div class="container finances money-page">
-        ${renderFinanceTabs()}
-        ${backLink(LEDGER, 'Ledger')}
-        <article class="record record-page"><h1>${recordIcon(record.type === 'move' ? record.data : { kind: record.data.tx_type, category: record.data.category })} ${esc(recordTitle(record))}</h1>${renderRecord(record, 'h2')}</article>
-      </div>`);
-    showCurrentTab(root);
-    bindRecord(root, record, load);
-  }
+/** One record in a pop-up over whatever is open. */
+export async function openRecord(type, id, { onOpen = () => {}, onClose = null } = {}) {
+  const load = async () => {
+    let record;
+    try {
+      record = await fetchRecord(type, id);
+    } catch (err) {
+      if (layer.isOpen) layer.body.innerHTML = `<p class="notice notice-error" role="alert">${esc(err.status === 404 ? 'This record does not exist.' : err.message)}</p>`;
+      return;
+    }
+    if (!layer.isOpen) return;
+    layer.setTitle(recordTitle(record));
+    redraw(layer.body, renderRecord(record));
+    bindRecord(layer.body, record, announceChange);
+  };
+  const layer = openLayer({
+    title: 'Loading...',
+    className: 'layer-record',
+    body: '<p class="muted" role="status">Loading...</p>',
+    onClose: () => {
+      document.removeEventListener(CHANGED, load);
+      if (onClose) onClose();
+    }
+  });
+  onOpen(layer);
+  document.addEventListener(CHANGED, load);
   await load();
-};
+}
 
 export const recordIcon = (item) => (item.kind === 'Transfer' ? icon('transfer') : item.kind === 'Loan' ? icon('loan') : categoryIcon(item.category));

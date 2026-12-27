@@ -1,9 +1,11 @@
+import { currentAccountId } from '../../accountSwitch.js';
 import { apiFetch, esc, exactPhp, formatDate, formatPhp, parseMoney, plural, todayLocal } from '../../api.js';
+import { dateTile } from '../../calendar.js';
 import { act, bindChips, chipField, field, moneyField, openForm, readChips, selectField } from '../../forms.js';
 import { FINANCES, meter, plainAmount } from '../../money.js';
-import { groupsOf, page } from './page.js';
+import { groupsOf, menuButton, moreMenu, page } from './page.js';
 
-const accountField = (accounts) => selectField('account_id', 'Account', [...accounts.filter((a) => !a.is_archived).map((a) => [a.id, a.name]), ['', 'Do not change any balance']], accounts[0]?.id);
+const accountField = (accounts) => selectField('account_id', 'Account', [...accounts.filter((a) => !a.is_archived).map((a) => [a.id, a.name]), ['', 'Do not change any balance']], accounts.find((a) => a.id === currentAccountId() && !a.is_archived)?.id ?? accounts.find((a) => !a.is_archived)?.id);
 
 /** Says what the form will do to an account, before it is saved. Lending and repaying a loan take money out. */
 function showImpact(form, accounts, isOut) {
@@ -12,8 +14,8 @@ function showImpact(form, accounts, isOut) {
     const amount = parseMoney(form.elements.amount_php.value);
     const account = accounts.find((a) => String(a.id) === form.elements.account_id.value);
     box.textContent = !account ? 'No account balance changes. Only the loan is tracked.'
-      : !(amount > 0) ? `${isOut() ? 'Taken from' : 'Added to'} ${account.name}. Not counted as income or an expense.`
-        : `${account.name}: ${formatPhp(account.balance_php)} becomes ${formatPhp(Math.round((account.balance_php + (isOut() ? -amount : amount)) * 100) / 100)}. Not counted as income or an expense.`;
+      : !(amount > 0) ? `${isOut() ? 'Taken from' : 'Added to'} ${account.name}. Not income or an expense.`
+        : `${account.name}: ${formatPhp(account.balance_php)} becomes ${formatPhp(Math.round((account.balance_php + (isOut() ? -amount : amount)) * 100) / 100)}. Not income or an expense.`;
   };
   form.addEventListener('input', refresh);
   form.addEventListener('change', refresh);
@@ -76,31 +78,30 @@ const moveForm = (debt, effect, accounts, reload) => openForm({
 const moveWord = (d, m) => (m.debt_effect === 'Repay' ? 'Repaid' : d.direction === 'Lent' ? 'Lent' : 'Borrowed');
 
 const debtRow = (d) => `
-  <li class="goal-row">
-    <div class="goal-head"><strong>${esc(d.person)}</strong><span class="tabular"><strong>${esc(formatPhp(d.left_php))}</strong> left of ${esc(formatPhp(d.amount_php))}</span></div>
-    ${meter(d.amount_php > 0 ? d.repaid_php / d.amount_php : 0, 'ok')}
-    <span class="ruled-note">${[d.status === 'Open' ? '' : d.status === 'Paid' ? 'Paid back' : 'Forgiven', d.direction === 'Lent' ? 'You lent' : 'You borrowed', d.note, `since ${formatDate(d.debt_date)}`].filter(Boolean).map(esc).join(', ')}${d.status === 'Open' && d.due_date ? `, <span class="${d.due_date < todayLocal() ? 'negative' : ''}">due ${formatDate(d.due_date)}</span>` : ''}</span>
-    ${d.early_moves > 0 ? `<p class="notice notice-warn small">${plural(d.early_moves, 'movement')} ${d.early_moves === 1 ? 'is' : 'are'} dated before the loan itself. ${d.early_moves === 1 ? 'It still counts' : 'They still count'}. Check the dates.</p>` : ''}
-    <details id="debt-${d.id}"><summary>${plural(d.moves.length, 'movement')}</summary>
-      <ul class="ruled-list">${d.moves.map((m) => `
-        <li class="ruled-row ${m.is_void ? 'is-void' : ''}"><div class="ruled-main">${moveWord(d, m)} <span class="tabular">${esc(formatPhp(m.amount_php))}</span>${m.is_void ? ' <b class="status-word">Void</b>' : ''}
-            <span class="ruled-note">${formatDate(m.tx_date)}, ${m.account_name ? esc(m.account_name) : 'no account cash impact'}${m.note ? `, ${esc(m.note)}` : ''}${m.is_void && m.void_reason ? `. ${esc(m.void_reason)}` : ''}</span></div>
-          <button type="button" class="btn btn-quiet btn-sm" data-${m.is_void ? 'unvoid' : 'void'}="${m.id}">${m.is_void ? 'Restore' : 'Void'}</button></li>`).join('')}</ul></details>
+  <li class="dated-row">
+    ${dateTile(d.status === 'Open' ? d.due_date : null, { tone: d.due_date && d.due_date < todayLocal() ? 'is-late' : '' })}
+    <div class="dated-main">
+      <div class="goal-head"><strong>${esc(d.person)}</strong><span class="tabular"><strong>${esc(formatPhp(d.left_php))}</strong> <span class="muted">of ${esc(formatPhp(d.amount_php))}</span></span></div>
+      ${meter(d.amount_php > 0 ? d.repaid_php / d.amount_php : 0, 'ok')}
+      ${d.status === 'Open' && !d.note ? '' : `<span class="ruled-note">${[d.status === 'Open' ? '' : d.status === 'Paid' ? 'Paid back' : 'Forgiven', d.note].filter(Boolean).map(esc).join(', ')}</span>`}
+      ${d.early_moves > 0 ? `<p class="notice notice-warn">${plural(d.early_moves, 'movement')} dated before the loan. Check the dates.</p>` : ''}
+      <details id="debt-${d.id}"><summary>${plural(d.moves.length, 'movement')}</summary>
+        <ul class="ruled-list">${d.moves.map((m) => `
+          <li class="ruled-row ${m.is_void ? 'is-void' : ''}"><div class="ruled-main">${moveWord(d, m)} <span class="tabular">${esc(formatPhp(m.amount_php))}</span>${m.is_void ? ' <b class="status-word">Void</b>' : ''}
+              <span class="ruled-note">${formatDate(m.tx_date)}, ${m.account_name ? esc(m.account_name) : 'no account cash impact'}${m.note ? `, ${esc(m.note)}` : ''}${m.is_void && m.void_reason ? `. ${esc(m.void_reason)}` : ''}</span></div>
+            <button type="button" class="btn btn-quiet btn-sm" data-${m.is_void ? 'unvoid' : 'void'}="${m.id}">${m.is_void ? 'Restore' : 'Void'}</button></li>`).join('')}</ul></details>
+    </div>
     <span class="tx-actions">
-      ${d.is_archived ? '' : d.status === 'Open' ? `
-        <button type="button" class="btn btn-outline btn-sm" data-repay="${d.id}">Record Repayment</button>
-        <button type="button" class="btn btn-quiet btn-sm" data-more="${d.id}">Add to Loan</button>
-        <button type="button" class="btn btn-quiet btn-sm" data-forgive="${d.id}">Forgive</button>`
-        : d.status === 'Forgiven' ? `<button type="button" class="btn btn-quiet btn-sm" data-reopen="${d.id}">Reopen</button>` : ''}
-      ${d.is_archived ? `<button type="button" class="btn btn-quiet btn-sm" data-unarchive="${d.id}">Use Again</button>` : `
-        <button type="button" class="btn btn-quiet btn-sm" data-edit="${d.id}">Edit</button>
-        <button type="button" class="btn btn-quiet btn-sm" data-archive="${d.id}">${d.moves.length > 0 ? 'Archive' : 'Delete'}</button>`}
+      ${d.is_archived ? menuButton('unarchive', d.id, 'Use Again', 'btn-outline') : `
+        ${d.status === 'Open' ? menuButton('repay', d.id, 'Repay', 'btn-outline') : d.status === 'Forgiven' ? menuButton('reopen', d.id, 'Reopen', 'btn-outline') : ''}
+        ${moreMenu(esc(d.person), `
+          ${d.status === 'Open' ? `${menuButton('more', d.id, 'Add to Loan')}${menuButton('forgive', d.id, 'Forgive')}` : ''}
+          ${menuButton('edit', d.id, 'Edit')}${menuButton('archive', d.id, d.moves.length > 0 ? 'Archive' : 'Delete')}`)}`}
     </span>
   </li>`;
 
 export const renderDebts = page({
   title: 'Debts',
-  intro: 'Money you lent or borrowed. It changes your balance, but is not counted as income or an expense.',
   button: 'New Loan',
   fetch: async () => {
     const [{ debts }, { accounts }] = await Promise.all([apiFetch(`${FINANCES}/debts`), apiFetch(`${FINANCES}/accounts`)]);

@@ -1,11 +1,11 @@
 import { amountsHidden, apiFetch, esc, setCsrfToken, todayLocal, usePreferences } from './api.js';
 import { closeFilterPanel } from './filterPanel.js';
 import { icon } from './icons.js';
-import { closeAllLayers, confirmLeave, hasUnsavedForm, showProblem } from './layers.js';
+import { CHANGED, closeAllLayers, confirmLeave, hasLayer, hasUnsavedForm, showProblem } from './layers.js';
 import { FINANCES, forgetCategoryLooks, loadCategoryLooks, showCurrentTab } from './money.js';
 import { renderAdminConsole } from './views/adminConsole.js';
 import { renderCatDetail } from './views/catDetail.js';
-import { FINANCE_ROUTES } from './views/finances/index.js';
+import { FINANCE_ROUTES, popupFor } from './views/finances/index.js';
 import { renderLoginView } from './views/login.js';
 import { renderOwnerCats } from './views/ownerCats.js';
 import { renderOwnerReminders } from './views/ownerReminders.js';
@@ -37,7 +37,8 @@ const hereUrl = () => window.location.pathname + window.location.search;
 export async function navigate(toPath, { replace = false } = {}) {
   if (!(await confirmLeave())) return;
   if (hereUrl() !== toPath) {
-    if (replace) window.history.replaceState({ ...window.history.state }, '', toPath);
+    // A pop-up has its own step in the browser history. The next page takes its place.
+    if (replace || popups.length > 0) window.history.replaceState({ ...window.history.state }, '', toPath);
     else {
       const from = hereUrl();
       window.history.replaceState({ ...window.history.state, scroll: window.scrollY }, '');
@@ -50,10 +51,59 @@ export async function navigate(toPath, { replace = false } = {}) {
   focusHeading();
 }
 
+// ---------- Pop-ups with an address: the transaction history, and one record ----------
+
+// Opening one adds a step to the browser history, so Back closes it, as people expect on a phone
+const popups = [];
+let leavingPopup = false; // the step back that follows closing one by hand
+let isStalePage = false; // something was saved in a pop-up, and the page behind has not caught up
+
+async function openPopup(open) {
+  const entry = { byBrowser: false };
+  popups.push(entry);
+  window.history.replaceState({ ...window.history.state, scroll: window.scrollY }, '');
+  place += 1;
+  window.history.pushState({ i: place, from: hereUrl(), scroll: window.scrollY }, '');
+  await open({
+    onOpen: (layer) => { entry.layer = layer; },
+    onClose: () => {
+      popups.splice(popups.indexOf(entry), 1);
+      if (!entry.byBrowser) {
+        leavingPopup = true;
+        window.history.back();
+      }
+      catchUp();
+    }
+  });
+}
+
+/** Closes every pop-up without touching the browser history. */
+function dropLayers() {
+  popups.forEach((p) => { p.byBrowser = true; });
+  closeAllLayers();
+}
+
+async function catchUp() {
+  if (!isStalePage || hasLayer()) return;
+  isStalePage = false;
+  const top = window.scrollY;
+  await renderApp();
+  window.scrollTo(0, top);
+}
+document.addEventListener(CHANGED, () => {
+  isStalePage = true;
+  catchUp();
+});
+
 let returning = false;
 window.addEventListener('popstate', async () => {
   const next = window.history.state?.i ?? 0;
   const steps = next - place;
+  if (leavingPopup) {
+    leavingPopup = false;
+    place = next;
+    return;
+  }
   if (returning) {
     returning = false;
     return;
@@ -63,11 +113,18 @@ window.addEventListener('popstate', async () => {
     returning = true;
     window.history.go(-steps);
     if (!(await confirmLeave())) return;
-    closeAllLayers();
+    dropLayers();
     window.history.go(steps);
     return;
   }
   place = next;
+  if (steps === -1 && popups.length > 0) {
+    // Whatever is open above the last pop-up closes with it
+    const last = popups[popups.length - 1];
+    last.byBrowser = true;
+    closeAllLayers(last.layer);
+    return;
+  }
   await renderApp();
   window.scrollTo(0, window.history.state?.scroll || 0);
 });
@@ -101,8 +158,8 @@ async function refreshReminders() {
     return; // the page itself reports problems
   }
   const badge = document.querySelector('[data-reminder-count]');
-  if (badge) badge.textContent = state.reminderCount > 0 ? ` (${state.reminderCount})` : '';
-  showCurrentTab(document, '.workspace-tabs');
+  if (badge) badge.textContent = state.reminderCount > 0 ? state.reminderCount : '';
+  showCurrentTab(document, '.main-nav');
 }
 
 export async function refreshAuth() {
@@ -138,75 +195,47 @@ async function toggleAmounts() {
 // ---------- The frame around every page ----------
 
 function renderShell(pathname, contentHtml) {
-  const isOwner = state.user && state.user.role === 'owner';
-  const isAdmin = state.user && state.user.role === 'superuser';
-  const isVisitor = state.user && state.user.role === 'visitor';
-  const inOwnerArea = pathname.startsWith('/owner');
-  const inAdminArea = pathname.startsWith('/admin');
-  const isCardView = pathname.startsWith('/card/');
+  const role = state.user?.role;
+  const link = (path, label, active, extra = '') => `<a href="${path}" data-link="${path}" class="nav-link ${active ? 'active' : ''}" ${active ? 'aria-current="true"' : ''}>${label}${extra}</a>`;
+  const count = state.reminderCount > 0 ? state.reminderCount : '';
+  const section = new URLSearchParams(window.location.search).get('section');
+  const inSettings = pathname === '/owner/reminders' && Boolean(section) && section !== 'reminders';
 
-  const link = (path, label, active) => `<a href="${path}" data-link="${path}" class="nav-link ${active ? 'active' : ''}" ${active ? 'aria-current="true"' : ''}>${label}</a>`;
-  const homeHref = isOwner ? '/owner/catalog' : homePath();
+  const NAV = {
+    owner: () => [
+      link('/owner/finances', 'Finances', pathname.startsWith('/owner/finances') || pathname === '/owner'),
+      link('/owner/cats', 'Cats', pathname.startsWith('/owner/cats') || pathname.startsWith('/kitten/')),
+      link('/owner/reservations', 'Reservations', pathname.startsWith('/owner/reservations')),
+      link('/owner/reminders', 'Reminders', pathname === '/owner/reminders' && !inSettings, ` <span class="nav-count" data-reminder-count>${count}</span>`),
+      link('/owner/catalog', 'Catalog', pathname === '/owner/catalog')
+    ],
+    superuser: () => [link('/admin', 'Admin Console', pathname.startsWith('/admin')), link('/terms', 'Meetup Terms', pathname === '/terms')],
+    visitor: () => [link('/collection', 'My Cards', pathname === '/collection')]
+  }[role]?.() || (pathname.startsWith('/card/') ? [] : [link('/login', 'Sign In', false)]);
+
+  const home = role === 'owner' ? '/owner/finances' : homePath();
+  const settings = '/owner/reminders?section=cattery';
   const headerHtml = `
     <a class="skip-link" href="#view-root" data-skip>Skip to content</a>
     <header class="site-header">
       <div class="container header-inner">
-        <a href="${homeHref}" data-link="${homeHref}" class="brand-link">
+        <a href="${home}" data-link="${home}" class="brand-link">
           <img src="/assets/logo.jpg" alt="" class="brand-logo" />
-          <span class="brand-wordmark">
-            <span class="brand-title">Furvice</span>
-            ${isOwner && state.user.cattery_name ? `<span class="brand-sub">${esc(state.user.cattery_name)}</span>` : ''}
-          </span>
+          <span class="brand-title">Furvice</span>
         </a>
-        <nav class="main-nav" aria-label="Main">
-          ${isOwner ? link('/owner/catalog', 'Cat Catalog', pathname === '/owner/catalog' || pathname.startsWith('/kitten/')) : ''}
-          ${isOwner || isAdmin ? link('/terms', 'Meetup &amp; Delivery Terms', pathname === '/terms') : ''}
-          ${isOwner ? link('/owner/finances', 'Owner Workspace', inOwnerArea && pathname !== '/owner/catalog') : ''}
-          ${isAdmin ? link('/admin', 'Admin Console', inAdminArea) : ''}
-          ${isVisitor ? link('/collection', 'My Cards', pathname === '/collection') : ''}
-          ${state.user
-            ? '<button type="button" id="btn-logout" class="btn btn-quiet btn-sm">Log Out</button>'
-            : isCardView ? '' : link('/login', 'Sign In', false)}
-        </nav>
+        <nav class="main-nav" aria-label="Main">${NAV.join('')}</nav>
+        ${role ? `
+          <div class="header-tools">
+            ${role === 'owner' ? `<button type="button" class="icon-btn" id="hide-amounts" aria-pressed="${amountsHidden()}" aria-label="Hide amounts" title="${amountsHidden() ? 'Show amounts' : 'Hide amounts'}">${icon(amountsHidden() ? 'eyeOff' : 'eye')}</button>` : ''}
+            <details class="row-menu"><summary aria-label="Your menu">${icon('user')}</summary>
+              <span class="menu-list">
+                <span class="menu-name">${esc(state.user.display_name)}${state.user.cattery_name ? `<small>${esc(state.user.cattery_name)}</small>` : role === 'superuser' ? '<small>Administrator</small>' : ''}</span>
+                ${role === 'owner' ? `<a class="btn btn-quiet btn-sm" href="${settings}" data-link="${settings}">Settings</a><a class="btn btn-quiet btn-sm" href="/terms" data-link="/terms">Meetup Terms</a>` : ''}
+                <button type="button" id="btn-logout" class="btn btn-quiet btn-sm">Log Out</button>
+              </span></details>
+          </div>` : ''}
       </div>
-    </header>
-  `;
-
-  let workspaceBarHtml = '';
-  if (isOwner && (inOwnerArea || pathname.startsWith('/kitten/'))) {
-    const tab = (path, label, active, extra = '') => `<a href="${path}" data-link="${path}" class="workspace-tab ${active ? 'active' : ''}" ${active ? 'aria-current="true"' : ''}>${label}${extra}</a>`;
-    const count = state.reminderCount > 0 ? ` (${state.reminderCount})` : '';
-    workspaceBarHtml = `
-      <div class="workspace-bar" role="region" aria-label="Workspace">
-        <div class="container workspace-bar-inner">
-          <nav class="workspace-tabs" aria-label="Owner workspace">
-            ${tab('/owner/finances', 'Finances', pathname.startsWith('/owner/finances') || pathname === '/owner')}
-            ${tab('/owner/catalog', 'Catalog', pathname === '/owner/catalog' || pathname.startsWith('/kitten/'))}
-            ${tab('/owner/cats', 'Cats &amp; Litters', pathname.startsWith('/owner/cats'))}
-            ${tab('/owner/reservations', 'Reservations', pathname.startsWith('/owner/reservations'))}
-            ${tab('/owner/reminders', 'Reminders &amp; Settings', pathname === '/owner/reminders', `<span data-reminder-count>${count}</span>`)}
-          </nav>
-          <div class="owner-identity">
-            <button type="button" class="hide-amounts" id="hide-amounts" aria-pressed="${amountsHidden()}">${icon(amountsHidden() ? 'eyeOff' : 'eye')} Hide Amounts</button>
-            <span>${esc(state.user.display_name)}</span>
-          </div>
-        </div>
-      </div>
-    `;
-  } else if (isAdmin && inAdminArea) {
-    workspaceBarHtml = `
-      <div class="workspace-bar" role="region" aria-label="Workspace">
-        <div class="container workspace-bar-inner">
-          <div class="workspace-tabs">
-            <a href="/admin" data-link="/admin" class="workspace-tab active" aria-current="page">Accounts &amp; Terms</a>
-          </div>
-          <div class="owner-identity">
-            ${esc(state.user.display_name)} (Administrator)
-          </div>
-        </div>
-      </div>
-    `;
-  }
+    </header>`;
 
   const footerHtml = `
     <footer class="site-footer">
@@ -216,7 +245,7 @@ function renderShell(pathname, contentHtml) {
     </footer>
   `;
 
-  return `${headerHtml}${workspaceBarHtml}<main id="view-root" tabindex="-1">${contentHtml}</main>${footerHtml}`;
+  return `${headerHtml}<main id="view-root" tabindex="-1">${contentHtml}</main>${footerHtml}`;
 }
 
 function bindDelegatedEventsOnce() {
@@ -230,12 +259,19 @@ function bindDelegatedEventsOnce() {
       // A link to the page this one was opened from goes back to it, with its filters and scroll position
       if (linkEl.hasAttribute('data-back') && window.history.state?.from?.split('?')[0] === to) {
         if (await confirmLeave()) {
-          closeAllLayers();
+          dropLayers();
           window.history.back();
         }
-      } else navigate(to);
+        return;
+      }
+      linkEl.closest('details.row-menu')?.removeAttribute('open');
+      const popup = popupFor(to);
+      if (popup) openPopup(popup);
+      else navigate(to);
       return;
     }
+    // Menus close when something else is clicked
+    document.querySelectorAll('details.row-menu[open]').forEach((menu) => { if (!menu.contains(e.target)) menu.open = false; });
     if (e.target.closest('[data-skip]')) {
       e.preventDefault();
       document.getElementById('view-root').focus();
@@ -258,11 +294,11 @@ const ROUTES = [
   ...FINANCE_ROUTES,
   ['/owner/catalog', renderPublicCatalog, 'Catalog'],
   ['/kitten/:id', renderCatDetail, 'Cat'],
-  ['/owner/cats', renderOwnerCats, 'Cats & Litters'],
+  ['/owner/cats', renderOwnerCats, 'Cats'],
   ['/owner/cats/:id', renderCatDetail, 'Cat'],
   ['/owner/reservations', renderOwnerReservations, 'Reservations'],
   ['/owner/reservations/:id', renderReservationDetail, 'Reservation'],
-  ['/owner/reminders', renderOwnerReminders, 'Reminders & Settings'],
+  ['/owner/reminders', renderOwnerReminders, 'Reminders'],
   ['/admin', renderAdminConsole, 'Admin Console'],
   ['/collection', renderVisitorCollection, 'My Cards'],
   ['/card/:token', renderSharedCatCard, 'Cat Card'],
@@ -282,11 +318,15 @@ function redirectFor(pathname) {
 
 export async function renderApp() {
   const seq = ++currentRenderSeq;
-  closeAllLayers();
+  isStalePage = false;
+  dropLayers();
   closeFilterPanel();
   for (let to = redirectFor(window.location.pathname); to; to = redirectFor(window.location.pathname)) {
     window.history.replaceState(window.history.state, '', to);
   }
+  // The address of a pop-up shows it over the overview
+  const popup = popupFor(hereUrl());
+  if (popup) window.history.replaceState(window.history.state, '', '/owner/finances');
   const { pathname } = window.location;
   const appEl = document.getElementById('app');
   const isLoginPage = pathname === '/login' || pathname === '/login/visitor';
@@ -294,7 +334,7 @@ export async function renderApp() {
     ? '<main id="view-root" tabindex="-1"></main>'
     : renderShell(pathname, '<div class="container section-compact"><p class="muted" role="status">Loading...</p></div>');
 
-  showCurrentTab(appEl, '.workspace-tabs');
+  showCurrentTab(appEl, '.main-nav');
   const root = document.getElementById('view-root');
   const ctx = { root, state, navigate, refreshAuth, settleDue, isStale: () => seq !== currentRenderSeq };
   const route = ROUTES.map((r) => ({ ...r, match: pathname.match(r.pattern) })).find((r) => r.match);
@@ -326,7 +366,9 @@ export async function renderApp() {
       </div>`;
     document.getElementById('try-again')?.addEventListener('click', () => renderApp());
   }
-  if (seq === currentRenderSeq) refreshReminders();
+  if (seq !== currentRenderSeq) return;
+  refreshReminders();
+  if (popup) openPopup(popup);
 }
 
 bindDelegatedEventsOnce();

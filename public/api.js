@@ -98,6 +98,7 @@ export async function download(url) {
 // ---------- Money and dates ----------
 
 let hideAmounts = false;
+let accountId = null;
 let timezone;
 export const HIDDEN = '₱•••';
 
@@ -105,6 +106,13 @@ export const HIDDEN = '₱•••';
 export function usePreferences(preferences) {
   hideAmounts = Boolean(preferences?.hide_amounts);
   timezone = preferences?.timezone;
+  accountId = preferences?.current_account_id ?? null;
+}
+
+/** The account the owner is looking at, or null for all of them. Pass one to remember it. */
+export function currentAccount(id) {
+  if (id !== undefined) accountId = id;
+  return accountId;
 }
 export const amountsHidden = () => hideAmounts;
 

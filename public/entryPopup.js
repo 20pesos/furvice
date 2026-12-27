@@ -72,7 +72,7 @@ export async function openEntryPopup({ tx = null, copy = null, plan = null, temp
   let shares = null; // the last preview from the server
   const missing = new Set(); // what a template refers to that is no longer there
   const details = {
-    account_id: accountOf(preferences.last_account_id)?.id || accounts[0].id,
+    account_id: accountOf(preferences.current_account_id)?.id || accountOf(preferences.last_account_id)?.id || accounts[0].id,
     description: '', payee: '', place: '',
     tx_date: tx?.tx_date || todayLocal(),
     tx_time: tx ? tx.tx_time : nowTime(),
@@ -266,7 +266,7 @@ export async function openEntryPopup({ tx = null, copy = null, plan = null, temp
       files > 0 && !isRecipe ? plural(files, 'image') : ''
     ].filter(Boolean).join(', ') || 'Nothing added yet';
 
-    const account = (label, a) => choice(label, icon(a ? a.kind : 'none'), a ? a.name : 'Choose an account', a ? exactOrHidden(a.balance_php) : '');
+    const account = (label, a) => choice(label, icon(a ? 'wallet' : 'none'), a ? a.name : 'Choose an account', a ? exactOrHidden(a.balance_php) : '');
     $('[data-grouping-box]').hidden = type !== 'Expense';
     if (isTransfer) {
       $('[data-first]').innerHTML = account('From', transfer.from);
@@ -330,7 +330,7 @@ export async function openEntryPopup({ tx = null, copy = null, plan = null, temp
       title,
       body: `<ul class="pick-list">${accounts.filter((a) => !a.is_archived).map((a) => `
         <li><button type="button" class="pick-row" data-account="${a.id}">
-          ${icon(a.kind)}<span class="pick-name">${esc(a.name)}<small class="tabular">${esc(exactOrHidden(a.balance_php))}</small></span>
+          ${icon('wallet')}<span class="pick-name">${esc(a.name)}<small class="tabular">${esc(exactOrHidden(a.balance_php))}</small></span>
         </button></li>`).join('')}</ul>`
     });
     pop.body.querySelectorAll('[data-account]').forEach((btn) => btn.addEventListener('click', () => {

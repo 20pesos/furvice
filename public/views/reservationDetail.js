@@ -1,11 +1,12 @@
-import { apiFetch, esc, exactPhp, formatDate, formatInstant, formatPhp, nearDate, parseMoney, plural, todayLocal } from '../api.js';
+import { apiFetch, esc, exactPhp, formatDate, formatInstant, formatPhp, parseMoney, plural, todayLocal } from '../api.js';
+import { dateTile } from '../calendar.js';
 import { act, checkField, field, moneyField, openForm, saver, selectField, textField } from '../forms.js';
 import { bindChanges, changeSection } from '../history.js';
 import { icon } from '../icons.js';
 import { clearLayerError, openLayer, redraw, showLayerError, showProblem, toast } from '../layers.js';
 import { categoryName, plainAmount } from '../money.js';
-import { backLink } from './finances/page.js';
-import { RESERVATIONS, accountOptions } from './ownerReservations.js';
+import { backLink, menuButton, moreMenu } from './finances/page.js';
+import { RESERVATIONS, accountOptions, paidMeter } from './ownerReservations.js';
 
 const KINDS = ['Reservation Fee', 'Installment', 'Full Balance'].map((k) => [k, k]);
 
@@ -26,7 +27,7 @@ function followUpText(r, cattery) {
 const openFollowUpText = (r, cattery) => {
   const layer = openLayer({
     title: 'Follow-Up Text',
-    body: `<p class="muted">Change it if you like, then copy it and send it yourself. Furvice does not send messages.</p>
+    body: `<p class="muted">Copy it and send it yourself.</p>
       <div class="field"><label for="follow-up-text">Message</label><textarea id="follow-up-text" rows="8">${esc(followUpText(r, cattery))}</textarea></div>
       <div class="layer-buttons"><button type="button" class="btn btn-primary" data-copy>Copy Text</button><span role="status" data-copied></span></div>`
   });
@@ -44,7 +45,7 @@ const openFollowUpText = (r, cattery) => {
 };
 
 /**
- * Picks income that is already in the Ledger for a buyer payment. `payment` is a pending one; without
+ * Picks income that is already in the Transaction History for a buyer payment. `payment` is a pending one; without
  * it the owner first says how much arrived, and where.
  */
 function openMatch({ reservation: r, payment = null, accounts, reload }) {
@@ -182,7 +183,7 @@ export async function renderReservationDetail({ root, state, isStale }, id) {
         ${field('notes', 'Note (optional)', 'type="text" maxlength="240"', '', '', true)}
       </div>
       ${checkField('verify_now', 'I have checked that the money arrived. Record it as income now.')}
-      <p class="muted small">Without this it stays pending, and does not count as income or as paid. If you already recorded this money in Finances, use Match Existing Income instead.</p>`,
+      <p class="muted">Until then it stays pending and does not count as paid.</p>`,
     onSubmit: async (data, { save }) => {
       const verify = data.has('verify_now');
       await save(`${url}/payments`, {
@@ -299,29 +300,31 @@ export async function renderReservationDetail({ root, state, isStale }, id) {
 
   const paymentRow = (p) => {
     const entry = `/owner/finances/ledger/entry/${p.linked_transaction_id}`;
-    const status = p.is_void ? `Void${p.void_reason ? `: ${esc(p.void_reason)}` : ''}` : p.verified ? 'Verified' : 'Pending, not checked yet';
+    const status = p.is_void ? `Void${p.void_reason ? `: ${esc(p.void_reason)}` : ''}` : p.verified ? 'verified' : 'to verify';
+    const name = `${esc(p.payment_kind)}, ${formatDate(p.paid_date)}`;
     return `
-      <li class="ruled-row ${p.is_void ? 'is-void' : ''}"><div class="ruled-main"><strong>${esc(p.payment_kind)}</strong>
-        <span class="ruled-note">${formatDate(p.paid_date)}, ${esc(p.account_name || p.payment_method)}${p.notes ? `, ${esc(p.notes)}` : ''}</span>
-        <span class="ruled-note"><b class="status-word ${p.verified && !p.is_void ? 'positive' : ''}">${status}</b>${p.was_imported ? ', matched to imported income' : ''}${p.linked_transaction_id ? `. <a href="${entry}" data-link="${entry}">View income</a>` : ''}</span></div>
-        <strong class="tabular">${esc(formatPhp(p.amount_php))}</strong>
-        ${open() && !p.is_void ? `<span class="tx-actions">
-          ${p.verified ? '' : `<button type="button" class="btn btn-primary btn-sm" data-verify="${p.id}">Verify Payment</button><button type="button" class="btn btn-outline btn-sm" data-match="${p.id}">Match Existing Income</button>`}
-          <button type="button" class="btn btn-danger btn-sm" data-void="${p.id}">Void</button></span>` : ''}</li>`;
+      <li class="ruled-row ${p.is_void ? 'is-void' : ''}">${dateTile(p.paid_date)}<div class="ruled-main"><strong class="tabular">${esc(formatPhp(p.amount_php))}</strong>
+        <span class="ruled-note">${esc(p.payment_kind)}, <b class="status-word ${p.verified && !p.is_void ? 'positive' : ''}">${status}</b>, ${esc(p.account_name || p.payment_method)}${p.notes && !p.notes.toLowerCase().includes(p.payment_kind.toLowerCase()) ? `, ${esc(p.notes)}` : ''}${p.was_imported ? ', matched to imported income' : ''}</span></div>
+        <span class="tx-actions">
+          ${open() && !p.is_void && !p.verified ? menuButton('verify', p.id, 'Verify', 'btn-primary') : ''}
+          ${p.linked_transaction_id || (open() && !p.is_void) ? moreMenu(name, `
+            ${p.linked_transaction_id ? `<a class="btn btn-quiet btn-sm" href="${entry}" data-link="${entry}">View Income</a>` : ''}
+            ${open() && !p.is_void && !p.verified ? menuButton('match', p.id, 'Match Existing Income') : ''}
+            ${open() && !p.is_void ? menuButton('void', p.id, 'Void', 'btn-danger') : ''}`) : ''}</span></li>`;
   };
 
   function checklist() {
     const c = r.checklist;
     const mark = (done) => `<span class="check-mark" aria-hidden="true">${done ? icon('check') : ''}</span><span class="visually-hidden">${done ? 'Done:' : ''}</span>`;
-    const computed = (done, title, note) => `<li class="${done ? 'is-done' : ''}">${mark(done)}<span><strong>${title}</strong>${done ? '' : ' <span class="muted small">not yet</span>'}<span class="ruled-note">${note}</span></span></li>`;
+    const computed = (done, title, note) => `<li class="${done ? 'is-done' : ''}">${mark(done)}<span><strong>${title}</strong>${note ? `<span class="ruled-note">${note}</span>` : ''}</span></li>`;
     const own = (key, title) => `<li class="${c[key].done ? 'is-done' : ''}"><label class="check-label"><input type="checkbox" data-tick="${key}" ${c[key].done ? 'checked' : ''} /><span><strong>${title}</strong>
-      <small>${c[key].done ? `Confirmed ${esc(formatInstant(c[key].confirmed_at))}` : 'Tick this yourself once it is done.'}</small></span></label></li>`;
-    const age = { Ready: 'Old enough by your minimum age', Unknown: 'Birth date is not known' }[c.age.state] || `${c.age.age_days} days old, your minimum is ${c.age.min_days}${c.age.strict ? '. The handover is blocked until then' : ''}`;
+      ${c[key].done ? `<small>${esc(formatInstant(c[key].confirmed_at))}</small>` : ''}</span></label></li>`;
+    const age = { Ready: 'Old enough', Unknown: 'Birth date is not known' }[c.age.state] || `${c.age.age_days} days old, your minimum is ${c.age.min_days}${c.age.strict ? '. The handover is blocked until then' : ''}`;
     return `
       <ul class="checklist">
-        ${computed(c.paid.done, 'Fully paid', c.paid.done ? 'By verified payments' : `${esc(formatPhp(c.paid.remaining_php))} left${c.paid.pending_php > 0 ? `, of which ${esc(formatPhp(c.paid.pending_php))} is waiting to be verified` : ''}`)}
-        ${computed(c.age.done, 'Age', `${age}. This is not a medical check.`)}
-        ${computed(c.release.done, 'Date, time and place agreed', c.release.done ? `${formatDate(r.release_date)}, ${esc(r.release_time)}, ${esc(r.meetup_location)}` : 'Fill these in under Handover Details')}
+        ${computed(c.paid.done, 'Fully paid', c.paid.done ? '' : `${esc(formatPhp(c.paid.remaining_php))} left`)}
+        ${computed(c.age.done, 'Minimum age', age)}
+        ${computed(c.release.done, 'Date, time and place agreed', c.release.done ? `${formatDate(r.release_date)}, ${esc(r.release_time)}, ${esc(r.meetup_location)}` : 'Not complete yet')}
         ${own('records_reviewed', 'Care and health record sheet reviewed')}
         ${own('instructions_prepared', 'Diet, supplies and papers prepared')}
       </ul>`;
@@ -334,38 +337,34 @@ export async function renderReservationDetail({ root, state, isStale }, id) {
         ${backLink('/owner/reservations', 'Reservations')}
         <header class="page-head"><h1>${esc(r.cat_name)} for ${esc(r.buyer_name)}</h1>
           ${open() ? '<button type="button" class="btn btn-primary" data-complete>Complete Handover</button>' : r.status === 'Completed' ? '<button type="button" class="btn btn-outline" data-reopen>Undo Handover</button>' : ''}
-          <p class="muted"><b class="status-word">${esc(r.status)}</b>, reserved ${formatDate(r.reserved_at)}${r.status === 'Completed' ? `, went home ${formatDate(r.release_date)}` : ''}${r.flags.ready_for_handover ? '. <strong class="positive">Ready for handover</strong>' : ''}</p></header>
+          <p class="muted"><b class="status-word">${esc(r.status)}</b>, reserved ${formatDate(r.reserved_at)}${r.flags.ready_for_handover ? '. <strong class="positive">Ready for handover</strong>' : ''}</p></header>
         ${r.status === 'Completed' && r.remaining_balance_php > 0 ? `<p class="notice notice-warn">${esc(formatPhp(r.remaining_balance_php))} was still unpaid at the handover. Undo the handover to record a payment.</p>` : ''}
         ${r.status === 'Cancelled' ? `<p class="notice notice-info">Cancelled ${esc(formatInstant(r.cancelled_at))}. ${r.cancellation_reason ? `Reason: ${esc(r.cancellation_reason.replace(/\.$/, ''))}.` : ''}${r.refund ? ` Refunded ${esc(formatPhp(r.refund.amount_php))} from ${esc(r.refund.account_name)} on ${formatDate(r.refund.refund_date)}. <a href="/owner/finances/ledger/entry/${r.refund.linked_transaction_id}" data-link="/owner/finances/ledger/entry/${r.refund.linked_transaction_id}">View refund</a>` : ''}</p>` : ''}
 
-        <dl class="profits report-figures">
-          <div><dt>Agreed Price</dt><dd class="tabular">${esc(formatPhp(r.agreed_price_php))}</dd></div>
-          <div><dt>Verified Payments</dt><dd class="tabular">${esc(formatPhp(r.verified_paid_php))}</dd></div>
-          <div><dt>Pending Payments</dt><dd class="tabular">${esc(formatPhp(r.pending_paid_php))}</dd></div>
-          ${r.status === 'Cancelled' ? `<div><dt>Refunded</dt><dd class="tabular">${esc(formatPhp(r.refunded_amount_php))}</dd></div>` : `<div><dt>Left to Pay</dt><dd class="tabular">${esc(formatPhp(r.remaining_balance_php))}</dd></div>`}
-        </dl>
+        <div class="paid-summary">
+          <p>${r.status === 'Cancelled' ? 'Refunded' : 'Left to Pay'}<strong class="tabular">${esc(formatPhp(r.status === 'Cancelled' ? r.refunded_amount_php : r.remaining_balance_php))}</strong></p>
+          ${paidMeter(r)}
+          <ul class="tabular"><li><i class="is-paid"></i>${esc(formatPhp(r.verified_paid_php))} verified</li>${r.pending_paid_php > 0 ? `<li><i class="is-pending"></i>${esc(formatPhp(r.pending_paid_php))} to verify</li>` : ''}<li><i></i>${esc(formatPhp(r.agreed_price_php))} agreed</li></ul>
+        </div>
 
         <div class="reservation-columns">
           <div>
             <section class="finance-section">
               <div class="section-row"><h2>Payments</h2>${open() && r.unallocated_php > 0 ? '<button type="button" class="btn btn-outline btn-sm" data-pay>Record Payment</button>' : ''}</div>
               ${r.payments.length === 0 ? '<p class="empty-note">No payment is recorded yet.</p>' : `<ul class="ruled-list">${r.payments.map(paymentRow).join('')}</ul>`}
-              ${open() && r.unallocated_php > 0 ? '<button type="button" class="text-link" data-match-new>Already recorded as income? Match it here</button>' : ''}
+              ${open() && r.unallocated_php > 0 ? '<button type="button" class="text-link" data-match-new>Match income already recorded</button>' : ''}
             </section>
             ${open() ? `<section class="finance-section"><h2>Handover Checklist</h2>${checklist()}</section>` : ''}
           </div>
           <div>
             <section class="finance-section">
               <div class="section-row"><h2>Handover Details</h2>${open() ? '<button type="button" class="btn btn-outline btn-sm" data-schedule>Edit</button>' : ''}</div>
-              <dl class="info-list">
-                ${row('Date', r.release_date ? formatDate(r.release_date) : 'Not agreed yet')}${row('Time', esc(r.release_time || 'Not agreed yet'))}
-                ${row('Place', esc(r.meetup_location || 'Not agreed yet'))}${r.meetup_notes ? row('Notes', esc(r.meetup_notes)) : ''}
-              </dl>
+              <div class="dated-line">${dateTile(r.release_date)}<p><strong>${esc(r.release_time || 'No time yet')}</strong><br />${esc(r.meetup_location || 'No place yet')}</p></div>
+              ${r.meetup_notes ? `<p>${esc(r.meetup_notes)}</p>` : ''}
             </section>
             ${open() ? `<section class="finance-section">
-              <div class="section-row"><h2>Follow-Up</h2><button type="button" class="btn btn-outline btn-sm" data-follow>Edit</button></div>
-              <p>${r.next_follow_up_date ? `<strong class="${r.flags.follow_up_due ? 'negative' : ''}">${esc(nearDate(r.next_follow_up_date))}</strong>${r.follow_up_note ? `: ${esc(r.follow_up_note)}` : ''}` : 'No follow-up is set.'}</p>
-              <button type="button" class="btn btn-quiet btn-sm" data-text>${icon('copy')} Follow-Up Text</button>
+              <div class="section-row"><h2>Follow-Up</h2><span class="tx-actions"><button type="button" class="btn btn-quiet btn-sm" data-text>${icon('copy')} Text</button><button type="button" class="btn btn-outline btn-sm" data-follow>Edit</button></span></div>
+              <div class="dated-line">${dateTile(r.next_follow_up_date, { tone: r.flags.follow_up_due ? 'is-late' : '' })}<p>${r.next_follow_up_date ? esc(r.follow_up_note || 'No note') : 'Not set'}</p></div>
             </section>` : ''}
             <section class="finance-section">
               <div class="section-row"><h2>Buyer and Terms</h2>${r.status === 'Cancelled' ? '' : '<button type="button" class="btn btn-outline btn-sm" data-details>Edit</button>'}</div>
@@ -401,7 +400,7 @@ export async function renderReservationDetail({ root, state, isStale }, id) {
       url: `${url}/payments/${payment.id}`, method: 'DELETE', record: r, body: { expected_payment_version: payment.row_version }, message: 'Payment voided.', done: load,
       confirm: {
         title: 'Void this payment?', confirmLabel: 'Void Payment', danger: true, input: { label: 'Reason', required: true },
-        message: payment.verified ? 'Its income entry becomes void too, and the amount counts as unpaid again. This cannot be restored from the Ledger.' : 'It no longer counts as pending.'
+        message: payment.verified ? 'Its income entry becomes void too, and the amount counts as unpaid again. This cannot be undone from the Transaction History.' : 'It no longer counts as pending.'
       }
     }));
     on('schedule', scheduleForm);

@@ -10,7 +10,7 @@ const PERIODS = ['Weekly', 'Monthly', 'Yearly', 'One-Time'];
 
 const nameOf = (list, ids) => list.filter((x) => ids.includes(x.id)).map((x) => (x.is_archived ? `${x.name} (archived)` : x.name));
 
-/** "Food - Wet or Birthday, in GCash" */
+/** "Food - Wet or Birthday, in Cattery" */
 function budgetCovers(b, { labels, accounts }) {
   const parts = [...b.categories.map(categoryName), ...nameOf(labels, b.label_ids)];
   return `${parts.length === 0 ? 'All expenses' : parts.join(' or ')}${b.account_ids.length > 0 ? `, in ${nameOf(accounts, b.account_ids).join(' or ')}` : ''}`;
@@ -37,7 +37,7 @@ function budgetForm(budget, lookups, reload) {
         ${field('start_date', 'From', 'type="date"', budget?.start_date || todayLocal())}
         ${field('end_date', 'To', 'type="date"', budget?.end_date)}
       </div>
-      ${chipField('categories', 'Categories', EXPENSE_CATEGORIES.map((c) => ({ value: c, label: categoryName(c) })), budget?.categories || [], 'Choose none, and no labels, to count every expense. An expense counts when its category or one of its labels is chosen.')}
+      ${chipField('categories', 'Categories', EXPENSE_CATEGORIES.map((c) => ({ value: c, label: categoryName(c) })), budget?.categories || [], 'Choose none to count every expense.')}
       ${labelChips.length === 0 ? '' : chipField('label_ids', 'Labels', labelChips, (budget?.label_ids || []).map(String))}
       ${accounts.length < 2 ? '' : chipField('account_ids', 'Only From These Accounts (optional)', offered(accounts, budget?.account_ids), (budget?.account_ids || []).map(String))}
       ${field('purpose', 'What It Is For (optional)', 'type="text" maxlength="240"', budget?.purpose)}
@@ -71,15 +71,15 @@ const statusWords = (b) => (b.phase === 'Final' ? (b.left_php < 0 ? `Final, ${fo
   : b.phase === 'Future' ? 'Not started' : `${b.status}${b.at_limit ? ', at limit' : ''}`);
 const statusClass = (b) => (b.phase === 'Final' && b.left_php < 0 ? 'over' : STATUS_CLASS[b.status] || '');
 
-/** Opens exactly the entries a budget counted, when the ledger can show them. */
+/** Opens exactly the entries a budget counted, when the history can show them. */
 function ledgerLink(b) {
-  if (b.categories.length > 0 && b.label_ids.length > 0) return ''; // category OR label is not a ledger filter
+  if (b.categories.length > 0 && b.label_ids.length > 0) return ''; // category OR label is not a filter of the history
   const query = new URLSearchParams({ kind: 'Expense', preset: 'custom', from: b.from, to: b.to });
   if (b.categories.length > 0) query.set('category', b.categories.join(','));
   if (b.label_ids.length > 0) query.set('label', b.label_ids.join(','));
   if (b.account_ids.length > 0) query.set('account', b.account_ids.join(','));
   const url = `/owner/finances/ledger?${query}`;
-  return `<a class="text-link" href="${esc(url)}" data-link="${esc(url)}">Open in Ledger</a>`;
+  return `<a class="text-link" href="${esc(url)}" data-link="${esc(url)}">Transaction History</a>`;
 }
 
 async function openBudget(id, lookups, reload) {
@@ -108,12 +108,12 @@ async function openBudget(id, lookups, reload) {
       ${row('Limit', esc(formatPhp(b.amount_php)))}
       ${row('Actual spent', esc(formatPhp(b.spent_php)))}
       ${b.phase === 'Final' ? '' : `
-        ${row('Outstanding planned', esc(formatPhp(b.planned_php)), 'Planned payments still to come in this period')}
-        ${b.overdue_php > 0 ? row('Overdue commitment', esc(formatPhp(b.overdue_php)), 'Planned payments from before this period, not recorded yet') : ''}
+        ${row('Outstanding planned', esc(formatPhp(b.planned_php)), '')}
+        ${b.overdue_php > 0 ? row('Overdue commitment', esc(formatPhp(b.overdue_php)), 'From before this period') : ''}
         ${b.period === 'One-Time' || !current ? '' : row('Usual spending estimate', b.usual_php === null ? 'More history needed' : esc(formatPhp(b.usual_php)),
           b.usual_php === null ? 'Known spending and plans only' : `From ${b.usual_basis.observed_days} days of entries that were not planned`)}
-        ${current ? row('<strong>Forecast total</strong>', `<strong>${esc(formatPhp(b.expected_php))}</strong>`, 'An estimate, not money set aside') : ''}`}
-      ${row(b.left_php < 0 ? 'Over the limit' : 'Remaining', esc(formatPhp(Math.abs(b.left_php))), 'Limit minus actual spent')}
+        ${current ? row('<strong>Forecast total</strong>', `<strong>${esc(formatPhp(b.expected_php))}</strong>`, 'An estimate') : ''}`}
+      ${row(b.left_php < 0 ? 'Over the limit' : 'Remaining', esc(formatPhp(Math.abs(b.left_php))), '')}
       ${current ? row('Daily allowance', esc(formatPhp(b.daily_allowance_php)), `For ${plural(b.days_left, 'day')}, after planned payments`) : ''}
     </dl>
     ${planned.length === 0 ? '' : `
@@ -153,14 +153,13 @@ function budgetNote(b) {
   if (b.phase !== 'Current') return '';
   const left = b.left_php < 0 ? `${formatPhp(-b.left_php)} over` : `${formatPhp(b.left_php)} left`;
   const daily = b.days_left > 0 && b.left_php > 0 ? `, ${formatPhp(b.daily_allowance_php)} a day for ${plural(b.days_left, 'day')}` : '';
-  const history = b.status === 'Needs history' ? '. Known spending and plans only; more history needed.' : '';
-  return `${left}${daily}${history}`;
+  return `${left}${daily}`;
 }
 
-const budgetRow = (b, lookups) => `
+const budgetRow = (b) => `
   <li><button type="button" class="budget-row" data-open="${b.id}">
-    <span class="budget-name"><strong>${esc(b.name)}</strong><span class="ruled-note">${esc(budgetCovers(b, lookups))}</span></span>
-    <span class="budget-numbers tabular"><strong>${esc(formatPhp(b.spent_php))}</strong> of ${esc(formatPhp(b.amount_php))}</span>
+    <span class="budget-name"><strong>${esc(b.name)}</strong></span>
+    <span class="budget-numbers tabular"><strong>${esc(formatPhp(b.spent_php))}</strong> <span class="muted">of ${esc(formatPhp(b.amount_php))}</span></span>
     ${meter(b.spent_php / b.amount_php, statusClass(b))}
     <span class="budget-status ${statusClass(b)}">${esc(statusWords(b))}</span>
     <span class="ruled-note tabular">${esc(budgetNote(b))}</span>
@@ -168,17 +167,16 @@ const budgetRow = (b, lookups) => `
 
 export const renderBudgets = page({
   title: 'Budgets',
-  intro: 'Set a limit and see early if you are likely to pass it. Budgets can overlap, so what is left in them does not add up to money you have.',
   button: 'New Budget',
   fetch: async () => {
     const [{ budgets }, { labels }, { accounts }] = await Promise.all([apiFetch(`${FINANCES}/budgets`), apiFetch(`${FINANCES}/labels`), apiFetch(`${FINANCES}/accounts`)]);
     return { budgets, labels, accounts };
   },
   draw: (data) => {
-    if (data.budgets.length === 0) return '<p class="empty-note">No budgets yet. A monthly food budget is a good first one.</p>';
+    if (data.budgets.length === 0) return '<p class="empty-note">No budgets yet.</p>';
     const running = data.budgets.filter((b) => !b.is_archived);
     return groupsOf([...PERIODS.map((p) => [p, running.filter((b) => b.period === p)]), ['Archived', data.budgets.filter((b) => b.is_archived)]]).map(([name, list]) => `
-      <section class="money-group"><h2>${name}</h2><ul class="ruled-list">${list.map((b) => budgetRow(b, data)).join('')}</ul></section>`).join('');
+      <section class="money-group"><h2>${name}</h2><ul class="ruled-list">${list.map((b) => budgetRow(b)).join('')}</ul></section>`).join('');
   },
   bind: ({ data, load, on }) => {
     on('new', () => budgetForm(null, data, load));

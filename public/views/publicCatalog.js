@@ -2,6 +2,7 @@ import { apiFetch, esc, formatDate, getFlag, getSavedViewMode, renderPhotoBox, r
 import { bindCatActions, renderRecordButtons } from '../catActions.js';
 import { describeFilter, matchesFilter, toggleFilterPanel } from '../filterPanel.js';
 import { icon } from '../icons.js';
+import { moreMenu } from './finances/page.js';
 
 const STATUS_ORDER = ['Available', 'Reserved', 'Rehomed', 'Adult'];
 const INFO_KEY = 'furvice_catalog_info';
@@ -29,11 +30,10 @@ export async function renderPublicCatalog({ root, isStale }) {
   let showInfo = getFlag(INFO_KEY);
   let cats = [];
   let groups = [];
-  const opened = new Set(); // cats whose extra buttons are showing
 
   root.innerHTML = `
     <div class="container catalog-page">
-      <h1>Your Catalog</h1>
+      <h1>Catalog</h1>
       <div class="toolbar" id="catalog-toolbar"></div>
       <div id="catalog-results"></div>
     </div>
@@ -58,7 +58,6 @@ export async function renderPublicCatalog({ root, isStale }) {
   }
 
   function renderCat(c) {
-    const isOpen = opened.has(c.id);
     const tag = viewMode === 'grid' ? 'tile' : 'row';
     return `
       <article class="cat-${tag}">
@@ -70,13 +69,12 @@ export async function renderPublicCatalog({ root, isStale }) {
             <span class="tabular">${esc(c.age_label)}</span>
           </div>
           <h2><a href="/owner/cats/${c.id}" data-link="/owner/cats/${c.id}">${esc(c.name)}</a></h2>
-          <p class="muted">${esc(c.personality || 'No description yet.')}</p>
+          ${c.personality ? `<p class="muted">${esc(c.personality)}</p>` : ''}
           ${showInfo ? renderInfo(c) : ''}
           <div class="cat-buttons">
-            <div class="cat-extra" id="extra-${c.id}" ${isOpen ? '' : 'hidden'}>${renderRecordButtons(c)}</div>
             <button type="button" class="btn btn-primary btn-sm" data-act="share" data-id="${c.id}">Share Card</button>
             <button type="button" class="btn btn-outline btn-sm" data-act="edit" data-id="${c.id}">Edit Profile</button>
-            <button type="button" class="icon-btn cat-more" data-more="${c.id}" aria-expanded="${isOpen}" aria-controls="extra-${c.id}" aria-label="More actions for ${esc(c.name)}" title="More actions">${icon('up')}</button>
+            ${moreMenu(esc(c.name), renderRecordButtons(c))}
           </div>
         </div>
       </article>
@@ -88,7 +86,7 @@ export async function renderPublicCatalog({ root, isStale }) {
     toolbar.innerHTML = renderToolbar({ filter, count: shown.length, viewMode, switchHtml: renderSwitch('show-info', 'Show Information', showInfo) });
     results.className = viewMode === 'grid' ? 'cat-tiles' : 'cat-rows';
     results.innerHTML = shown.map(renderCat).join('')
-      || `<p class="empty-note">${cats.length === 0 ? 'You have no cats yet. Add the first one under Cats &amp; Litters.' : 'No cats match this filter.'}</p>`;
+      || `<p class="empty-note">${cats.length === 0 ? 'You have no cats yet. Add the first one under Cats.' : 'No cats match this filter.'}</p>`;
 
     toolbar.querySelector('[data-filter]').addEventListener('click', (e) => {
       toggleFilterPanel({ filter, breeds: breedsOf(cats), trigger: e.currentTarget, onChange: render });
@@ -104,15 +102,6 @@ export async function renderPublicCatalog({ root, isStale }) {
         viewMode = btn.dataset.viewMode;
         saveViewMode(viewMode, VIEW_KEY);
         render();
-      });
-    });
-    results.querySelectorAll('[data-more]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = Number(btn.dataset.more);
-        const open = !opened.delete(id);
-        if (open) opened.add(id);
-        btn.setAttribute('aria-expanded', String(open));
-        document.getElementById(`extra-${id}`).hidden = !open;
       });
     });
     bindCatActions(results, { cats, groups, reload: load });

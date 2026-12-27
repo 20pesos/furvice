@@ -23,8 +23,8 @@ export async function renderImports({ root, isStale }) {
   const frame = (html) => redraw(root, `
     <div class="container finances money-page">
       ${renderFinanceTabs()}
-      ${backLink('/owner/finances/ledger', 'Ledger')}
-      <header class="page-head"><h1>Import Entries</h1><p class="muted">From a CSV file, up to 2,000 rows and 5 MB. Nothing is recorded until you confirm.</p></header>
+      ${backLink('/owner/finances', 'Finances')}
+      <header class="page-head"><h1>Import Entries</h1></header>
       ${html}
     </div>`);
   const $ = (selector) => root.querySelector(selector);
@@ -39,7 +39,7 @@ export async function renderImports({ root, isStale }) {
     frame(`
       <form data-upload>
         <div class="field"><label for="csv-file">CSV File</label>
-          <span class="field-hint" id="csv-hint">With a heading row. It needs a date, type, category, amount and account. This brings in entries only; it is not a way to restore a backup.</span>
+          <span class="field-hint" id="csv-hint">Up to 2,000 rows and 5 MB, with a heading row. It needs a date, type, category, amount and account. You confirm before anything is recorded.</span>
           <input type="file" id="csv-file" accept=".csv,text/csv" required aria-describedby="csv-hint" /></div>
         <button type="submit" class="btn btn-primary">Check File</button>
       </form>

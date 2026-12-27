@@ -1,6 +1,10 @@
-import { apiFetch, esc, formatDate, formatPhp, nearDate, parseMoney } from '../api.js';
+import { currentAccountId } from '../accountSwitch.js';
+import { mountAgenda } from '../agenda.js';
+import { apiFetch, esc, formatPhp, parseMoney, plural, todayLocal } from '../api.js';
+import { dateTile } from '../calendar.js';
 import { listTools } from '../filters.js';
 import { checkField, field, moneyField, openForm, selectField } from '../forms.js';
+import { icon } from '../icons.js';
 import { redraw, showProblem } from '../layers.js';
 import { plainAmount } from '../money.js';
 
@@ -19,8 +23,8 @@ const COMPARE = {
   balance: (a, b) => a.remaining_balance_php - b.remaining_balance_php
 };
 
-/** The accounts a buyer can have paid into. */
-export const accountOptions = (accounts) => accounts.filter((a) => !a.is_archived).map((a) => [a.id, a.name]);
+/** The accounts a buyer can have paid into, beginning with the one the owner is looking at. */
+export const accountOptions = (accounts) => accounts.filter((a) => !a.is_archived).sort((a, b) => (b.id === currentAccountId()) - (a.id === currentAccountId())).map((a) => [a.id, a.name]);
 
 /** Records a new reservation. `catId` is chosen beforehand when the owner came from a cat. */
 export async function openNewReservation({ catId = null, onSaved }) {
@@ -49,7 +53,7 @@ export async function openNewReservation({ catId = null, onSaved }) {
       <div class="form-grid">
         ${selectField('cat_id', 'Kitten', available.map((c) => [c.id, [c.name, c.breed_name, c.price_php === null ? 'no price yet' : formatPhp(c.price_php)].filter(Boolean).join(', ')]), first.id)}
         ${field('buyer_name', 'Buyer Name', 'type="text" required maxlength="100" autocomplete="off"')}
-        ${field('buyer_contact', 'Buyer Contact (optional)', 'type="text" maxlength="120" autocomplete="off"', '', 'Phone or Messenger. Only you see it.')}
+        ${field('buyer_contact', 'Buyer Contact (optional)', 'type="text" maxlength="120" autocomplete="off"', '', 'Only you see it.')}
         ${selectField('payment_plan', 'Payment Plan', [['Installment', 'Installment'], ['Full', 'Full Payment']])}
         ${moneyField('agreed_price_php', 'Agreed Price', plainAmount(first.price_php), { required: true })}
         ${moneyField('reservation_fee_php', 'Expected Reservation Fee', plainAmount(feeFor(first.price_php)), { required: true })}
@@ -62,7 +66,6 @@ export async function openNewReservation({ catId = null, onSaved }) {
         <div data-fee hidden>
           ${selectField('account_id', 'Paid Into', accountOptions(accounts))}
           ${checkField('verify_initial_fee', 'I have checked that the money arrived. Record it as income now.')}
-          <p class="muted small">Leave this unticked to keep the payment as pending. It counts as income once you verify it.</p>
         </div>
       </fieldset>`,
     onReady: (form) => {
@@ -89,18 +92,36 @@ export async function openNewReservation({ catId = null, onSaved }) {
   });
 }
 
-/** What needs doing on one reservation, in a few words. */
-function notes(r) {
-  if (r.status === 'Completed') return [`Went home ${formatDate(r.release_date)}`, r.remaining_balance_php > 0 ? `<span class="negative">${esc(formatPhp(r.remaining_balance_php))} was not paid</span>` : ''];
-  if (r.status === 'Cancelled') return [esc(r.cancellation_reason || 'Cancelled'), r.refunded_amount_php > 0 ? `Refunded ${esc(formatPhp(r.refunded_amount_php))}` : ''];
-  return [
-    r.release_date ? `Goes home ${esc(nearDate(r.release_date))}${r.release_time ? ` at ${esc(r.release_time)}` : ''}` : 'No handover date yet',
-    r.flags.awaiting_verification ? `<strong>${esc(formatPhp(r.pending_paid_php))} to verify</strong>` : '',
-    r.flags.ready_for_handover ? '<strong class="positive">Ready for handover</strong>' : '',
-    r.flags.needs_payment ? `Reserved ${r.days_since_reserved} days ago and not fully paid` : '',
-    r.flags.follow_up_due ? `<strong>Follow up: ${esc(r.follow_up_note || nearDate(r.next_follow_up_date))}</strong>` : ''
-  ];
+/** What needs doing on one reservation, in a few words. The most pressing thing first. */
+function note(r) {
+  if (r.status === 'Completed') return r.remaining_balance_php > 0 ? `<span class="negative">${esc(formatPhp(r.remaining_balance_php))} was not paid</span>` : 'Went home';
+  if (r.status === 'Cancelled') return ['Cancelled', r.refunded_amount_php > 0 ? `refunded ${esc(formatPhp(r.refunded_amount_php))}` : ''].filter(Boolean).join(', ');
+  if (r.flags.awaiting_verification) return `<strong>${esc(formatPhp(r.pending_paid_php))} to verify</strong>`;
+  if (r.flags.follow_up_due) return `<strong>${esc(r.follow_up_note || 'Follow up today')}</strong>`;
+  if (r.flags.ready_for_handover) return '<strong class="positive">Ready for handover</strong>';
+  if (r.flags.needs_payment) return `Not fully paid after ${plural(r.days_since_reserved, 'day')}`;
+  return r.release_date ? '' : 'No handover date yet';
 }
+
+/** How much of the price has arrived, as a bar: checked payments, then the ones still to check. */
+export function paidMeter(r) {
+  const part = (value) => `${Math.min(100, r.agreed_price_php > 0 ? (value / r.agreed_price_php) * 100 : 0).toFixed(1)}%`;
+  return `<span class="meter paid-meter" aria-hidden="true"><span style="width:${part(r.verified_paid_php)}"></span><span class="is-pending" style="width:${part(r.pending_paid_php)}"></span></span>`;
+}
+
+const reservationRow = (r) => {
+  const url = `/owner/reservations/${r.id}`;
+  const text = note(r);
+  return `
+    <li><a class="dated-row reservation-row" href="${url}" data-link="${url}">
+      ${dateTile(r.release_date, { tone: r.status === 'Confirmed' && r.release_date && r.release_date < todayLocal() ? 'is-late' : '' })}
+      <span class="dated-main">
+        <span class="goal-head"><strong>${esc(r.cat_name)} <span class="muted">for ${esc(r.buyer_name)}</span></strong>
+          <span class="tabular">${r.status === 'Cancelled' ? esc(formatPhp(r.agreed_price_php)) : r.paid_in_full ? '<span class="positive">Paid in full</span>' : `<strong>${esc(formatPhp(r.remaining_balance_php))}</strong> <span class="muted">left of ${esc(formatPhp(r.agreed_price_php))}</span>`}</span></span>
+        ${r.status === 'Cancelled' ? '' : paidMeter(r)}
+        ${text ? `<span class="ruled-note">${text}</span>` : ''}
+      </span></a></li>`;
+};
 
 export async function renderOwnerReservations({ root, state, navigate, isStale }) {
   const kept = (state.screens.reservations ||= { q: '' });
@@ -110,11 +131,14 @@ export async function renderOwnerReservations({ root, state, navigate, isStale }
 
   root.innerHTML = `
     <div class="container reservations-page">
-      <header class="page-head"><h1>Reservations</h1><button type="button" class="btn btn-primary" data-new>New Reservation</button>
-        <p class="muted">Who reserved which kitten, what they paid, and when it goes home.</p></header>
-      <div class="chip-group" role="group" aria-label="Show" data-presets></div>
-      <div data-tools></div>
-      <div data-list></div>
+      <header class="page-head"><h1>Reservations</h1><button type="button" class="btn btn-primary" data-new>${icon('plus')} New</button></header>
+      <div class="segments" role="group" aria-label="Layout"><button type="button" data-layout="list">${icon('list')} List</button><button type="button" data-layout="calendar">${icon('calendar')} Calendar</button></div>
+      <div data-list-view>
+        <div data-tools></div>
+        <div class="chip-group" role="group" aria-label="Show" data-presets></div>
+        <div data-list></div>
+      </div>
+      <div data-calendar-view hidden></div>
     </div>`;
   const list = root.querySelector('[data-list]');
   const presets = root.querySelector('[data-presets]');
@@ -133,7 +157,8 @@ export async function renderOwnerReservations({ root, state, navigate, isStale }
 
     redraw(presets, PRESETS.map(([key, label]) => {
       const count = others.filter((r) => inPreset(r, key)).length;
-      return `<button type="button" class="chip ${preset === key ? 'active' : ''}" data-preset="${key}" aria-pressed="${preset === key}">${label} (${count})</button>`;
+      if (count === 0 && key !== preset && key !== 'active') return '';
+      return `<button type="button" class="chip ${preset === key ? 'active' : ''}" data-preset="${key}" aria-pressed="${preset === key}">${label} <b class="tabular">${count}</b></button>`;
     }).join(''));
     presets.querySelectorAll('[data-preset]').forEach((b) => b.addEventListener('click', () => {
       const { preset: _old, ...rest } = tools.filters;
@@ -143,16 +168,7 @@ export async function renderOwnerReservations({ root, state, navigate, isStale }
     redraw(list, shown.length === 0
       ? `<div class="empty-note"><p>${reservations.length === 0 ? 'Nobody has reserved a kitten yet.' : 'No reservations here.'}</p>
           ${reservations.length === 0 ? '<button type="button" class="btn btn-primary" data-first>New Reservation</button>' : tools.isFiltered() ? '<button type="button" class="btn btn-outline" data-reset>Reset Filters</button>' : ''}</div>`
-      : `<ul class="ruled-list reservation-list">${shown.map((r) => `
-          <li class="reservation-row">
-            <div class="ruled-main"><a class="row-link" href="/owner/reservations/${r.id}" data-link="/owner/reservations/${r.id}"><strong>${esc(r.cat_name)}</strong> for ${esc(r.buyer_name)}</a>
-              <span class="ruled-note">${r.status === 'Confirmed' ? '' : `<b class="status-word">${esc(r.status)}</b> `}${notes(r).filter(Boolean).join('. ')}</span></div>
-            <dl class="reservation-money">
-              <div><dt>Agreed price</dt><dd class="tabular">${esc(formatPhp(r.agreed_price_php))}</dd></div>
-              <div><dt>Verified</dt><dd class="tabular">${esc(formatPhp(r.verified_paid_php))}</dd></div>
-              ${r.status === 'Cancelled' ? '' : `<div><dt>Left to pay</dt><dd class="tabular">${r.paid_in_full ? 'Paid in full' : esc(formatPhp(r.remaining_balance_php))}</dd></div>`}
-            </dl>
-          </li>`).join('')}</ul>`);
+      : `<ul class="ruled-list">${shown.map(reservationRow).join('')}</ul>`);
     list.querySelector('[data-first]')?.addEventListener('click', () => create());
     list.querySelector('[data-reset]')?.addEventListener('click', tools.reset);
   }
@@ -160,6 +176,20 @@ export async function renderOwnerReservations({ root, state, navigate, isStale }
   const create = (catId = null) => openNewReservation({ catId, onSaved: (r) => navigate(`/owner/reservations/${r.id}`) });
   root.querySelector('[data-new]').addEventListener('click', () => create());
   draw();
+
+  // ---------- The same reservations on a calendar ----------
+
+  let agenda = null;
+  function showLayout(layout) {
+    kept.layout = layout;
+    root.querySelectorAll('[data-layout]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.layout === layout)));
+    root.querySelector('[data-list-view]').hidden = layout !== 'list';
+    const box = root.querySelector('[data-calendar-view]');
+    box.hidden = layout !== 'calendar';
+    if (layout === 'calendar' && !agenda) agenda = mountAgenda(box, { types: ['releases', 'follow_ups'], account: null, label: 'Handovers and follow-ups', isStale });
+  }
+  root.querySelectorAll('[data-layout]').forEach((b) => b.addEventListener('click', () => showLayout(b.dataset.layout)));
+  showLayout(kept.layout || 'list');
   if (newFor) {
     tools.set();
     create(newFor);
