@@ -6,10 +6,16 @@
   "type": "module",
   "scripts": {
     "start": "node server.js",
+    "demo": "node server.js --demo",
+    "backup": "node scripts/backup.js",
+    "worker": "node scripts/worker.js",
+    "create-admin": "node scripts/create-admin.js",
+    "clean-receipts": "node scripts/clean-receipts.js",
+    "measure": "node scripts/measure.js",
     "test": "node --test \"tests/*.test.js\""
   },
   "engines": {
-    "node": ">=22.0.0"
+    "node": ">=22.16.0"
   },
   "dependencies": {
     "sharp": "0.35.6"

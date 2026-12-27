@@ -22,7 +22,7 @@ export function readConfig({ env = process.env, args = process.argv.slice(2), ro
   const isProduction = env.NODE_ENV === 'production';
   const demo = args.includes('--demo') || isOn(env.FURVICE_DEMO);
   const init = args.includes('--init') || isOn(env.FURVICE_INIT);
-  const dbPath = path.resolve(rootDir, env.FURVICE_DB || path.join('data', 'furvice.db'));
+  const dbPath = path.resolve(rootDir, env.FURVICE_DB || path.join('data', demo ? 'demo.db' : 'furvice.db'));
   const uploadsDir = path.resolve(rootDir, env.FURVICE_UPLOADS || 'uploads');
   const google = googleConfigFromEnv(env);
   const port = Number(env.PORT || 3000);

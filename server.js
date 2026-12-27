@@ -216,7 +216,7 @@ if (isMain) {
     server.listen(port, host, () => {
       console.log(`Furvice listening on http://${host}:${port}`);
       if (demo) {
-        console.log('Demo mode. Everything in it is made up. Demo accounts:');
+        console.log('Demo mode, kept in its own database. Everything in it is made up. Demo accounts:');
         console.log('  Co-Owner 1: hannah / hannya2026');
         console.log('  Co-Owner 2: claire / hannya2026');
         console.log('  Superuser:  admin  / admin2026');
