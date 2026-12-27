@@ -1,7 +1,9 @@
 import {
-  createSession, csrfTokenOf, destroyOtherSessions, destroySession, getUserById, hashPassword, listSessions, parseCookies, publicUser, renewSession,
-  requireAuth, verifyPassword
+  createSession, csrfTokenOf, destroyOtherSessions, destroySession, getUserById, hashPassword, listSessions, parseCookies, passwordProblem, publicUser,
+  renewSession, requireAuth, verifyPassword
 } from '../auth.js';
+import { logAudit, withTransaction } from '../db.js';
+import { failField } from '../errors.js';
 import { createAuthRequest, fetchGoogleIdentity, googleRedirectUri, isGoogleConfigured } from '../google.js';
 import { readJsonBody, sendError, sendJson, sendRedirect } from '../http.js';
 import { cleanText } from '../validators.js';
@@ -110,6 +112,32 @@ export function registerAuthRoutes(router) {
   router.add('POST', '/api/auth/sessions/sign-out-others', async (ctx) => {
     if (!requireAuth(ctx)) return;
     sendJson(ctx.res, 200, { signed_out: destroyOtherSessions(ctx.db, ctx.user.id, ctx.req) });
+  });
+
+  router.add('POST', '/api/auth/password', async (ctx) => {
+    if (!requireAuth(ctx)) return;
+    const body = await readJsonBody(ctx.req);
+    const { id, role } = ctx.user;
+    // The current password can be guessed here too, so wrong ones are counted like failed sign-ins
+    const attempt = `password|${id}`;
+    ctx.limiter.check('login', attempt);
+    const { password_hash: stored } = ctx.db.prepare('SELECT password_hash FROM users WHERE id = ?').get(id);
+    if (!stored) return sendError(ctx.res, 409, 'This account signs in with Google and has no password.');
+    if (!verifyPassword(typeof body.current_password === 'string' ? body.current_password : '', stored)) {
+      ctx.limiter.hit('login', attempt);
+      failField('current_password', 'That is not your current password.');
+    }
+    const problem = passwordProblem(body.new_password, role);
+    if (problem) failField('new_password', problem);
+    if (body.new_password === body.current_password) failField('new_password', 'Choose a password that differs from the current one.');
+    const hash = hashPassword(body.new_password);
+    const signedOut = withTransaction(ctx.db, () => {
+      ctx.db.prepare('UPDATE users SET password_hash = ? WHERE id = ?').run(hash, id);
+      if (role === 'owner') logAudit(ctx.db, { ownerId: id, entityType: 'settings', entityId: id, action: 'UPDATE', note: 'Password changed' });
+      return destroyOtherSessions(ctx.db, id, ctx.req);
+    });
+    ctx.limiter.clear('login', attempt);
+    sendJson(ctx.res, 200, { ok: true, signed_out: signedOut });
   });
 
   router.add('GET', '/api/auth/providers', async (ctx) => {

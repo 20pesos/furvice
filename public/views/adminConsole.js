@@ -1,9 +1,10 @@
 import { apiFetch, esc } from '../api.js';
 import { act, field, openForm } from '../forms.js';
 import { redraw } from '../layers.js';
+import { openPasswordForm } from './passwordForm.js';
 import { openTermsForm, renderTerms } from './termsForm.js';
 
-export async function renderAdminConsole({ root, isStale }) {
+export async function renderAdminConsole({ root, state, isStale }) {
   const accountForm = () => openForm({
     title: 'Add a Cattery Account',
     submitLabel: 'Create Account',
@@ -12,7 +13,7 @@ export async function renderAdminConsole({ root, isStale }) {
       ${field('username', 'Username', 'type="text" required minlength="3" maxlength="32" autocomplete="off" autocapitalize="none" spellcheck="false"', '', 'Letters, numbers, dot, underscore or hyphen.')}
       ${field('display_name', 'Name', 'type="text" required maxlength="100" autocomplete="off"')}
       ${field('cattery_name', 'Cattery Name', 'type="text" required maxlength="100" autocomplete="off"')}
-      ${field('password', 'First Password', 'type="password" required minlength="6" autocomplete="new-password"', '', 'At least 6 characters.')}
+      ${field('password', 'First Password', 'type="password" required minlength="8" maxlength="200" autocomplete="new-password"', '', 'At least 8 characters. They can change it after signing in.')}
       ${field('pickup_area_note', 'Pickup Area (optional)', 'type="text" maxlength="160" autocomplete="off"', '', 'For example Pasig or Ortigas.')}
     </div>`,
     onSubmit: async (data) => {
@@ -39,8 +40,10 @@ export async function renderAdminConsole({ root, isStale }) {
           <p class="muted">A new cattery starts with these and can change its own.</p>
           ${renderTerms(terms)}
         </section>
+        <section class="finance-section"><h2>Your Password</h2><button type="button" class="btn btn-outline btn-sm" data-password>Change Password</button></section>
       </div>`);
     root.querySelector('[data-new]').addEventListener('click', accountForm);
+    root.querySelector('[data-password]').addEventListener('click', () => openPasswordForm({ user: state.user }));
     root.querySelector('[data-terms]').addEventListener('click', () => openTermsForm({ terms, title: 'Default Meetup & Delivery Terms', reload: load }));
     root.querySelectorAll('[data-toggle]').forEach((b) => b.addEventListener('click', () => {
       const a = accounts.find((x) => x.id === Number(b.dataset.toggle));

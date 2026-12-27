@@ -31,6 +31,18 @@ npm run create-admin -- keeper --init
 npm start
 ```
 
+## Passwords
+
+Everyone changes their own password after signing in: owners under Reminders & Settings, Sign-In, the administrator and visitors on their own page. That signs out their other devices. If someone forgot theirs, set a new one here:
+
+```bash
+npm run set-password -- keeper
+```
+
+Older versions created the accounts `hannah`, `claire`, `admin` and `visitor` with passwords that are published in this repository. In production, Furvice does not start while one of them still works, and names the accounts to change.
+
+Two kinds of account can be made by anyone who opens the site: a visitor account, which holds saved cards only, and, when Google sign-in is set up, an empty cattery of their own. Neither can see another cattery's records.
+
 ## Backups
 
 A backup is a folder with the database, every photo and receipt it refers to, and `manifest.json` with checksums, record counts and each owner's totals. It can be made while people are using Furvice. It reads the same `.env` settings as the server.

@@ -37,7 +37,7 @@ npm run create-admin -- keeper
 npm start
 ```
 
-The administrator's password is typed, or read from `FURVICE_ADMIN_PASSWORD`. Sign in as the administrator to add cattery accounts. An existing `data/furvice.db` keeps working and is upgraded on the first start, after a copy of it is saved next to it.
+The administrator's password is typed, or read from `FURVICE_ADMIN_PASSWORD`. Sign in as the administrator to add cattery accounts. Everyone can change their own password after signing in. An existing `data/furvice.db` keeps working and is upgraded on the first start, after a copy of it is saved next to it.
 
 **[docs/operations.md](docs/operations.md)** covers putting it online, backups, restoring, going back a version, automatic entries and measured speed. **[docs/version-4.md](docs/version-4.md)** lists what changed in version 4 and which rules now work differently.
 

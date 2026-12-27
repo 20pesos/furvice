@@ -1,4 +1,4 @@
-import { hashPassword } from './auth.js';
+import { DEMO_PASSWORDS, hashPassword } from './auth.js';
 import { defaultToday, nowIso } from './clock.js';
 import { finishSeed } from './db.js';
 import { addDaysIso, splitAmountEvenly } from './validators.js';
@@ -41,7 +41,7 @@ export function seedAccounts(db, now) {
     username: 'hannah',
     display_name: 'Hannah Reyes',
     cattery_name: 'Hannya Cattery',
-    password_hash: hashPassword('hannya2026'),
+    password_hash: hashPassword(DEMO_PASSWORDS.hannah),
     role: 'owner',
     litter_refill_days: 21,
     pickup_area_note: 'Quezon City — Vertis North / Katipunan',
@@ -53,7 +53,7 @@ export function seedAccounts(db, now) {
     username: 'claire',
     display_name: 'Claire Reyes',
     cattery_name: 'Hannya Cattery',
-    password_hash: hashPassword('hannya2026'),
+    password_hash: hashPassword(DEMO_PASSWORDS.claire),
     role: 'owner',
     litter_refill_days: 21,
     pickup_area_note: 'Taguig — BGC High Street / Makati Ayala',
@@ -64,14 +64,14 @@ export function seedAccounts(db, now) {
   const adminId = insert('users', {
     username: 'admin',
     display_name: 'Platform Administrator',
-    password_hash: hashPassword('admin2026'),
+    password_hash: hashPassword(DEMO_PASSWORDS.admin),
     role: 'superuser',
     created_at: now
   });
   const visitorId = insert('users', {
     username: 'visitor',
     display_name: 'Demo Visitor',
-    password_hash: hashPassword('visitor2026'),
+    password_hash: hashPassword(DEMO_PASSWORDS.visitor),
     role: 'visitor',
     created_at: now
   });

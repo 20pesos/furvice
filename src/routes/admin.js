@@ -1,5 +1,5 @@
 import { nowIso } from '../clock.js';
-import { hashPassword, requireSuperuser } from '../auth.js';
+import { hashPassword, passwordProblem, requireSuperuser } from '../auth.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { copyDefaultTerms } from '../terms.js';
 import { cleanText } from '../validators.js';
@@ -33,9 +33,8 @@ export function registerAdminRoutes(router) {
     if (!displayName) {
       return sendError(ctx.res, 400, 'Display name is required.');
     }
-    if (password.length < 6) {
-      return sendError(ctx.res, 400, 'Password must be at least 6 characters.');
-    }
+    const problem = passwordProblem(password, 'owner');
+    if (problem) return sendError(ctx.res, 400, problem, { fields: { password: problem } });
 
     const existing = ctx.db.prepare('SELECT id FROM users WHERE LOWER(username) = ?').get(username);
     if (existing) {

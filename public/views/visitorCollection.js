@@ -1,5 +1,6 @@
 import { apiFetch, esc, renderPhotoBox } from '../api.js';
 import { act } from '../forms.js';
+import { hasPassword, openPasswordForm } from './passwordForm.js';
 
 export async function renderVisitorCollection({ root, state }) {
   const { cards } = await apiFetch('/api/visitor/cards');
@@ -33,8 +34,10 @@ export async function renderVisitorCollection({ root, state }) {
           `)).join('')}
         </div>
       `}
+      ${hasPassword(state.user) ? '<section class="finance-section"><h2>Your Password</h2><button type="button" class="btn btn-outline btn-sm" data-password>Change Password</button></section>' : ''}
     </div>
   `;
+  root.querySelector('[data-password]')?.addEventListener('click', () => openPasswordForm({ user: state.user }));
 
   root.querySelectorAll('[data-remove]').forEach((btn) => {
     btn.addEventListener('click', () => act({
