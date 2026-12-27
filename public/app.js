@@ -4,6 +4,7 @@ import { closeAllLayers } from './layers.js';
 import { renderAdminConsole } from './views/adminConsole.js';
 import { renderLoginView } from './views/login.js';
 import { renderOwnerCats } from './views/ownerCats.js';
+import { FINANCE_PAGES } from './views/financePages.js';
 import { renderOwnerFinances } from './views/ownerFinances.js';
 import { renderOwnerReminders } from './views/ownerReminders.js';
 import { renderOwnerReservations } from './views/ownerReservations.js';
@@ -86,7 +87,7 @@ function renderShell(pathname, contentHtml) {
       <div class="workspace-bar">
         <div class="container workspace-bar-inner">
           <div class="workspace-tabs">
-            <button type="button" data-link="/owner/finances" class="workspace-tab ${pathname === '/owner/finances' || pathname === '/owner' ? 'active' : ''}">Finances</button>
+            <button type="button" data-link="/owner/finances" class="workspace-tab ${pathname.startsWith('/owner/finances') || pathname === '/owner' ? 'active' : ''}">Finances</button>
             <button type="button" data-link="/owner/catalog" class="workspace-tab ${pathname === '/owner/catalog' || pathname.startsWith('/kitten/') ? 'active' : ''}">Catalog</button>
             <button type="button" data-link="/owner/cats" class="workspace-tab ${pathname === '/owner/cats' ? 'active' : ''}">Cats &amp; Litters</button>
             <button type="button" data-link="/owner/reservations" class="workspace-tab ${pathname === '/owner/reservations' ? 'active' : ''}">Reservations</button>
@@ -209,6 +210,8 @@ export async function renderApp() {
     await renderVisitorCollection(ctx);
   } else if (pathname === '/owner' || pathname === '/owner/finances') {
     await renderOwnerFinances(ctx);
+  } else if (FINANCE_PAGES[pathname]) {
+    await FINANCE_PAGES[pathname](ctx);
   } else if (pathname === '/owner/catalog') {
     await renderPublicCatalog(ctx);
   } else if (pathname === '/owner/cats') {

@@ -1,7 +1,7 @@
 import { requireOwner } from '../auth.js';
 import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
-import { writeAllocations } from './finances.js';
+import { writeAllocations } from '../ledger.js';
 import {
   VALID_PAYMENT_KINDS,
   VALID_PAYMENT_METHODS,

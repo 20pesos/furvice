@@ -5,129 +5,28 @@ import { requireOwner } from '../auth.js';
 import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson, sendStaticFile } from '../http.js';
 import {
-  VALID_EXPENSE_CATEGORIES,
-  VALID_GROUPING_MODES,
-  VALID_INCOME_CATEGORIES,
-  VALID_PAYMENT_METHODS,
+  accountBalances,
+  createEntry,
+  loadTransactionExtras,
+  parseEntry,
+  runDuePayments,
+  writeAllocations,
+  writeLabels
+} from '../ledger.js';
+import {
   addDaysIso,
   cleanText,
   decodeBase64Image,
   detectImageType,
   isAllowedExtension,
   isValidIsoDate,
-  isValidTime,
   roundMoney,
-  splitAmountEvenly,
   todayIso
 } from '../validators.js';
 
 const MAX_ATTACHMENT_BYTES = 10 * 1024 * 1024;
 const MAX_ATTACHMENTS = 10;
 const receiptsDir = (uploadsDir) => path.join(uploadsDir, 'receipts');
-
-// Works out which cats an entry relates to. Returns { mode, groupId, catIds } or { error, status }.
-function resolveGrouping(db, ownerId, body, txType, fallback) {
-  if (body.grouping_mode === undefined) {
-    if (!fallback || (txType === 'Income' && fallback.tx_type === 'Expense')) {
-      return { mode: 'Unassigned', groupId: null, catIds: [] };
-    }
-    // Not mentioned in an edit: keep the same cats, even if the group has changed since
-    const catIds = db.prepare('SELECT cat_id FROM transaction_allocations WHERE transaction_id = ? ORDER BY id')
-      .all(fallback.id).map((r) => r.cat_id);
-    return { mode: fallback.grouping_mode, groupId: fallback.group_id, catIds };
-  }
-
-  const mode = cleanText(body.grouping_mode, 24);
-  if (!VALID_GROUPING_MODES.includes(mode)) {
-    return { error: 'Grouping mode must be One Cat, Group of Cats, All Cats, or Unassigned.' };
-  }
-  if (mode === 'Unassigned') return { mode, groupId: null, catIds: [] };
-  if (txType === 'Income') return { error: 'Only expenses can be split between cats.' };
-
-  if (mode === 'One Cat') {
-    const catId = Number(body.cat_id);
-    const cat = db.prepare('SELECT id FROM cats WHERE id = ? AND owner_id = ?').get(Number.isInteger(catId) ? catId : 0, ownerId);
-    if (!cat) return { error: 'Choose which cat this expense is for.', status: body.cat_id ? 404 : 400 };
-    return { mode, groupId: null, catIds: [cat.id] };
-  }
-
-  if (mode === 'Group of Cats') {
-    const groupId = Number(body.group_id);
-    const group = db.prepare('SELECT id FROM cat_groups WHERE id = ? AND owner_id = ?').get(Number.isInteger(groupId) ? groupId : 0, ownerId);
-    if (!group) return { error: 'Choose a group of cats for this expense.', status: body.group_id ? 404 : 400 };
-    const catIds = db.prepare('SELECT cat_id FROM cat_group_members WHERE group_id = ? ORDER BY cat_id').all(group.id).map((r) => r.cat_id);
-    if (catIds.length === 0) return { error: 'That group has no cats yet. Add cats to it first.' };
-    return { mode, groupId: group.id, catIds };
-  }
-
-  const catIds = db.prepare('SELECT id FROM cats WHERE owner_id = ? ORDER BY id').all(ownerId).map((r) => r.id);
-  if (catIds.length === 0) return { error: 'You have no cats yet, so there is nothing to split this between.' };
-  return { mode, groupId: null, catIds };
-}
-
-function validateTxPayload(db, ownerId, body, fallback = null) {
-  const pick = (field, maxLen, dflt = '') => (body[field] !== undefined ? cleanText(body[field], maxLen) : (fallback ? fallback[field] : dflt));
-
-  const txType = pick('tx_type', 16);
-  if (txType !== 'Income' && txType !== 'Expense') {
-    return { error: 'Transaction type must be Income or Expense.' };
-  }
-
-  const amountPhp = body.amount_php !== undefined ? roundMoney(body.amount_php) : fallback?.amount_php;
-  if (!Number.isFinite(amountPhp) || amountPhp <= 0) {
-    return { error: 'Amount must be greater than zero.' };
-  }
-
-  const category = pick('category', 64);
-  const allowed = txType === 'Income' ? VALID_INCOME_CATEGORIES : VALID_EXPENSE_CATEGORIES;
-  if (!allowed.includes(category)) {
-    return { error: `Invalid category "${category}" for ${txType}.` };
-  }
-
-  const paymentMethod = pick('payment_method', 32);
-  if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
-    return { error: 'Payment method must be GCash, Bank Transfer, or Cash.' };
-  }
-
-  const txDate = pick('tx_date', 20, todayIso());
-  if (!isValidIsoDate(txDate) || txDate > todayIso()) {
-    return { error: 'Transaction date must be a valid date on or before today.' };
-  }
-  const txTime = pick('tx_time', 5);
-  if (txTime && !isValidTime(txTime)) {
-    return { error: 'Transaction time must look like 14:30.' };
-  }
-
-  const grouping = resolveGrouping(db, ownerId, body, txType, fallback);
-  if (grouping.error) return grouping;
-
-  return {
-    catIds: grouping.catIds,
-    value: {
-      tx_type: txType,
-      amount_php: amountPhp,
-      category,
-      payment_method: paymentMethod,
-      tx_date: txDate,
-      tx_time: txTime,
-      place: pick('place', 160),
-      description: pick('description', 240),
-      grouping_mode: grouping.mode,
-      group_id: grouping.groupId
-    }
-  };
-}
-
-// Splits the amount evenly, to the centavo, so the shares always add up to the total.
-export function writeAllocations(db, transactionId, amountPhp, catIds) {
-  db.prepare('DELETE FROM transaction_allocations WHERE transaction_id = ?').run(transactionId);
-  if (catIds.length === 0) return;
-  const shares = splitAmountEvenly(amountPhp, catIds.length);
-  const stmt = db.prepare(`
-    INSERT INTO transaction_allocations (transaction_id, cat_id, allocated_amount_php) VALUES (?, ?, ?)
-  `);
-  catIds.forEach((catId, i) => stmt.run(transactionId, catId, shares[i]));
-}
 
 // Expense totals by category and by cat, for all time or one YYYY-MM month
 function expenseStructure(db, ownerId, month = null) {
@@ -155,22 +54,10 @@ function expenseStructure(db, ownerId, month = null) {
   return { total_php: total, by_category: byCategory, by_cat: byCat };
 }
 
-function loadTransactionExtras(db, txId) {
-  return {
-    allocations: db.prepare(`
-      SELECT a.cat_id, a.allocated_amount_php, c.name AS cat_name
-      FROM transaction_allocations a JOIN cats c ON c.id = a.cat_id
-      WHERE a.transaction_id = ? ORDER BY a.id ASC
-    `).all(txId),
-    attachments: db.prepare(`
-      SELECT id, original_name, size_bytes FROM transaction_attachments WHERE transaction_id = ? ORDER BY id ASC
-    `).all(txId)
-  };
-}
-
 export function registerFinanceRoutes(router) {
   router.add('GET', '/api/owner/finances/summary', async (ctx) => {
     if (!requireOwner(ctx)) return;
+    runDuePayments(ctx.db, ctx.user.id);
     const today = todayIso();
     const periodStarts = { today, last_7_days: addDaysIso(today, -6), last_30_days: addDaysIso(today, -29) };
 
@@ -180,7 +67,6 @@ export function registerFinanceRoutes(router) {
       WHERE owner_id = ? AND is_void = 0
     `).all(ctx.user.id);
 
-    let balance = 0;
     let totalIncome = 0;
     const profits = { today: 0, last_7_days: 0, last_30_days: 0 };
 
@@ -195,7 +81,6 @@ export function registerFinanceRoutes(router) {
     for (const r of rows) {
       const isIncome = r.tx_type === 'Income';
       const signed = isIncome ? r.amount_php : -r.amount_php;
-      balance += signed;
       if (isIncome) totalIncome += r.amount_php;
       for (const [key, start] of Object.entries(periodStarts)) {
         if (r.tx_date >= start && r.tx_date <= today) profits[key] += signed;
@@ -206,10 +91,13 @@ export function registerFinanceRoutes(router) {
     for (const key of Object.keys(profits)) profits[key] = roundMoney(profits[key]);
 
     const structure = expenseStructure(ctx.db, ctx.user.id);
+    const balance = roundMoney(accountBalances(ctx.db, ctx.user.id).reduce((sum, a) => sum + a.balance_php, 0));
     sendJson(ctx.res, 200, {
-      current_balance_php: roundMoney(balance),
+      current_balance_php: balance,
       total_income_php: roundMoney(totalIncome),
       total_expense_php: structure.total_php,
+      // Opening balances and loans: part of the balance, but neither earned nor spent
+      other_money_php: roundMoney(balance - totalIncome + structure.total_php),
       profits,
       expense_structure: structure,
       month_over_month: [...months.values()].map((m) => ({
@@ -230,14 +118,17 @@ export function registerFinanceRoutes(router) {
 
   router.add('GET', '/api/owner/finances/transactions', async (ctx) => {
     if (!requireOwner(ctx)) return;
+    runDuePayments(ctx.db, ctx.user.id);
     const includeVoid = ctx.query.get('include_void') === '1';
     const rows = ctx.db.prepare(`
       SELECT
         t.*,
         g.group_name,
+        acc.name AS account_name,
         rp.id AS linked_payment_id
       FROM transactions t
       LEFT JOIN cat_groups g ON g.id = t.group_id
+      LEFT JOIN accounts acc ON acc.id = t.account_id
       LEFT JOIN reservation_payments rp ON rp.linked_transaction_id = t.id
       WHERE t.owner_id = ? ${includeVoid ? '' : 'AND t.is_void = 0'}
       ORDER BY t.tx_date DESC, t.tx_time DESC, t.id DESC
@@ -255,7 +146,7 @@ export function registerFinanceRoutes(router) {
   router.add('POST', '/api/owner/finances/transactions', async (ctx) => {
     if (!requireOwner(ctx)) return;
     const body = await readJsonBody(ctx.req);
-    const parsed = validateTxPayload(ctx.db, ctx.user.id, body);
+    const parsed = parseEntry(ctx.db, ctx.user.id, body);
     if (parsed.error) return sendError(ctx.res, parsed.status || 400, parsed.error);
 
     const v = parsed.value;
@@ -272,25 +163,7 @@ export function registerFinanceRoutes(router) {
       }
     }
 
-    const txId = withTransaction(ctx.db, () => {
-      const now = new Date().toISOString();
-      const row = { owner_id: ctx.user.id, ...v, created_at: now, updated_at: now };
-      const cols = Object.keys(row);
-      const ins = ctx.db.prepare(`
-        INSERT INTO transactions (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
-      `).run(...Object.values(row));
-
-      const newId = Number(ins.lastInsertRowid);
-      writeAllocations(ctx.db, newId, v.amount_php, parsed.catIds);
-      logAudit(ctx.db, {
-        ownerId: ctx.user.id,
-        entityType: 'transaction',
-        entityId: newId,
-        action: 'CREATE',
-        afterObj: v
-      });
-      return newId;
-    });
+    const txId = withTransaction(ctx.db, () => createEntry(ctx.db, ctx.user.id, parsed));
 
     const created = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId);
     sendJson(ctx.res, 201, { transaction: { ...created, ...loadTransactionExtras(ctx.db, txId) } });
@@ -315,7 +188,7 @@ export function registerFinanceRoutes(router) {
     }
 
     const body = await readJsonBody(ctx.req);
-    const parsed = validateTxPayload(ctx.db, ctx.user.id, body, existing);
+    const parsed = parseEntry(ctx.db, ctx.user.id, body, existing);
     if (parsed.error) return sendError(ctx.res, parsed.status || 400, parsed.error);
     const v = parsed.value;
 
@@ -325,6 +198,7 @@ export function registerFinanceRoutes(router) {
         UPDATE transactions SET ${Object.keys(row).map((c) => `${c} = ?`).join(', ')} WHERE id = ? AND owner_id = ?
       `).run(...Object.values(row), id, ctx.user.id);
       writeAllocations(ctx.db, id, v.amount_php, parsed.catIds);
+      if (parsed.labelIds) writeLabels(ctx.db, id, parsed.labelIds);
 
       const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
       logAudit(ctx.db, {

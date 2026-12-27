@@ -4,6 +4,7 @@ import { openEntryPopup } from '../entryPopup.js';
 import { openHistoryPopup } from '../historyPopup.js';
 import { icon } from '../icons.js';
 import { openLayer, toast } from '../layers.js';
+import { renderFinanceTabs } from '../money.js';
 
 const VIEWS = [
   { key: 'by_category', label: 'By Category' },
@@ -45,10 +46,11 @@ export async function renderOwnerFinances({ root, isStale }) {
 
     root.innerHTML = `
       <div class="container finances">
+        ${renderFinanceTabs()}
         <section class="balance">
           <h1>Current Available Balance</h1>
           <p class="balance-figure tabular">${money(s.current_balance_php)}</p>
-          <p class="muted tabular">${esc(formatPhp(s.total_income_php))} total income, ${esc(formatPhp(s.total_expense_php))} total expenses</p>
+          <p class="muted tabular">${esc(formatPhp(s.total_income_php))} total income, ${esc(formatPhp(s.total_expense_php))} total expenses${s.other_money_php !== 0 ? `, ${esc(formatPhp(s.other_money_php))} from opening balances and loans` : ''}</p>
         </section>
 
         <section class="finance-section">

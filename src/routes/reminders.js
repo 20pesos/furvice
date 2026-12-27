@@ -1,10 +1,13 @@
 import { requireOwner } from '../auth.js';
 import { sendJson } from '../http.js';
+import { accountBalances, runDuePayments } from '../ledger.js';
+import { listBudgets, listDebts, listPlans } from './money.js';
 import { addDaysIso, daysBetween, roundMoney, todayIso } from '../validators.js';
 
 export function registerReminderRoutes(router) {
   router.add('GET', '/api/owner/reminders', async (ctx) => {
     if (!requireOwner(ctx)) return;
+    runDuePayments(ctx.db, ctx.user.id);
     const today = todayIso();
     const weekAhead = addDaysIso(today, 7);
 
@@ -139,12 +142,35 @@ export function registerReminderRoutes(router) {
       urgency: rel.release_date < today ? 'Overdue' : rel.release_date === today ? 'Today' : 'Upcoming'
     }));
 
+    // 5. Money: planned payments and debts due within 7 days, budgets and low accounts
+    const moneyAlerts = [
+      ...listPlans(ctx.db, ctx.user.id).filter((p) => p.next_date && p.next_date <= weekAhead).map((p) => ({
+        page: 'planned', title: p.name, date: p.next_date, amount_php: p.entry.amount_php,
+        urgency: p.next_date < today ? 'Overdue' : 'Due Soon',
+        message: p.entry.tx_type === 'Income' ? 'Income to expect' : p.is_automatic && p.next_date >= today ? 'Recorded automatically' : 'Payment to confirm'
+      })),
+      ...listDebts(ctx.db, ctx.user.id).filter((d) => d.status === 'Open' && d.due_date && d.due_date <= weekAhead).map((d) => ({
+        page: 'debts', title: d.person, date: d.due_date, amount_php: d.left_php,
+        urgency: d.due_date < today ? 'Overdue' : 'Due Soon',
+        message: d.direction === 'Lent' ? 'Owes you' : 'You owe'
+      })),
+      ...listBudgets(ctx.db, ctx.user.id).filter((b) => !b.is_archived && b.days_left > 0 && b.status !== 'On Track').map((b) => ({
+        page: 'budgets', title: b.name, date: null, amount_php: b.status === 'Over Budget' ? -b.left_php : b.expected_php - b.amount_php,
+        urgency: b.status, message: b.status === 'Over Budget' ? 'Over budget by' : 'Likely to go over by'
+      })),
+      ...accountBalances(ctx.db, ctx.user.id)
+        .filter((a) => !a.is_archived && a.low_balance_php !== null && a.balance_php < a.low_balance_php).map((a) => ({
+          page: 'accounts', title: a.name, date: null, amount_php: a.balance_php, urgency: 'Low Balance', message: 'Balance is down to'
+        }))
+    ];
+
     sendJson(ctx.res, 200, {
+      money: moneyAlerts,
       health,
       unpaid_reservations: unpaidReservations,
       supply_refills: supplyRefills,
       upcoming_releases: upcomingReleases,
-      total_count: health.length + unpaidReservations.length + supplyRefills.length + upcomingReleases.length
+      total_count: moneyAlerts.length + health.length + unpaidReservations.length + supplyRefills.length + upcomingReleases.length
     });
   });
 }

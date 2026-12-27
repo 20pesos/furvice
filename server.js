@@ -10,11 +10,13 @@ import { registerAuthRoutes } from './src/routes/auth.js';
 import { registerCatRoutes } from './src/routes/cats.js';
 import { registerFinanceRoutes } from './src/routes/finances.js';
 import { registerGroupRoutes } from './src/routes/groups.js';
+import { registerMoneyRoutes } from './src/routes/money.js';
 import { registerPublicRoutes } from './src/routes/public.js';
 import { registerReminderRoutes } from './src/routes/reminders.js';
 import { registerReservationRoutes } from './src/routes/reservations.js';
 import { registerSettingRoutes } from './src/routes/settings.js';
 import { registerVisitorRoutes } from './src/routes/visitor.js';
+import { seedDemo } from './src/demo.js';
 import { seedDatabase } from './src/seed.js';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -54,10 +56,11 @@ export function createAppServer({
   uploadsDir = path.join(ROOT_DIR, 'uploads'),
   publicDir = path.join(ROOT_DIR, 'public'),
   logoPath = path.join(ROOT_DIR, 'logo.jpg'),
-  google = googleConfigFromEnv()
+  google = googleConfigFromEnv(),
+  seed = seedDatabase
 } = {}) {
   const db = createDb(dbPath);
-  seedDatabase(db);
+  seed(db);
 
   const router = new Router();
   registerAuthRoutes(router);
@@ -68,6 +71,7 @@ export function createAppServer({
   registerCatRoutes(router);
   registerReservationRoutes(router);
   registerFinanceRoutes(router);
+  registerMoneyRoutes(router);
   registerReminderRoutes(router);
   registerSettingRoutes(router);
 
@@ -163,7 +167,7 @@ if (isMain) {
   }
   const port = Number(process.env.PORT || 3000);
   const host = process.env.HOST || '127.0.0.1';
-  const server = createAppServer();
+  const server = createAppServer({ seed: seedDemo });
   server.listen(port, host, () => {
     console.log(`Furvice listening on http://${host}:${port}`);
     console.log('Demo Accounts:');

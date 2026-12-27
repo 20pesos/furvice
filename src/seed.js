@@ -1,52 +1,20 @@
 import { hashPassword } from './auth.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from './validators.js';
 
-export function seedDatabase(db) {
-  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
-  if (existingCount > 0) return;
-
-  const now = new Date().toISOString();
-  const today = todayIso();
-  const daysAgo = (n) => addDaysIso(today, -n);
-
-  function insert(table, row) {
+/** Returns a function that adds one row to a table and gives back its id. */
+export function inserter(db) {
+  return (table, row) => {
     const cols = Object.keys(row);
     const res = db.prepare(`
       INSERT INTO ${table} (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})
     `).run(...Object.values(row));
     return Number(res.lastInsertRowid);
-  }
+  };
+}
 
-  let nextCode = 2001;
-  function addCat(ownerId, cat) {
-    return insert('cats', {
-      cat_code: `CAT-${nextCode++}`,
-      owner_id: ownerId,
-      placeholder_label: `Photo Placeholder — ${cat.name} · ${cat.color} ${cat.breed_name}`,
-      ...cat,
-      created_at: now,
-      updated_at: now
-    });
-  }
-
-  function addGroup(ownerId, name, notes, catIds) {
-    const groupId = insert('cat_groups', { owner_id: ownerId, group_name: name, notes, created_at: now });
-    for (const catId of catIds) insert('cat_group_members', { group_id: groupId, cat_id: catId });
-    return groupId;
-  }
-
-  function addEntry(ownerId, entry, catIds = []) {
-    const txId = insert('transactions', { owner_id: ownerId, ...entry, created_at: now, updated_at: now });
-    if (catIds.length > 0) {
-      const shares = splitAmountEvenly(entry.amount_php, catIds.length);
-      catIds.forEach((catId, i) => {
-        insert('transaction_allocations', { transaction_id: txId, cat_id: catId, allocated_amount_php: shares[i] });
-      });
-    }
-    return txId;
-  }
-
-  // 1. Accounts: two co-owners, one platform admin, one visitor
+/** Two co-owners, one platform admin, one visitor, and the shared meetup and delivery terms. */
+export function seedAccounts(db, now) {
+  const insert = inserter(db);
   const hannahId = insert('users', {
     username: 'hannah',
     display_name: 'Hannah Reyes',
@@ -78,7 +46,7 @@ export function seedDatabase(db) {
     role: 'superuser',
     created_at: now
   });
-  insert('users', {
+  const visitorId = insert('users', {
     username: 'visitor',
     display_name: 'Demo Visitor',
     password_hash: hashPassword('visitor2026'),
@@ -86,7 +54,6 @@ export function seedDatabase(db) {
     created_at: now
   });
 
-  // 2. Shared meetup and delivery terms
   insert('cattery_terms', {
     meetup_hours: '10:00 AM to 5:00 PM daily by confirmed appointment.',
     meetup_days: 'Monday through Sunday (morning handovers recommended for cooler travel).',
@@ -98,8 +65,53 @@ export function seedDatabase(db) {
     updated_by: adminId,
     updated_at: now
   });
+  return { hannahId, claireId, adminId, visitorId };
+}
 
-  // 3. Hannah's adults
+/** A few records in every state, small enough for the tests to reason about. The site itself starts with demo.js. */
+export function seedDatabase(db) {
+  const existingCount = db.prepare('SELECT COUNT(*) AS cnt FROM users').get().cnt;
+  if (existingCount > 0) return;
+
+  const now = new Date().toISOString();
+  const today = todayIso();
+  const daysAgo = (n) => addDaysIso(today, -n);
+
+  const insert = inserter(db);
+
+  let nextCode = 2001;
+  function addCat(ownerId, cat) {
+    return insert('cats', {
+      cat_code: `CAT-${nextCode++}`,
+      owner_id: ownerId,
+      placeholder_label: `Photo Placeholder — ${cat.name} · ${cat.color} ${cat.breed_name}`,
+      ...cat,
+      created_at: now,
+      updated_at: now
+    });
+  }
+
+  function addGroup(ownerId, name, notes, catIds) {
+    const groupId = insert('cat_groups', { owner_id: ownerId, group_name: name, notes, created_at: now });
+    for (const catId of catIds) insert('cat_group_members', { group_id: groupId, cat_id: catId });
+    return groupId;
+  }
+
+  function addEntry(ownerId, entry, catIds = []) {
+    const txId = insert('transactions', { owner_id: ownerId, ...entry, created_at: now, updated_at: now });
+    if (catIds.length > 0) {
+      const shares = splitAmountEvenly(entry.amount_php, catIds.length);
+      catIds.forEach((catId, i) => {
+        insert('transaction_allocations', { transaction_id: txId, cat_id: catId, allocated_amount_php: shares[i] });
+      });
+    }
+    return txId;
+  }
+
+  // 1. Sign-ins and shared terms
+  const { hannahId, claireId } = seedAccounts(db, now);
+
+  // 2. Hannah's adults
   const kikiId = addCat(hannahId, {
     name: 'Kiki', breed_name: 'Scottish Fold', color: 'Lilac Tabby', sex: 'Female', birth_date: daysAgo(640), status: 'Adult',
     mother_label: 'Miso (Scottish Fold)', father_label: 'Haru (British Shorthair)', pedigree_info: 'WCF Registered Dam',
@@ -121,7 +133,7 @@ export function seedDatabase(db) {
     medical_notes: 'Private note: Annual CBC normal.'
   });
 
-  // 4. Hannah's kittens
+  // 3. Hannah's kittens
   const parents = {
     mother_id: kikiId, father_id: otisId, mother_label: 'Kiki (Scottish Fold)', father_label: 'Otis (Munchkin)'
   };
@@ -177,7 +189,7 @@ export function seedDatabase(db) {
   const velvetGroupId = addGroup(hannahId, 'Velvet Coats', 'Still completing 3-month rearing period.', velvetCats);
   const nurseryGroupId = addGroup(hannahId, 'Kitten Room', '', [...springCats, ...velvetCats]);
 
-  // 5. Claire's isolated workspace
+  // 4. Claire's isolated workspace
   const claireKitten = {
     breed_name: 'Ragdoll', birth_date: daysAgo(98), status: 'Available', mother_label: 'Snow (Ragdoll)', father_label: 'Atlas (Ragdoll)',
     pedigree_info: 'CFA Line', vaccination_summary: '2x 4-in-1 Core Vaccine completed', deworming_summary: '3x Dewormed',
@@ -193,7 +205,7 @@ export function seedDatabase(db) {
   });
   const ragdollGroupId = addGroup(claireId, 'Alabaster Ragdolls', 'BGC home kittens.', [mistyId, casperId]);
 
-  // 6. Health logs: one due in 3 days and one overdue, so Reminders has something to show
+  // 5. Health logs: one due in 3 days and one overdue, so Reminders has something to show
   const addHealth = (catId, log) => insert('health_logs', { cat_id: catId, owner_id: hannahId, ...log, created_at: now });
   addHealth(matchaId, {
     log_type: 'Vaccination', title: '4-in-1 Core Booster #2', administered_date: daysAgo(18),
@@ -207,7 +219,7 @@ export function seedDatabase(db) {
     log_type: 'Vaccination', title: '4-in-1 Core Booster #2', administered_date: daysAgo(11), notes: 'Completed on schedule'
   });
 
-  // 7. Reservations with verified payments
+  // 6. Reservations with verified payments
   function addVerifiedPayment(reservationId, catId, { kind, category, amount, method, date, description, notes }) {
     const txId = addEntry(hannahId, {
       tx_type: 'Income', amount_php: amount, category, payment_method: method, tx_date: date, description, grouping_mode: 'One Cat'
@@ -245,7 +257,7 @@ export function seedDatabase(db) {
     description: 'Reservation Fee for Matcha (Rafael Mendoza)', notes: 'Non-refundable reservation deposit'
   });
 
-  // 8. Expenses covering every grouping mode
+  // 7. Expenses covering every grouping mode
   addEntry(hannahId, {
     tx_type: 'Expense', amount_php: 2600, category: 'Vet Care', payment_method: 'Cash', tx_date: daysAgo(118), tx_time: '10:20',
     place: 'Katipunan Vet Clinic', description: 'Kiki prenatal ultrasound & maternal vitamins', grouping_mode: 'One Cat'

@@ -29,6 +29,19 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
           </p>
         </div>
 
+        ${rem.money.length === 0 ? '' : `
+          <section style="padding:28px 0; border-bottom:1px solid var(--border-hairline);">
+            <h2 style="font-size:22px; margin-bottom:12px;">Money to Look At</h2>
+            <ul class="ruled-list">
+              ${rem.money.map((m) => `
+                <li class="ruled-row reminder-row">
+                  <a href="/owner/finances/${m.page}" data-link="/owner/finances/${m.page}"><strong>${esc(m.title)}</strong></a>
+                  <span class="ruled-note tabular">${esc(m.message)} ${esc(formatPhp(m.amount_php))}${m.date ? `, ${esc(formatDate(m.date))}` : ''}</span>
+                  <strong class="${['Overdue', 'Over Budget', 'Low Balance'].includes(m.urgency) ? 'negative' : ''}">${esc(m.urgency)}</strong>
+                </li>`).join('')}
+            </ul>
+          </section>`}
+
         <section style="padding:28px 0; border-bottom:1px solid var(--border-hairline);">
           <div class="split-50-50">
             <div>

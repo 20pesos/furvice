@@ -3,7 +3,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { splitAmountEvenly } from './validators.js';
 
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 
 // Tables whose shape changed in v2 are declared as functions so the migration can
 // build the replacement under a temporary name before swapping it in.
@@ -76,6 +76,9 @@ const transactionsTable = (name) => `
       'Registration Papers', 'Buyer Freebies', 'Refund', 'Other Expense'
     )),
     payment_method TEXT NOT NULL CHECK(payment_method IN ('GCash', 'Bank Transfer', 'Cash')),
+    account_id INTEGER REFERENCES accounts(id),
+    planned_id INTEGER REFERENCES planned_payments(id) ON DELETE SET NULL,
+    payee TEXT NOT NULL DEFAULT '',
     tx_date TEXT NOT NULL,
     tx_time TEXT NOT NULL DEFAULT '',
     place TEXT NOT NULL DEFAULT '',
@@ -132,6 +135,141 @@ const GROUP_TABLES = `
     cat_id INTEGER NOT NULL REFERENCES cats(id) ON DELETE CASCADE,
     PRIMARY KEY (group_id, cat_id)
   );
+`;
+
+// Accounts, budgets and planning, added in v3.
+const MONEY_TABLES = `
+  CREATE TABLE IF NOT EXISTS accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    kind TEXT NOT NULL CHECK(kind IN ('GCash', 'Bank Transfer', 'Cash')),
+    opening_php REAL NOT NULL DEFAULT 0,
+    low_balance_php REAL DEFAULT NULL,
+    is_default INTEGER NOT NULL DEFAULT 0 CHECK(is_default IN (0, 1)),
+    is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0, 1)),
+    created_at TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_owner_name ON accounts(owner_id, LOWER(name));
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_accounts_default ON accounts(owner_id, kind) WHERE is_default = 1;
+
+  CREATE TABLE IF NOT EXISTS labels (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    color TEXT NOT NULL
+  );
+  CREATE UNIQUE INDEX IF NOT EXISTS idx_labels_owner_name ON labels(owner_id, LOWER(name));
+
+  CREATE TABLE IF NOT EXISTS transaction_labels (
+    transaction_id INTEGER NOT NULL REFERENCES transactions(id) ON DELETE CASCADE,
+    label_id INTEGER NOT NULL REFERENCES labels(id) ON DELETE CASCADE,
+    PRIMARY KEY (transaction_id, label_id)
+  );
+
+  -- "entry" holds the income or expense to record, as JSON
+  CREATE TABLE IF NOT EXISTS templates (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    entry TEXT NOT NULL
+  );
+
+  -- The next due date is worked out from start_date and how many payments are done
+  CREATE TABLE IF NOT EXISTS planned_payments (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    entry TEXT NOT NULL,
+    frequency TEXT NOT NULL CHECK(frequency IN ('Once', 'Daily', 'Weekly', 'Monthly', 'Yearly')),
+    every INTEGER NOT NULL DEFAULT 1 CHECK(every BETWEEN 1 AND 99),
+    start_date TEXT NOT NULL,
+    done_count INTEGER NOT NULL DEFAULT 0,
+    end_date TEXT DEFAULT NULL,
+    end_count INTEGER DEFAULT NULL,
+    is_automatic INTEGER NOT NULL DEFAULT 0 CHECK(is_automatic IN (0, 1)),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS budgets (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    period TEXT NOT NULL CHECK(period IN ('Weekly', 'Monthly', 'Yearly', 'One-Time')),
+    amount_php REAL NOT NULL CHECK(amount_php > 0),
+    categories TEXT NOT NULL DEFAULT '[]',
+    label_ids TEXT NOT NULL DEFAULT '[]',
+    start_date TEXT DEFAULT NULL,
+    end_date TEXT DEFAULT NULL,
+    is_archived INTEGER NOT NULL DEFAULT 0 CHECK(is_archived IN (0, 1)),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS goals (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    name TEXT NOT NULL,
+    target_php REAL NOT NULL CHECK(target_php > 0),
+    target_date TEXT DEFAULT NULL,
+    status TEXT NOT NULL DEFAULT 'Active' CHECK(status IN ('Active', 'Paused', 'Reached')),
+    created_at TEXT NOT NULL
+  );
+
+  CREATE TABLE IF NOT EXISTS goal_savings (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    goal_id INTEGER NOT NULL REFERENCES goals(id) ON DELETE CASCADE,
+    amount_php REAL NOT NULL,
+    saved_date TEXT NOT NULL,
+    is_start INTEGER NOT NULL DEFAULT 0
+  );
+
+  CREATE TABLE IF NOT EXISTS debts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    direction TEXT NOT NULL CHECK(direction IN ('Lent', 'Borrowed')),
+    person TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    debt_date TEXT NOT NULL,
+    due_date TEXT DEFAULT NULL,
+    status TEXT NOT NULL DEFAULT 'Open' CHECK(status IN ('Open', 'Paid', 'Forgiven')),
+    created_at TEXT NOT NULL
+  );
+
+  -- Money that changes place without being earned or spent: transfers and loans.
+  -- A loan can leave both accounts empty when it should not touch any balance.
+  CREATE TABLE IF NOT EXISTS money_moves (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    kind TEXT NOT NULL CHECK(kind IN ('Transfer', 'Debt')),
+    amount_php REAL NOT NULL CHECK(amount_php > 0),
+    from_account_id INTEGER REFERENCES accounts(id),
+    to_account_id INTEGER REFERENCES accounts(id),
+    debt_id INTEGER REFERENCES debts(id) ON DELETE CASCADE,
+    debt_effect TEXT DEFAULT NULL CHECK(debt_effect IN ('Increase', 'Repay')),
+    tx_date TEXT NOT NULL,
+    tx_time TEXT NOT NULL DEFAULT '',
+    note TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+  );
+`;
+
+const addDefaultAccounts = (ownerId, createdAt) => ['GCash', 'Bank Transfer', 'Cash'].map((kind) => `
+  INSERT INTO accounts (owner_id, name, kind, is_default, created_at)
+    VALUES (${ownerId}, '${kind}', '${kind}', 1, ${createdAt});
+`).join('');
+
+// Every owner starts with one account per payment method. Entries recorded with only a
+// payment method, such as reservation payments, land in that method's default account.
+const MONEY_TRIGGERS = `
+  CREATE TRIGGER IF NOT EXISTS owner_default_accounts AFTER INSERT ON users WHEN NEW.role = 'owner'
+  BEGIN ${addDefaultAccounts('NEW.id', 'NEW.created_at')} END;
+
+  CREATE TRIGGER IF NOT EXISTS transaction_default_account AFTER INSERT ON transactions WHEN NEW.account_id IS NULL
+  BEGIN
+    UPDATE transactions SET account_id = (
+      SELECT id FROM accounts WHERE owner_id = NEW.owner_id AND kind = NEW.payment_method AND is_default = 1
+    ) WHERE id = NEW.id;
+  END;
 `;
 
 const SCHEMA = `
@@ -246,6 +384,8 @@ const SCHEMA = `
   );
 
   ${termsTable('cattery_terms')}
+
+  ${MONEY_TABLES}
 `;
 
 function hasTable(db, name) {
@@ -278,13 +418,7 @@ function convertGrouping(tx, allocatedCatIds, groupMembers) {
  *  - Single / Litter / Activity grouping becomes Unassigned / One Cat / Group of Cats / All Cats
  *  - users gain Google identities and the visitor role
  */
-function migrateFromV1(db, dbPath) {
-  if (dbPath !== ':memory:') {
-    const backupPath = `${dbPath}.before-v2-${Date.now()}.bak`;
-    db.exec(`VACUUM INTO '${backupPath.replaceAll("'", "''")}'`);
-    console.log(`[Furvice] Upgrading the database. A copy of the old one was saved to ${backupPath}`);
-  }
-
+function migrateFromV1(db) {
   // Columns that very old v1 files may be missing
   const catCols = new Set(db.prepare('PRAGMA table_info(cats)').all().map((c) => c.name));
   if (!catCols.has('share_token')) db.exec('ALTER TABLE cats ADD COLUMN share_token TEXT DEFAULT NULL;');
@@ -343,6 +477,7 @@ function migrateFromV1(db, dbPath) {
         if (!list.includes(a.cat_id)) list.push(a.cat_id);
       }
 
+      db.exec(MONEY_TABLES);
       db.exec(transactionsTable('transactions_v2'));
       db.exec(allocationsTable('transaction_allocations_v2'));
       const insertTx = db.prepare(`
@@ -380,11 +515,40 @@ function migrateFromV1(db, dbPath) {
       if (broken.length > 0) {
         throw new Error(`Database upgrade stopped: ${broken.length} broken reference(s) found.`);
       }
-      db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+      db.exec('PRAGMA user_version = 2;');
     });
   } finally {
     db.exec('PRAGMA foreign_keys = ON;');
   }
+}
+
+/** v2 -> v3: accounts, transfers, labels, budgets, planned payments, goals and debts. Only adds. */
+function migrateFromV2(db) {
+  const cols = new Set(db.prepare('PRAGMA table_info(transactions)').all().map((c) => c.name));
+  if (!cols.has('account_id')) db.exec('ALTER TABLE transactions ADD COLUMN account_id INTEGER REFERENCES accounts(id);');
+  if (!cols.has('planned_id')) {
+    db.exec('ALTER TABLE transactions ADD COLUMN planned_id INTEGER REFERENCES planned_payments(id) ON DELETE SET NULL;');
+  }
+  if (!cols.has('payee')) db.exec("ALTER TABLE transactions ADD COLUMN payee TEXT NOT NULL DEFAULT '';");
+
+  const owners = db.prepare(`
+    SELECT id FROM users WHERE role = 'owner' AND id NOT IN (SELECT owner_id FROM accounts WHERE is_default = 1)
+  `).all();
+  const now = new Date().toISOString();
+  for (const { id } of owners) db.exec(addDefaultAccounts(id, `'${now}'`));
+  db.exec(`
+    UPDATE transactions SET account_id = (
+      SELECT a.id FROM accounts a
+      WHERE a.owner_id = transactions.owner_id AND a.kind = transactions.payment_method AND a.is_default = 1
+    ) WHERE account_id IS NULL;
+  `);
+}
+
+function backUp(db, dbPath) {
+  if (dbPath === ':memory:') return;
+  const backupPath = `${dbPath}.before-v${SCHEMA_VERSION}-${Date.now()}.bak`;
+  db.exec(`VACUUM INTO '${backupPath.replaceAll("'", "''")}'`);
+  console.log(`[Furvice] Upgrading the database. A copy of the old one was saved to ${backupPath}`);
 }
 
 export function createDb(dbPath = ':memory:') {
@@ -398,13 +562,17 @@ export function createDb(dbPath = ':memory:') {
   db.exec('PRAGMA busy_timeout = 5000;');
 
   const version = db.prepare('PRAGMA user_version').get().user_version;
-  if (version < SCHEMA_VERSION && hasTable(db, 'litters')) {
-    migrateFromV1(db, dbPath);
-  }
+  const isUpgrade = version < SCHEMA_VERSION && hasTable(db, 'users');
+  if (isUpgrade) backUp(db, dbPath);
+  if (isUpgrade && hasTable(db, 'litters')) migrateFromV1(db);
 
   db.exec('PRAGMA foreign_keys = ON;');
-  db.exec(SCHEMA);
-  db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+  withTransaction(db, () => {
+    db.exec(SCHEMA);
+    if (isUpgrade) migrateFromV2(db);
+    db.exec(MONEY_TRIGGERS);
+    db.exec(`PRAGMA user_version = ${SCHEMA_VERSION};`);
+  });
   return db;
 }
 

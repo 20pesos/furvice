@@ -62,6 +62,9 @@ test('A version 1 database is upgraded once, with a backup and the same totals',
     assert.deepEqual(all('SELECT group_name, notes FROM cat_groups'), [{ group_name: 'First Litter', notes: 'Kept' }]);
     assert.deepEqual(all('SELECT cat_id FROM cat_group_members ORDER BY cat_id'), [{ cat_id: 1 }, { cat_id: 2 }]);
     assert.ok(all('SELECT breed_name FROM cats').every((c) => c.breed_name === 'Persian'));
+    // Version 3: every entry lands in the account of its payment method
+    assert.deepEqual(all('SELECT name FROM accounts ORDER BY id'), [{ name: 'GCash' }, { name: 'Bank Transfer' }, { name: 'Cash' }]);
+    assert.deepEqual(all('SELECT DISTINCT a.name FROM transactions t LEFT JOIN accounts a ON a.id = t.account_id'), [{ name: 'Cash' }]);
     assert.deepEqual(all('PRAGMA foreign_key_check'), []);
     db.close();
   } finally {

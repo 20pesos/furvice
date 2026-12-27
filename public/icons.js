@@ -20,6 +20,11 @@ const SHAPES = {
   allCats: '<circle cx="12" cy="12" r="9.6"/><path d="M7.4 7.2l2.7 2.2a7.5 7.5 0 0 1 3.8 0l2.7-2.2v6a4.6 4.3 0 0 1-9.2 0z"/><path d="M10.3 12.7v.6M13.7 12.7v.6"/>',
   none: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 3.2"/>',
 
+  // Accounts
+  GCash: '<rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/>',
+  'Bank Transfer': '<path d="M3 9.5L12 4l9 5.5z"/><path d="M5.5 9.5V17M10 9.5V17M14 9.5V17M18.5 9.5V17M3 20h18M4 17h16"/>',
+  Cash: '<rect x="2.5" y="6" width="19" height="12"/><circle cx="12" cy="12" r="2.8"/><path d="M5.5 9v6M18.5 9v6"/>',
+
   // Income
   'Reservation Fee': '<rect x="3.5" y="5" width="17" height="15"/><path d="M3.5 10h17M8 3v4M16 3v4M8.8 15l2.3 2.2 4.2-4.4"/>',
   'Full Payment': '<rect x="2.5" y="6" width="19" height="12"/><circle cx="12" cy="12" r="2.8"/><path d="M5.5 9v6M18.5 9v6"/>',

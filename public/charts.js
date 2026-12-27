@@ -1,4 +1,4 @@
-import { esc, formatPhp, shortMonth } from './api.js';
+import { esc, formatDate, formatPhp, shortMonth } from './api.js';
 
 // Checked for color-blind separation against the page background, in this order
 const SLICE_COLORS = ['#AE5932', '#00929C', '#C08A1A', '#2F6DB0', '#728F2E', '#B0406A'];
@@ -119,6 +119,7 @@ function niceStep(max, steps) {
 }
 
 function shortPhp(value) {
+  if (value < 0) return `-${shortPhp(-value)}`;
   if (value >= 1e6) return `₱${Number((value / 1e6).toFixed(2))}M`;
   return value >= 1000 ? `₱${Number((value / 1000).toFixed(1))}k` : `₱${value}`;
 }
@@ -165,4 +166,50 @@ export function renderMonthChart(container, months, onSelect) {
   container.querySelectorAll('.month').forEach((btn) => {
     btn.addEventListener('click', () => onSelect(btn.dataset.month));
   });
+}
+
+/** A balance over time. `label` says what the line is, for people who cannot see it. */
+export function renderBalanceLine(container, points, label) {
+  const values = points.map((p) => p.balance_php);
+  const low = Math.min(0, ...values);
+  const high = Math.max(0, ...values);
+  const step = niceStep(high - low || 1000, 4);
+  const bottom = Math.floor(low / step) * step;
+  const top = Math.max(Math.ceil(high / step) * step, bottom + step);
+  const y = (value) => 100 - ((value - bottom) / (top - bottom)) * 100;
+  const x = (i) => (points.length > 1 ? (i / (points.length - 1)) * 100 : 50);
+  const ticks = Array.from({ length: Math.round((top - bottom) / step) + 1 }, (_, i) => bottom + i * step);
+  const [first, last] = [points[0], points[points.length - 1]];
+  // Balances change on a day and then hold, so the line moves in steps
+  const path = points.map((p, i) => (i === 0 ? `M${x(0)} ${y(p.balance_php)}` : `H${x(i).toFixed(2)}V${y(p.balance_php).toFixed(2)}`)).join('');
+
+  container.innerHTML = `
+    <div class="line-chart" role="img" aria-label="${esc(label)}: ${esc(formatPhp(first.balance_php))} on ${formatDate(first.date)}, ${esc(formatPhp(last.balance_php))} on ${formatDate(last.date)}.">
+      <div class="line-scale tabular" aria-hidden="true">${ticks.map((t) => `<span style="top:${y(t)}%">${shortPhp(t)}</span>`).join('')}</div>
+      <div class="line-plot">
+        ${ticks.map((t) => `<span class="line-rule ${t === 0 ? 'zero' : ''}" style="top:${y(t)}%"></span>`).join('')}
+        <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><path d="${path}" /></svg>
+        <span class="line-cursor" hidden></span>
+        <span class="line-dot" hidden></span>
+        <span class="line-tip tabular" hidden></span>
+      </div>
+      <div class="line-dates tabular" aria-hidden="true"><span>${formatDate(first.date)}</span><span>${formatDate(last.date)}</span></div>
+    </div>`;
+
+  const plot = container.querySelector('.line-plot');
+  const [cursor, dot, tip] = ['.line-cursor', '.line-dot', '.line-tip'].map((c) => plot.querySelector(c));
+  const show = (on) => [cursor, dot, tip].forEach((el) => { el.hidden = !on; });
+  plot.addEventListener('pointermove', (e) => {
+    const box = plot.getBoundingClientRect();
+    const share = Math.min(1, Math.max(0, (e.clientX - box.left) / box.width));
+    const i = Math.round(share * (points.length - 1));
+    cursor.style.left = `${x(i)}%`;
+    dot.style.left = `${x(i)}%`;
+    dot.style.top = `${y(points[i].balance_php)}%`;
+    tip.innerHTML = `${formatDate(points[i].date)} <b>${esc(formatPhp(points[i].balance_php))}</b>`;
+    tip.style.left = `${x(i)}%`;
+    tip.style.transform = `translateX(-${x(i)}%)`;
+    show(true);
+  });
+  plot.addEventListener('pointerleave', () => show(false));
 }
