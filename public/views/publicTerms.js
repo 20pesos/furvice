@@ -7,10 +7,7 @@ export async function renderPublicTerms({ root }) {
   root.innerHTML = `
     <section class="section-block">
       <div class="container">
-        <h1 class="section-heading" style="font-size:44px; margin-bottom:16px;">Meetup &amp; Delivery Terms</h1>
-        <p class="section-sub">
-          How and when kittens are handed over. Buyers do not need an account to read this or get in touch.
-        </p>
+        <h1 class="section-heading" style="font-size:44px; margin-bottom:28px;">Meetup &amp; Delivery Terms</h1>
 
         <div class="table-wrap">
           <table style="max-width:780px;">
@@ -24,7 +21,7 @@ export async function renderPublicTerms({ root }) {
           </table>
         </div>
 
-        <p class="muted tabular" style="margin-top:24px; font-size:13px;">
+        <p class="muted tabular" style="margin-top:24px; ">
           Last updated: ${esc(formatInstant(terms.updated_at) || 'not yet')}
         </p>
       </div>

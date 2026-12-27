@@ -3,7 +3,7 @@ import { act, bindChips, chipField, field, openForm, readChips, selectField } fr
 import { icon } from './icons.js';
 import { openLayer, showLayerError, toast } from './layers.js';
 
-// Filters for the Ledger, Cats and Reservations. They live in the address, so Back, a reload and a
+// Filters for the Transaction History, Cats and Reservations. They live in the address, so Back, a reload and a
 // bookmark all show the same list. Search text stays out of it: it may hold a buyer's name.
 //
 // A screen describes its filters as { key, label, options: [[value, text]], many, dates, plain }.
@@ -120,7 +120,7 @@ export function openSavedViews({ screen, filters, sort, onOpen }) {
     submitLabel,
     record: view,
     fields: `${field('name', 'Name', 'type="text" required maxlength="80"', view?.name)}
-      ${view ? '' : '<p class="muted small">Keeps the filters and the order, not the search text. Dates such as Last 7 Days move along with today.</p>'}`,
+      ${view ? '' : '<p class="muted">Keeps the filters and the order, not the search text.</p>'}`,
     onSubmit: async (data, { save }) => {
       await save(`/api/owner/views${view ? `/${view.id}` : ''}`, { method: view ? 'PATCH' : 'POST', body: { ...body, name: data.get('name').trim() } });
       done();
@@ -138,7 +138,7 @@ export function openSavedViews({ screen, filters, sort, onOpen }) {
     }
     if (!layer.isOpen) return;
     layer.body.innerHTML = `
-      ${views.length === 0 ? '<p class="muted">No saved views yet. Set the filters you use often, then save them here.</p>' : `
+      ${views.length === 0 ? '<p class="muted">No saved views yet.</p>' : `
         <ul class="ruled-list">${views.map((v) => `
           <li class="template-row">
             <button type="button" class="pick-row" data-open="${v.id}" ${v.problem ? 'disabled' : ''}><span class="pick-name">${esc(v.name)}${v.problem ? `<small class="negative">${esc(v.problem)}</small>` : ''}</span></button>
@@ -179,11 +179,21 @@ export function listTools({ box, screen, title, spec, sorts, kept, placeholder, 
   const tools = { ...readAddress(spec.map((s) => s.key), defaultSort), q: () => (kept.q || '').trim().toLowerCase() };
   if (!query.get('dir')) tools.sort.dir = defaultDir;
 
+  // The order is chosen in the same sheet as the filters
+  const full = [...spec, { key: 'order', label: 'Order', any: sorts[0][1], options: sorts.slice(1) }];
+  const withOrder = () => {
+    const order = `${tools.sort.by}:${tools.sort.dir}`;
+    return order === sorts[0][0] ? tools.filters : { ...tools.filters, order };
+  };
+  const applyAll = ({ order, ...filters }) => {
+    const [by, dir] = (order || sorts[0][0]).split(':');
+    tools.set({ filters, sort: { by, dir } });
+  };
+
   box.innerHTML = `
     <div class="list-tools">
-      <input type="search" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" data-search value="${esc(kept.q || '')}" />
-      <button type="button" class="btn btn-outline btn-sm" data-filters>${icon('filter')} Filters</button>
-      <label class="inline-select">Order <select data-sort>${sorts.map(([v, text]) => `<option value="${v}">${text}</option>`).join('')}</select></label>
+      <label class="search-box">${icon('search')}<input type="search" aria-label="${esc(placeholder)}" placeholder="${esc(placeholder)}" data-search value="${esc(kept.q || '')}" /></label>
+      <button type="button" class="btn btn-outline" data-filters>${icon('filter')} Filters</button>
       <button type="button" class="btn btn-quiet btn-sm" data-views>Saved Views</button>
       ${extra}
     </div>
@@ -210,12 +220,11 @@ export function listTools({ box, screen, title, spec, sorts, kept, placeholder, 
   tools.isFiltered = () => Boolean(tools.q()) || Object.keys(tools.filters).length > 0;
 
   function draw() {
-    $('[data-active]').innerHTML = renderActiveFilters(spec, tools.filters);
-    $('[data-sort]').value = `${tools.sort.by}:${tools.sort.dir}`;
-    const count = Object.keys(tools.filters).length;
+    $('[data-active]').innerHTML = renderActiveFilters(full, withOrder());
+    const count = Object.keys(withOrder()).length;
     $('[data-filters]').innerHTML = `${icon('filter')} Filters${count > 0 ? ` (${count})` : ''}`;
     box.querySelectorAll('[data-remove-filter]').forEach((b) => b.addEventListener('click', () => {
-      tools.set({ filters: withoutFilter(tools.filters, b.dataset.removeFilter) });
+      applyAll(withoutFilter(withOrder(), b.dataset.removeFilter));
       $('[data-filters]').focus();
     }));
     $('[data-reset-filters]')?.addEventListener('click', tools.reset);
@@ -227,11 +236,7 @@ export function listTools({ box, screen, title, spec, sorts, kept, placeholder, 
     clearTimeout(timer);
     timer = setTimeout(onChange, 180);
   });
-  $('[data-sort]').addEventListener('change', (e) => {
-    const [by, dir] = e.target.value.split(':');
-    tools.set({ sort: { by, dir } });
-  });
-  $('[data-filters]').addEventListener('click', () => openFilters({ title, spec, filters: tools.filters, onApply: (filters) => tools.set({ filters }) }));
+  $('[data-filters]').addEventListener('click', () => openFilters({ title, spec: full, filters: withOrder(), onApply: applyAll }));
   $('[data-views]').addEventListener('click', () => openSavedViews({ screen, filters: tools.filters, sort: tools.sort, onOpen: (view) => tools.set(view) }));
   draw();
   return tools;

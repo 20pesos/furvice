@@ -4,6 +4,7 @@ import { HIDDEN, amountsHidden, esc, formatDate, formatPhp, shortMonth } from '.
 const SLICE_COLORS = ['#AE5932', '#00929C', '#C08A1A', '#2F6DB0', '#728F2E', '#B0406A'];
 const REST_COLOR = '#8A8580';
 const UNASSIGNED_COLOR = '#CFCAC4';
+const RADIUS = 86; // of the donut, in a drawing 200 wide
 
 /** The biggest six get their own color. Everything after that shares one gray slice. */
 export function assignColors(items) {
@@ -30,10 +31,15 @@ function percent(part, total) {
   return pct > 0 && pct < 1 ? '<1%' : `${Math.round(pct)}%`;
 }
 
-/** A donut with a ruled list beside it that doubles as its legend and table. `linkOf` leads from a row to its entries. */
-export function renderDonut(container, { items, total, colors, emptyText, linkOf = null }) {
+const SHOWN_ROWS = 6;
+
+/** A large donut with a list that is its legend and its table. The longer tail of the list waits behind a button. */
+export function renderDonut(container, { items, total, colors, emptyText, label = 'Expenses' }) {
   if (items.length === 0 || total <= 0) {
-    container.innerHTML = `<p class="muted">${esc(emptyText)}</p>`;
+    container.innerHTML = `
+      <div class="donut-layout is-empty"><div class="donut">
+        <svg viewBox="0 0 200 200" aria-hidden="true"><circle class="donut-slice" r="${RADIUS}" cx="100" cy="100" stroke="#E7E5E4" /></svg>
+        <div class="donut-center"><span>${esc(emptyText)}</span></div></div></div>`;
     return;
   }
 
@@ -50,22 +56,23 @@ export function renderDonut(container, { items, total, colors, emptyText, linkOf
     }
   });
 
-  const radius = 78;
-  const around = 2 * Math.PI * radius;
-  const gap = slices.length > 1 ? 2 : 0;
+  const around = 2 * Math.PI * RADIUS;
+  const gap = slices.length > 1 ? 1.6 : 0;
   let start = 0;
   const arcs = slices.map((s, i) => {
     const length = (s.value / total) * around;
-    const arc = `<circle class="donut-slice" data-slice="${i}" r="${radius}" cx="100" cy="100" stroke="${s.color}"
+    const arc = `<circle class="donut-slice" data-slice="${i}" r="${RADIUS}" cx="100" cy="100" stroke="${s.color}"
       stroke-dasharray="${Math.max(length - gap, 1).toFixed(2)} ${around.toFixed(2)}" stroke-dashoffset="${(-start).toFixed(2)}" />`;
     start += length;
     return arc;
   }).join('');
+  // One row more than the limit is shown instead of a button that reveals a single row
+  const folded = items.length > SHOWN_ROWS + 1;
 
   container.innerHTML = `
     <div class="donut-layout">
       <div class="donut">
-        <svg viewBox="0 0 200 200" role="img" aria-label="Donut chart of expenses, total ${esc(formatPhp(total))}. The list beside it has every amount.">
+        <svg viewBox="0 0 200 200" role="img" aria-label="Pie chart of ${esc(label.toLowerCase())}, total ${esc(formatPhp(total))}. The list has every amount.">
           <g transform="rotate(-90 100 100)">${arcs}</g>
         </svg>
         <div class="donut-center" aria-hidden="true">
@@ -74,25 +81,30 @@ export function renderDonut(container, { items, total, colors, emptyText, linkOf
           <span class="tabular" data-center-share></span>
         </div>
       </div>
-      <ul class="donut-list">
-        ${items.map((item, i) => `
-          <li data-row="${i}">
-            <span class="color-key" style="background:${colorOf(item, colors)}"></span>
-            <span class="donut-name">${linkOf ? `<a href="${linkOf(item)}" data-link="${linkOf(item)}">${esc(item.label)}</a>` : esc(item.label)}</span>
-            <span class="tabular">${esc(formatPhp(item.total_php))}</span>
-            <span class="tabular muted">${percent(item.total_php, total)}</span>
-          </li>
-        `).join('')}
-      </ul>
-    </div>
-  `;
+      <div class="donut-legend">
+        <ul class="donut-list">
+          ${items.map((item, i) => `
+            <li data-row="${i}" ${folded && i >= SHOWN_ROWS ? 'hidden' : ''}>
+              <span class="color-key" style="background:${colorOf(item, colors)}"></span>
+              <span class="donut-name">${esc(item.label)}</span>
+              <span class="tabular">${esc(formatPhp(item.total_php))}</span>
+              <span class="tabular muted">${percent(item.total_php, total)}</span>
+            </li>`).join('')}
+        </ul>
+        ${folded ? `<button type="button" class="text-link" data-unfold>Show All ${items.length}</button>` : ''}
+      </div>
+    </div>`;
 
-  const setCenter = (label, value, share) => {
-    container.querySelector('[data-center-label]').textContent = label;
+  container.querySelector('[data-unfold]')?.addEventListener('click', (e) => {
+    container.querySelectorAll('[data-row][hidden]').forEach((row) => { row.hidden = false; });
+    e.currentTarget.remove();
+  });
+  const setCenter = (name, value, share) => {
+    container.querySelector('[data-center-label]').textContent = name;
     container.querySelector('[data-center-value]').textContent = formatPhp(value);
     container.querySelector('[data-center-share]').textContent = share;
   };
-  const highlight = (sliceIndex, label, value) => {
+  const highlight = (sliceIndex, name, value) => {
     const active = sliceIndex !== null;
     container.querySelectorAll('[data-slice]').forEach((el) => {
       el.classList.toggle('dim', active && Number(el.dataset.slice) !== sliceIndex);
@@ -100,8 +112,8 @@ export function renderDonut(container, { items, total, colors, emptyText, linkOf
     container.querySelectorAll('[data-row]').forEach((el) => {
       el.classList.toggle('active', active && slices[sliceIndex].rows.includes(Number(el.dataset.row)));
     });
-    if (active) setCenter(label, value, percent(value, total));
-    else setCenter('Total', total, '');
+    if (active) setCenter(name, value, percent(value, total));
+    else setCenter(label, total, '');
   };
 
   container.querySelectorAll('[data-slice]').forEach((el) => {
@@ -116,6 +128,18 @@ export function renderDonut(container, { items, total, colors, emptyText, linkOf
     el.addEventListener('pointerleave', () => highlight(null));
   });
   highlight(null);
+}
+
+/** Income and expenses of a period as two bars on one scale, under the margin they leave. */
+export function renderMargin({ income_php: income, expense_php: expense, cash_margin_php: margin }, days) {
+  const top = Math.max(income, expense) || 1;
+  const bar = (name, value, key) => `
+    <div class="margin-row"><dt>${name}</dt><dd class="tabular">${esc(formatPhp(value))}</dd>
+      <span class="margin-bar" aria-hidden="true"><span class="${key}" style="width:${((value / top) * 100).toFixed(1)}%"></span></span></div>`;
+  return `
+    <h2>Cash Margin <span class="muted">${esc(days)}</span></h2>
+    <p class="margin-figure tabular ${margin < 0 ? 'negative' : margin > 0 ? 'positive' : ''}">${margin > 0 ? '+' : ''}${esc(formatPhp(margin))}</p>
+    <dl class="margin-bars">${bar('Income', income, 'key-income')}${bar('Expenses', expense, 'key-expense')}</dl>`;
 }
 
 // Rounds the top of the scale up to 1, 2, 2.5 or 5 times a power of ten

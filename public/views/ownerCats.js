@@ -6,6 +6,7 @@ import { openCatPicker, openGroupEditor } from '../groupEditor.js';
 import { icon } from '../icons.js';
 import { openLayer, redraw, showLayerError, toast } from '../layers.js';
 import { categoryName, signedMoney } from '../money.js';
+import { moreMenu } from './finances/page.js';
 
 const PHOTO_KEY = 'furvice_cats_photo';
 const VIEW_KEY = 'furvice_view_cats';
@@ -36,14 +37,14 @@ function openGroupCosts(group) {
     if (mine !== latest || !layer.isOpen) return;
     const list = (rows) => `<ul class="ruled-list">${rows.map(([name, total]) => `<li class="ruled-row"><span class="ruled-main">${name}</span><span class="tabular">${esc(formatPhp(total))}</span></li>`).join('')}</ul>`;
     layer.body.querySelector('[data-costs]').innerHTML = `
-      <p class="muted">Counts the ${plural(g.cat_ids.length, 'cat')} in this group now, by the shares saved with each entry. Unassigned costs and cats that left are not included.</p>
       <dl class="info-list"><div><dt>Expenses</dt><dd class="tabular">${esc(formatPhp(g.spent_php))}</dd></div>
         <div><dt>Reservation income</dt><dd class="tabular">${esc(formatPhp(g.income_php))}</dd></div>
         ${g.refunded_php > 0 ? `<div><dt>Refunded</dt><dd class="tabular">${esc(formatPhp(g.refunded_php))}</dd></div>` : ''}
         <div><dt>Cash margin</dt><dd class="tabular">${signedMoney(g.cash_margin_php)}</dd></div></dl>
       ${g.by_cat.length === 0 ? '<p class="empty-note">Nothing was recorded for these cats in this period.</p>' : `
         <h3>By Cat</h3>${list(g.by_cat.map((c) => [esc(c.name), c.total_php]))}
-        <h3>By Category</h3>${list(g.by_category.map((c) => [esc(categoryName(c.category)), c.total_php]))}`}`;
+        <h3>By Category</h3>${list(g.by_category.map((c) => [esc(categoryName(c.category)), c.total_php]))}`}
+      <details class="about"><summary>About these figures</summary><p>Counts the ${plural(g.cat_ids.length, 'cat')} in this group now, by the shares saved with each entry. Unassigned costs and cats that left are not included.</p></details>`;
   }
   bindChips(layer.body, 'preset', { onChange: ([preset]) => load(preset) });
   load('all');
@@ -56,6 +57,7 @@ export async function renderOwnerCats({ root, state, isStale }) {
   let cats = [];
   let groups = [];
   const selected = new Set();
+  let selecting = false;
 
   const fetchAll = async () => {
     const [catsRes, groupsRes] = await Promise.all([apiFetch('/api/owner/cats'), apiFetch('/api/owner/groups')]);
@@ -67,17 +69,14 @@ export async function renderOwnerCats({ root, state, isStale }) {
 
   root.innerHTML = `
     <div class="container cats-page">
-      <header class="page-head"><h1>Cats, Kittens &amp; Litters</h1><button type="button" class="btn btn-primary" data-new-cat>New Cat / Kitten</button></header>
-      <section>
-        <div class="section-row">
-          <h2>Cat Groups</h2>
-          <button type="button" class="btn btn-outline btn-sm" id="new-group">New Group</button>
-        </div>
-        <p class="muted">A litter, or any cats that share a cost.</p>
+      <header class="page-head"><h1>Cats</h1>
+        <button type="button" class="btn btn-primary" data-new-cat data-for="cats">${icon('plus')} New Cat</button>
+        <button type="button" class="btn btn-primary" id="new-group" data-for="groups">${icon('plus')} New Group</button></header>
+      <div class="segments" role="group" aria-label="Show"><button type="button" data-tab="cats">${icon('cat')} Cats</button><button type="button" data-tab="groups">${icon('cats')} Groups and Litters</button></div>
+      <section data-for="groups" aria-label="Groups and Litters">
         <div class="group-columns" id="groups"></div>
       </section>
-      <section>
-        <h2>Your Cats &amp; Kittens</h2>
+      <section data-for="cats" aria-label="Cats">
         <div id="cats-tools"></div>
         <div class="toolbar" id="cats-toolbar"></div>
         <div id="cats-results"></div>
@@ -106,15 +105,14 @@ export async function renderOwnerCats({ root, state, isStale }) {
     card.className = 'group-card';
     card.innerHTML = `
       <button type="button" class="icon-btn group-edit" aria-label="Edit ${esc(g.group_name)}" title="Edit group">${icon('pencil')}</button>
-      <h3>${esc(g.group_name)}</h3>
+      <h2>${esc(g.group_name)}</h2>
       ${g.notes ? `<p class="muted">${esc(g.notes)}</p>` : ''}
-      <h4>Members</h4>
-      ${g.cats.length === 0 ? '<p class="muted small">No cats in this group yet.</p>' : `
+      ${g.cats.length === 0 ? '<p class="muted">No cats yet.</p>' : `
         <ul class="group-members">
-          ${g.cats.map((c) => `<li>${renderThumb(c)}<a href="${catUrl(c.id)}" data-link="${catUrl(c.id)}">${esc(c.name)}</a>${c.is_archived ? '<span class="muted small">archived</span>' : ''}</li>`).join('')}
+          ${g.cats.map((c) => `<li>${renderThumb(c)}<a href="${catUrl(c.id)}" data-link="${catUrl(c.id)}">${esc(c.name)}</a>${c.is_archived ? '<span class="muted">archived</span>' : ''}</li>`).join('')}
         </ul>`}
       <span class="tx-actions">
-        <button type="button" class="btn btn-quiet btn-sm group-add" aria-label="Add Cat / Kitten to ${esc(g.group_name)}">${icon('plus')} Add Cat / Kitten</button>
+        <button type="button" class="btn btn-quiet btn-sm group-add" aria-label="Add Cat to ${esc(g.group_name)}">${icon('plus')} Add Cat</button>
         <button type="button" class="btn btn-quiet btn-sm group-costs" aria-label="Costs of ${esc(g.group_name)}">Costs</button>
       </span>
     `;
@@ -142,7 +140,7 @@ export async function renderOwnerCats({ root, state, isStale }) {
   // Each card goes under whichever column is shorter at that point
   function renderGroups() {
     if (groups.length === 0) {
-      groupsBox.innerHTML = '<p class="empty-note">No groups yet. Create one for a litter, then expenses can be shared between its cats.</p>';
+      groupsBox.innerHTML = '<p class="empty-note">No groups yet. A litter is a good first one.</p>';
       return;
     }
     groupsBox.innerHTML = '<div class="group-column"></div><div class="group-column"></div>';
@@ -172,11 +170,12 @@ export async function renderOwnerCats({ root, state, isStale }) {
 
   function renderCat(c) {
     const buttons = `
-      <button type="button" class="btn btn-outline btn-sm" data-act="edit" data-id="${c.id}">Edit Profile</button>
-      ${c.is_archived ? '' : `<button type="button" class="btn btn-quiet btn-sm" data-act="share" data-id="${c.id}">Share Card</button>`}
-      ${renderRecordButtons(c)}
+      <button type="button" class="btn btn-outline btn-sm" data-act="edit" data-id="${c.id}" aria-label="Edit ${esc(c.name)}">Edit</button>
+      ${moreMenu(esc(c.name), `
+        ${c.is_archived ? '' : `<button type="button" class="btn btn-quiet btn-sm" data-act="share" data-id="${c.id}">Share Card</button>`}
+        ${renderRecordButtons(c)}`)}
     `;
-    const check = `<label class="tap"><input type="checkbox" data-select="${c.id}" aria-label="Select ${esc(c.name)}" ${selected.has(c.id) ? 'checked' : ''} /></label>`;
+    const check = !selecting ? '' : `<label class="tap"><input type="checkbox" data-select="${c.id}" aria-label="Select ${esc(c.name)}" ${selected.has(c.id) ? 'checked' : ''} /></label>`;
     const facts = `
       <a class="record-name" href="${catUrl(c.id)}" data-link="${catUrl(c.id)}">${esc(c.name)}</a>
       <span class="muted tabular">${esc(c.age_label)}</span>
@@ -194,9 +193,10 @@ export async function renderOwnerCats({ root, state, isStale }) {
     for (const id of [...selected]) if (!shown.some((c) => c.id === id)) selected.delete(id);
 
     redraw(toolbar, `
-      <label class="check-label"><input type="checkbox" id="select-all" ${shown.length === 0 ? 'disabled' : ''} /> Select all</label>
       <span class="toolbar-status muted" role="status">${plural(shown.length, 'cat')}</span>
-      <button type="button" class="btn btn-outline btn-sm" id="archive-selected"></button>
+      ${selecting ? `<label class="check-label"><input type="checkbox" id="select-all" ${shown.length === 0 ? 'disabled' : ''} /> Select all</label>
+        <button type="button" class="btn btn-outline btn-sm" id="archive-selected"></button>` : ''}
+      ${cats.length === 0 ? '' : `<button type="button" class="btn btn-quiet btn-sm" id="select-mode">${selecting ? 'Done' : 'Select'}</button>`}
       <span class="toolbar-end">${renderSwitch('show-photo', 'Show Photo', showPhoto)}${renderViewToggleHtml(viewMode)}</span>`);
     results.className = viewMode === 'grid' ? 'record-tiles' : 'record-rows';
     redraw(results, shown.map(renderCat).join('') || (cats.length === 0
@@ -205,6 +205,29 @@ export async function renderOwnerCats({ root, state, isStale }) {
     results.querySelector('[data-new-cat]')?.addEventListener('click', newCat);
     results.querySelector('[data-reset]')?.addEventListener('click', tools.reset);
 
+    document.getElementById('select-mode')?.addEventListener('click', () => {
+      selecting = !selecting;
+      selected.clear();
+      renderCats();
+      document.getElementById('select-mode').focus();
+    });
+    if (selecting) bindSelection(shown);
+    document.getElementById('show-photo').addEventListener('click', () => {
+      showPhoto = !showPhoto;
+      saveFlag(PHOTO_KEY, showPhoto);
+      renderCats();
+    });
+    toolbar.querySelectorAll('[data-view-mode]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        viewMode = btn.dataset.viewMode;
+        saveViewMode(viewMode, VIEW_KEY);
+        renderCats();
+      });
+    });
+    bindCatActions(results, { cats, groups, reload: load });
+  }
+
+  function bindSelection(shown) {
     const selectAll = document.getElementById('select-all');
     const archiveBtn = document.getElementById('archive-selected');
     const updateSelection = () => {
@@ -229,21 +252,9 @@ export async function renderOwnerCats({ root, state, isStale }) {
     });
     archiveBtn.addEventListener('click', () => archiveCats(cats.filter((c) => selected.has(c.id) && !c.is_archived), () => {
       selected.clear();
+      selecting = false;
       load();
     }));
-    document.getElementById('show-photo').addEventListener('click', () => {
-      showPhoto = !showPhoto;
-      saveFlag(PHOTO_KEY, showPhoto);
-      renderCats();
-    });
-    toolbar.querySelectorAll('[data-view-mode]').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        viewMode = btn.dataset.viewMode;
-        saveViewMode(viewMode, VIEW_KEY);
-        renderCats();
-      });
-    });
-    bindCatActions(results, { cats, groups, reload: load });
   }
 
   async function load() {
@@ -261,6 +272,13 @@ export async function renderOwnerCats({ root, state, isStale }) {
 
   root.querySelector('[data-new-cat]').addEventListener('click', newCat);
   document.getElementById('new-group').addEventListener('click', () => openGroupEditor({ cats: cats.filter((c) => !c.is_archived), onSaved: load }));
-  renderGroups();
+  function showTab(tab) {
+    kept.tab = tab;
+    root.querySelectorAll('[data-tab]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.tab === tab)));
+    root.querySelectorAll('[data-for]').forEach((el) => { el.hidden = el.dataset.for !== tab; });
+    if (tab === 'groups') renderGroups(); // the columns are balanced by height, so they must be on screen
+  }
+  root.querySelectorAll('[data-tab]').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.tab)));
   renderCats();
+  showTab(window.location.search ? 'cats' : kept.tab || 'cats');
 }

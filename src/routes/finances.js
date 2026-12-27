@@ -12,6 +12,7 @@ import { parseFilters, resolveDates } from '../services/filters.js';
 import { MAX_IMPORT_BYTES, commitImport, listImports, readImport, reviseImport, stageImport, undoImport } from '../services/imports.js';
 import { ledgerQuery, listLedger } from '../services/ledger.js';
 import { expenseStructure, outlook, overview, report } from '../services/reports.js';
+import { findOwned } from '../services/operations.js';
 import { entryLinks } from '../services/sources.js';
 import { ownerRoutes } from './ownerRoutes.js';
 
@@ -44,11 +45,14 @@ export function registerFinanceRoutes(router) {
   const route = ownerRoutes(router, '/api/owner/finances');
 
   // Overview and reports
-  route('GET', '/summary', ({ db, owner, today }) => overview(db, owner, today));
+  // `account` limits a page of figures to one account
+  const oneAccount = (db, owner, query) => (query.get('account') ? findOwned(db, 'accounts', owner, positiveId(query.get('account')), 'account').id : null);
+  route('GET', '/summary', ({ db, owner, today, query }) => overview(db, owner, today, oneAccount(db, owner, query)));
   route('GET', '/breakdown', ({ db, owner, query }) => {
     const month = cleanText(query.get('month'), 7);
     if (!isValidIsoDate(`${month}-01`)) fail('Month must look like 2026-05.');
-    return { month, ...expenseStructure(db, owner, {}, { from: `${month}-01`, to: `${month}-31` }) };
+    const account = oneAccount(db, owner, query);
+    return { month, ...expenseStructure(db, owner, account ? { account: [account] } : {}, { from: `${month}-01`, to: `${month}-31` }) };
   });
   route('GET', '/report', ({ db, owner, today, query }) => {
     const filters = reportFilters(db, owner, query);

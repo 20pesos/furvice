@@ -3,7 +3,7 @@ import { logAudit } from '../db.js';
 import { fail, failField, positiveId } from '../errors.js';
 import { formatCentavos, parseCentavos, sum, toCentavos, toPhp } from '../money.js';
 import { addDaysIso, cleanText, daysBetween, isValidIsoDate, VALID_PAYMENT_KINDS, VALID_PAYMENT_METHODS } from '../validators.js';
-import { openAccount } from './accounts.js';
+import { accountForMethod, openAccount } from './accounts.js';
 import { anyAmount, createEntry, findEntry, markVoid, optionalDate, pastDate, positiveAmount, writeAllocations } from './entries.js';
 import { checkVersion, findOwned, insertRow, updateVersioned } from './operations.js';
 import { entryLinks } from './sources.js';
@@ -133,12 +133,12 @@ function checkReleaseDate(user, r, date) {
   return date;
 }
 
-/** The exact account the money went to. Older clients send only a method, which means its default account. */
+/** The exact account the money went to. Older clients send only a method. */
 function paymentAccount(db, ownerId, body) {
   if (body.account_id !== undefined && body.account_id !== null && body.account_id !== '') return openAccount(db, ownerId, body.account_id);
   const method = cleanText(body.payment_method, 32) || 'GCash';
   if (!VALID_PAYMENT_METHODS.includes(method)) failField('payment_method', 'Invalid payment method.');
-  return db.prepare('SELECT * FROM accounts WHERE owner_id = ? AND kind = ? AND is_default = 1').get(ownerId, method);
+  return accountForMethod(db, ownerId, method);
 }
 
 const activePayments = (db, reservationId) => db.prepare('SELECT * FROM reservation_payments WHERE reservation_id = ? AND is_void = 0').all(reservationId);

@@ -1,6 +1,6 @@
 # Version 4
 
-Database version 4. Upgrades from versions 1, 2 and 3; see "Upgrading, and going back" in [operations.md](operations.md).
+Database version 4. Followed by [version 5](version-5.md). Upgrades: see "Upgrading, and going back" in [operations.md](operations.md).
 
 ## Rules that work differently
 

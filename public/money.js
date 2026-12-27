@@ -27,7 +27,7 @@ export const categoryOptions = (keys) => keys.map((key) => [key, categoryName(ke
 // ---------- Pages ----------
 
 const PAGES = [
-  ['', 'Overview'], ['/ledger', 'Ledger'], ['/accounts', 'Accounts'], ['/budgets', 'Budgets'], ['/planned', 'Planned'],
+  ['', 'Overview'], ['/accounts', 'Accounts'], ['/budgets', 'Budgets'], ['/planned', 'Planned'],
   ['/goals', 'Goals'], ['/debts', 'Debts'], ['/reports', 'Reports']
 ];
 
@@ -58,7 +58,7 @@ export const signedMoney = (value) => `<span class="${value < 0 ? 'negative' : '
 export const plainAmount = (value) => (value === null || value === undefined ? '' : String(value));
 export const meter = (share, status = '') => `<span class="meter ${status}" aria-hidden="true"><span style="width:${Math.min(100, Math.max(0, share * 100)).toFixed(1)}%"></span></span>`;
 
-/** "4 cats: Mochi, Miso..." for an entry or a ledger row. */
+/** "4 cats: Mochi, Miso..." for an entry or a row of the history. */
 export function describeSharing(mode, names, groupName) {
   if (!mode || mode === 'Unassigned') return 'Unassigned';
   if (mode === 'One Cat') return names[0] || 'One cat';

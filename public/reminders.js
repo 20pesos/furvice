@@ -1,4 +1,5 @@
-import { apiFetch, esc, formatPhp, maskAmounts, nearDate } from './api.js';
+import { apiFetch, esc, formatPhp, maskAmounts, plural, todayLocal } from './api.js';
+import { dateTile } from './calendar.js';
 import { openHealthForm } from './catActions.js';
 import { openEntryPopup } from './entryPopup.js';
 import { showProblem, toast } from './layers.js';
@@ -14,22 +15,31 @@ export const BUCKETS = [['Overdue', 'Overdue'], ['Today', 'Due Today'], ['Next 7
 // These open a form here. Everything else leads to the record it is about.
 const opensForm = (i) => i.type === 'health' || i.type === 'supplies' || (i.type === 'planned' && !i.critical);
 
-/** One reminder: what, when, why, where it comes from, and one next step. `extra` holds more buttons. */
-export function renderReminder(item, { extra = '', primary = false } = {}) {
-  const look = `btn btn-sm ${primary ? 'btn-primary' : 'btn-outline'}`;
-  const also = item.also?.length > 0 ? ` Also: ${item.also.map((a) => maskAmounts(a.reason || a)).join('; ')}.` : '';
+/** The next step in one or two words. The full wording is read out. */
+const SHORT = { health: 'Record', planned: 'Record', supplies: 'Record', payments: 'Open', follow_ups: 'Open', releases: 'Open', debts: 'Open', low_balance: 'Open', budgets: 'Open' };
+
+/** One reminder: its date, what it is, why, and one next step. `extra` holds more buttons. */
+export function renderReminder(item, { extra = '', from = '' } = {}) {
+  const today = todayLocal();
+  const late = item.date && item.date < today;
+  const also = item.also?.length > 0 ? `. Also: ${item.also.map((a) => maskAmounts(a.reason || a)).join('; ')}` : '';
+  // The type is only said when the title does not make it clear
+  const why = item.type === 'health' ? TYPE_NAMES.health : item.type === 'planned' && !item.critical ? TYPE_NAMES.planned : maskAmounts(item.reason).split('. ')[0].replace(/\.$/, '');
+  const amount = item.amount_php && ['planned', 'debts'].includes(item.type) ? `<span class="tabular">${esc(formatPhp(item.amount_php))}</span>, ` : '';
+  const label = `${SHORT[item.type]}: ${item.title}`;
   return `
-    <li class="reminder-row ${item.is_read ? 'is-read' : ''} ${item.critical ? 'is-critical' : ''}">
+    <li class="reminder-row ${item.is_read ? 'is-read' : ''} ${late ? 'is-late' : ''}">
+      ${from ? '' : dateTile(item.date, { tone: late ? 'is-late' : '' })}
       <div class="ruled-main"><strong>${esc(item.title)}</strong>
-        <span class="ruled-note">${esc(maskAmounts(item.reason).replace(/([^.!?])$/, '$1.'))}${esc(also)}</span>
-        <span class="ruled-note">${TYPE_NAMES[item.type] || ''}${item.date ? `, ${esc(nearDate(item.date))}` : ''}${item.amount_php && ['planned', 'debts'].includes(item.type) ? `, <span class="tabular">${esc(formatPhp(item.amount_php))}</span>` : ''}</span></div>
+        <span class="ruled-note">${amount}${from && late ? `<b class="negative">${esc(lateBy(item.date, today))}</b>, ` : ''}${esc(why)}${esc(also)}</span></div>
       <span class="tx-actions">
-        ${opensForm(item) ? `<button type="button" class="${look}" data-remind="${esc(item.key)}">${esc(item.action)}</button>`
-          : `<a class="${look}" href="${item.link}" data-link="${item.link}">${esc(item.action)}</a>`}
+        ${opensForm(item) ? `<button type="button" class="btn btn-sm btn-outline" data-remind="${esc(item.key)}" aria-label="${esc(label)}">${SHORT[item.type]}</button>`
+          : `<a class="btn btn-sm btn-outline" href="${item.link}" data-link="${item.link}" aria-label="${esc(label)}">${SHORT[item.type]}</a>`}
         ${extra}
       </span>
     </li>`;
 }
+const lateBy = (date, today) => `${plural(Math.round((Date.parse(today) - Date.parse(date)) / 86400000), 'day')} late`;
 
 /** Wires the next-step buttons of the reminders inside `root`. */
 export function bindReminders(root, items, reload) {

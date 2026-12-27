@@ -3,6 +3,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import { after, before, beforeEach, test } from 'node:test';
+import { accountsByMethod } from '../src/seed.js';
 import { addDaysIso } from '../src/validators.js';
 import { picture, startApp } from './helpers.js';
 
@@ -23,6 +24,7 @@ beforeEach(async () => {
   now = `${TODAY}T04:00:00Z`; // noon in Manila
   cookie = await newOwner();
   ownerId = app.db.prepare('SELECT MAX(id) AS id FROM users').get().id;
+  accountsByMethod(app.db, ownerId);
 });
 
 async function newOwner() {
@@ -338,10 +340,12 @@ test('16 and 17. Archived accounts take no new money, and balance corrections ar
   assert.match(JSON.stringify(detail), /archived/i);
 
   await money('DELETE', `/accounts/${id}`, {}, { status: 409 });
-  for (const { id: fixed } of rows('SELECT id FROM accounts WHERE owner_id = ? AND is_default = 1', ownerId)) {
-    await money('PATCH', `/accounts/${fixed}`, { is_archived: true }, { status: 400 });
-    assert.ok([400, 409].includes((await app.api('DELETE', `/api/owner/finances/accounts/${fixed}`, { cookie, body: {} })).status));
-  }
+  // No account is special, but one always stays open for new entries
+  const [first, second, last] = rows('SELECT id FROM accounts WHERE owner_id = ? AND is_archived = 0', ownerId);
+  await money('PATCH', `/accounts/${first.id}`, { is_archived: true });
+  await money('DELETE', `/accounts/${second.id}`, {});
+  assert.equal((await money('PATCH', `/accounts/${last.id}`, { is_archived: true }, { status: 409 })).code, 'LAST_ACCOUNT');
+  assert.equal((await money('DELETE', `/accounts/${last.id}`, {}, { status: 409 })).code, 'LAST_ACCOUNT');
 });
 
 test('19 and 20. Reading records nothing; recording, skipping and postponing touch one date only', async () => {
@@ -517,6 +521,7 @@ test('30. Exports survive a round trip, and voided history is not new money', as
 
   const owner2 = cookie;
   cookie = await newOwner();
+  await money('POST', '/accounts', { name: 'Cash' });
   const { batch } = await money('POST', '/imports/preview', { csv: history });
   assert.deepEqual(batch.rows.map((r) => r.state).sort(), ['Invalid', 'Valid']);
   const good = batch.rows.find((r) => r.state === 'Valid');

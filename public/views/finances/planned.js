@@ -1,4 +1,6 @@
+import { mountAgenda, renderDayItem } from '../../agenda.js';
 import { apiFetch, esc, formatDate, formatInstant, formatPhp, nearDate, plural, todayLocal } from '../../api.js';
+import { longDate, dateTile } from '../../calendar.js';
 import { describeSchedule, openEntryPopup } from '../../entryPopup.js';
 import { act } from '../../forms.js';
 import { bindChanges, changeSection } from '../../history.js';
@@ -12,10 +14,6 @@ const amountOf = (p) => `${p.entry.tx_type === 'Income' ? '+' : ''}${formatPhp(p
 
 /** The first date something can be done about: one that went wrong, otherwise the next one. */
 const actionable = (p) => p.pending.find((o) => o.needs_attention) || p.next_occurrence;
-
-const workerCopy = ({ running, interval_seconds: seconds, last_success_at: last }) => (running
-  ? `Automatic entries are recorded by the server about every ${plural(Math.max(1, Math.round((seconds || 60) / 60)), 'minute')}, using their due date.${last ? ` Last checked ${formatInstant(last)}.` : ''}`
-  : 'Automatic entries are recorded when you next open Furvice, using their due date.');
 
 function dueText(o) {
   const moved = o.postponed ? `, first due ${formatDate(o.original_due_date)}` : '';
@@ -136,48 +134,43 @@ function togglePause(plan, done) {
 
 const retirePlan = (plan, done) => act({
   url: `${FINANCES}/planned/${plan.id}`, method: 'DELETE', record: plan, message: 'Planned payment removed.', done,
-  confirm: { title: `Remove "${plan.name}"?`, message: `${plan.pending_count > 0 ? `${plural(plan.pending_count, 'waiting date')} will be cancelled. ` : ''}Payments already recorded stay in the ledger.`, confirmLabel: 'Remove Plan', danger: true }
+  confirm: { title: `Remove "${plan.name}"?`, message: `${plan.pending_count > 0 ? `${plural(plan.pending_count, 'waiting date')} will be cancelled. ` : ''}Payments already recorded stay in the history.`, confirmLabel: 'Remove Plan', danger: true }
 });
 
 function planRow(p) {
   const o = actionable(p);
-  const due = o && o.effective_due_date <= todayLocal();
+  const wrong = p.needs_attention ? o?.last_error || p.problem?.message : p.overdue_count > 1 ? `${p.overdue_count} dates overdue` : '';
+  const schedule = p.next_date ? describeSchedule({ ...p, start_date: p.next_date }).split(/ (?:from|on) /)[0] : 'All dates handled';
   return `
-    <li class="plan-row">
-      ${categoryIcon(p.entry.category)}
-      <div class="ruled-main"><button type="button" class="row-link" data-open="${p.id}"><strong>${esc(p.name)}</strong></button>
-        <span class="ruled-note">${esc(categoryName(p.entry.category))}, ${esc(p.account_name)}. ${p.next_date ? esc(describeSchedule({ ...p, start_date: p.next_date })) : 'All dates handled'}${p.is_automatic ? '. Automatic' : ''}</span>
-        ${p.overdue_count > 0 ? `<span class="negative small">${p.overdue_count === 1 ? 'Overdue' : `${p.overdue_count} dates overdue`}</span>` : ''}
-        ${p.needs_attention ? `<span class="negative small">Needs attention: ${esc(o?.last_error || p.problem?.message)}</span>` : ''}</div>
+    <li class="dated-row">
+      ${dateTile(o?.effective_due_date || p.next_date, { tone: o && o.effective_due_date < todayLocal() ? 'is-late' : '' })}
+      <button type="button" class="plan-open" data-open="${p.id}">${categoryIcon(p.entry.category)}
+        <span class="tx-text"><strong>${esc(p.name)}</strong><small>${esc(schedule)}${p.is_automatic ? ', automatic' : ''}</small>${wrong ? `<small class="negative">${esc(wrong)}</small>` : ''}</span></button>
       <strong class="tabular ${p.entry.tx_type === 'Income' ? 'positive' : ''}">${esc(amountOf(p))}</strong>
-      <span class="tx-actions">
-        ${p.needs_attention && !p.is_paused ? `<button type="button" class="btn btn-primary btn-sm" data-fix="${p.id}">Edit Plan</button>` : ''}
-        ${o && !p.is_paused ? occurrenceButtons(o, p, due && !p.needs_attention) : ''}
-        ${p.is_paused ? `<button type="button" class="btn btn-outline btn-sm" data-resume="${p.id}">Resume</button>` : ''}
-      </span>
+      ${p.needs_attention && !p.is_paused ? `<button type="button" class="btn btn-primary btn-sm" data-fix="${p.id}">Fix</button>` : p.is_paused ? `<button type="button" class="btn btn-outline btn-sm" data-resume="${p.id}">Resume</button>` : ''}
     </li>`;
 }
 
 export const renderPlanned = page({
-  title: 'Planned Payments',
-  intro: 'Bills and income you know are coming. Nothing here moves money at your bank.',
-  button: 'New Planned Payment',
+  title: 'Planned',
+  button: 'New Plan',
   fetch: () => apiFetch(`${FINANCES}/planned`),
-  draw: ({ planned, worker }, { state }) => {
+  draw: ({ planned }, { state }) => {
     const left = state.settled?.remaining > 0 ? `
       <div class="notice notice-warn"><p>${plural(state.settled.remaining, 'automatic date')} still ${state.settled.remaining === 1 ? 'waits' : 'wait'} to be recorded.</p>
         <button type="button" class="btn btn-outline btn-sm" data-settle>Record the Next Batch</button></div>` : '';
-    if (planned.length === 0) return `${left}<p class="empty-note">Nothing planned yet. Try your monthly litter order or a yearly registration fee.</p>`;
-    const today = todayLocal();
+    if (planned.length === 0) return `${left}<p class="empty-note">Nothing planned yet. Add a bill or an income you know is coming.</p>`;
     const active = planned.filter((p) => !p.is_paused && !p.retired_at);
     const calm = active.filter((p) => !p.needs_attention);
-    return `${left}<p class="muted small">${esc(workerCopy(worker))}</p>${groupsOf([
-      ['Needs Attention', active.filter((p) => p.needs_attention)],
-      ['Due', calm.filter((p) => p.next_date && p.next_date <= today)],
-      ['Coming Up', calm.filter((p) => p.next_date && p.next_date > today)],
-      ['Paused', planned.filter((p) => p.is_paused && !p.retired_at)],
-      ['Finished', calm.filter((p) => !p.next_date)]
-    ]).map(([name, list]) => `<section class="money-group"><h2>${name}</h2><ul class="ruled-list">${list.map(planRow).join('')}</ul></section>`).join('')}`;
+    const byDate = (a, b) => (actionable(a)?.effective_due_date || '9').localeCompare(actionable(b)?.effective_due_date || '9');
+    return `${left}
+      <div data-calendar></div>
+      ${groupsOf([
+        ['Needs Attention', active.filter((p) => p.needs_attention)],
+        ['Running', calm.filter((p) => p.next_date).sort(byDate)],
+        ['Paused', planned.filter((p) => p.is_paused && !p.retired_at)],
+        ['Finished', calm.filter((p) => !p.next_date)]
+      ]).map(([name, list]) => `<section class="finance-section"><h2>${name}</h2><ul class="ruled-list">${list.map(planRow).join('')}</ul></section>`).join('')}`;
   },
   bind: ({ root, data, load, on, ctx }) => {
     const of = (id) => data.planned.find((p) => p.id === id);
@@ -190,6 +183,28 @@ export const renderPlanned = page({
       await ctx.settleDue();
       await reload();
     };
+    const box = root.querySelector('[data-calendar]');
+    if (box) {
+      mountAgenda(box, {
+        types: ['planned'], label: 'Planned payments', selected: ctx.day || todayLocal(), isStale: ctx.isStale,
+        onDay: (day) => { ctx.day = day; },
+        side: (day, items) => `<h3>${longDate(day)}</h3>${items.length === 0 ? '<p class="muted">Nothing planned.</p>' : `<ul class="day-list">${items.map((i) => {
+          const plan = of(i.plan_id);
+          const o = i.is_done ? null : plan?.pending.find((x) => x.id === i.source_id) || (plan?.next_occurrence?.id === i.source_id ? plan.next_occurrence : null);
+          return `${renderDayItem(i).replace(/<\/li>$/, '')}${o ? `<span class="tx-actions day-actions">${occurrenceButtons(o, plan, day <= todayLocal())}</span>` : ''}</li>`;
+        }).join('')}</ul>`}`,
+        onSide: (panel) => {
+          bindOccurrences(panel, of, reload);
+          // The plan opens here, without leaving the day
+          panel.querySelectorAll('.day-item a').forEach((a) => a.addEventListener('click', (e) => {
+            if (e.ctrlKey || e.metaKey || e.shiftKey) return;
+            e.preventDefault();
+            e.stopPropagation();
+            openPlan(Number(new URL(a.href).searchParams.get('plan')), reload);
+          }));
+        }
+      });
+    }
     on('new', () => openEntryPopup({ plan: {}, onSaved: saved }));
     on('open', (id) => openPlan(id, reload));
     on('fix', (id) => editPlan(of(id), async () => { await ctx.settleDue(); reload(); }));
@@ -200,7 +215,6 @@ export const renderPlanned = page({
       toast(s.error || `${plural(s.processed, 'entry', 'entries')} recorded.`, Boolean(s.error));
       reload();
     });
-    bindOccurrences(root, of, reload);
     const wanted = Number(new URLSearchParams(window.location.search).get('plan'));
     if (wanted) {
       window.history.replaceState(window.history.state, '', PLANNED);

@@ -29,8 +29,8 @@ export async function recordOccurrence({ plan, occurrence: o, replace = false, r
     record: o,
     reload,
     fields: `
-      <p>${esc(plan.name)}, due ${formatDate(o.original_due_date)}${o.postponed ? `, postponed to ${formatDate(o.effective_due_date)}` : ''}.${replace ? ' The voided entry stays in the ledger and in the history of this plan.' : early ? ' The due date is kept for the history.' : ''}</p>
-      ${moneyField('amount_php', 'Amount', plainAmount(plan.entry.amount_php), { required: true, hint: 'Change it if this time was different. The plan keeps its own amount.' })}
+      <p>${esc(plan.name)}, due ${formatDate(o.original_due_date)}${o.postponed ? `, postponed to ${formatDate(o.effective_due_date)}` : ''}.${replace ? ' The voided entry stays in the history.' : early ? ' The due date is kept for the history.' : ''}</p>
+      ${moneyField('amount_php', 'Amount', plainAmount(plan.entry.amount_php), { required: true, hint: 'The plan keeps its own amount.' })}
       ${field('paid_date', 'Paid On', `type="date" required max="${today}"`, today)}
       <p class="muted small">Account: ${esc(plan.account_name)}</p>
       ${sharing}`,

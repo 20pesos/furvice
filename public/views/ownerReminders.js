@@ -1,3 +1,4 @@
+import { mountAgenda } from '../agenda.js';
 import { apiFetch, esc, formatDate, formatInstant, plural, shiftDate, todayLocal } from '../api.js';
 import { act, checkField, field, openForm, selectField } from '../forms.js';
 import { openChangeLog } from '../history.js';
@@ -10,10 +11,10 @@ import { GOOGLE_MESSAGES } from './login.js';
 import { hasPassword, openPasswordForm } from './passwordForm.js';
 import { openTermsForm, renderTerms } from './termsForm.js';
 
-const SECTIONS = [['reminders', 'Reminders'], ['cattery', 'Cattery'], ['terms', 'Meetup Terms'], ['display', 'Display'], ['account', 'Sign-In']];
+const SECTIONS = [['cattery', 'Cattery'], ['terms', 'Meetup Terms'], ['display', 'Display'], ['account', 'Sign-In']];
 const TYPE_HINTS = {
   health: 'Vaccinations, dewormings and checkups that are due', payments: 'Reservations not fully paid after a week', follow_ups: 'Follow-up dates you set on a reservation',
-  releases: 'Agreed handovers', supplies: 'Estimated food and litter refills', planned: 'Planned payments to confirm', debts: 'Loans with a due date',
+  releases: 'Agreed handovers', supplies: 'Food and litter refills, estimated from your last purchase', planned: 'Planned payments to confirm', debts: 'Loans with a due date',
   low_balance: 'Accounts below their warning', budgets: 'Budgets that are over or close to it'
 };
 const infoRow = (name, value) => `<div><dt>${name}</dt><dd>${value}</dd></div>`;
@@ -25,19 +26,20 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
   else if (GOOGLE_MESSAGES[query.get('error')]) notice = { ok: false, msg: GOOGLE_MESSAGES[query.get('error')] };
   let section = notice ? 'account' : SECTIONS.some(([key]) => key === query.get('section')) ? query.get('section') : 'reminders';
   let later = false;
+  let day = todayLocal(); // the day chosen on the calendar
 
   const address = () => window.history.replaceState(window.history.state, '', `${window.location.pathname}${section === 'reminders' ? '' : `?section=${section}`}`);
   if (notice) address();
 
   root.innerHTML = `
     <div class="container settings-page">
-      <header class="page-head"><h1>Reminders &amp; Settings</h1></header>
-      <div class="tab-row" role="group" aria-label="Sections">${SECTIONS.map(([key, label]) => `<button type="button" data-section="${key}">${label}</button>`).join('')}</div>
+      <header class="page-head"><h1>${section === 'reminders' ? 'Reminders' : 'Settings'}</h1>${section === 'reminders' ? `<button type="button" class="btn btn-outline" data-types>${icon('filter')} What to Show</button>` : ''}</header>
+      <div class="tab-row" role="group" aria-label="Sections" ${section === 'reminders' ? 'hidden' : ''}>${SECTIONS.map(([key, label]) => `<button type="button" data-section="${key}">${label}</button>`).join('')}</div>
       ${notice ? `<p class="notice ${notice.ok ? 'notice-success' : 'notice-error'}" role="status">${esc(notice.msg)}</p>` : ''}
       <section data-body></section>
     </div>`;
   const box = root.querySelector('[data-body]');
-  const on = (name, handler) => box.querySelectorAll(`[data-${name}]`).forEach((el) => el.addEventListener('click', () => handler(el.getAttribute(`data-${name}`), el)));
+  const on = (name, handler, from = box) => from.querySelectorAll(`[data-${name}]`).forEach((el) => el.addEventListener('click', () => handler(el.getAttribute(`data-${name}`), el)));
 
   /** Draws `html` when `wanted` is still the section on screen. */
   const show = (wanted, html) => {
@@ -60,28 +62,27 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
       const drawn = show('reminders', `
         ${attention.length === 0 ? '' : `
           <section class="finance-section"><h2>Needs Attention</h2>
-            <p class="muted">These cannot go on without you. They are shown whatever you hide.</p>
             <ul class="ruled-list">${attention.map((a) => {
               const link = a.link || attentionLink[a.entity_type]?.(a.entity_id);
               return `<li class="reminder-row is-critical"><div class="ruled-main"><strong>${esc(a.title)}</strong><span class="ruled-note">${esc(a.message)}</span></div>
                 <span class="tx-actions">${link ? `<a class="btn btn-outline btn-sm" href="${link}" data-link="${link}">${a.kind === 'plan' ? 'Open Planned' : 'Open Record'}</a>` : ''}
                   ${a.kind === 'review' ? `<button type="button" class="btn btn-quiet btn-sm" data-review="${a.id}">Mark as Checked</button>` : ''}</span></li>`;
             }).join('')}</ul></section>`}
+        <div data-calendar></div>
         ${groups.length === 0 ? '<p class="empty-note">Nothing needs you in the next 7 days.</p>' : groups.map(([label, list]) => `
-          <h2 class="bucket-title">${label} <span class="muted">(${list.length})</span></h2>
+          <h2 class="bucket-title">${label} <span class="muted tabular">${list.length}</span></h2>
           <ul class="ruled-list">${list.map((i) => renderReminder(i, { extra: extra(i) })).join('')}</ul>`).join('')}
-        ${later || feed.later_count === 0 ? '' : `<p><button type="button" class="btn btn-outline" data-later>Show the Next 30 Days (${feed.later_count} More)</button></p>`}
+        ${later || feed.later_count === 0 ? '' : `<p><button type="button" class="btn btn-outline" data-later>Show ${feed.later_count} More</button></p>`}
         ${feed.snoozed.length === 0 ? '' : `
           <details class="changes" id="snoozed"><summary>Snoozed (${feed.snoozed.length})</summary>
             <ul class="ruled-list">${feed.snoozed.map((i) => `<li class="reminder-row"><div class="ruled-main"><strong>${esc(i.title)}</strong><span class="ruled-note">Back on ${formatDate(i.snoozed_until)}</span></div>
-              <button type="button" class="btn btn-quiet btn-sm" data-wake="${esc(i.key)}">Show Again</button></li>`).join('')}</ul></details>`}
-        <section class="finance-section">
-          <div class="section-row"><h2>What You Are Reminded Of</h2><button type="button" class="btn btn-outline btn-sm" data-types>Choose</button></div>
-          <p class="muted">${feed.hidden_types.length === 0 ? 'Everything.' : `Hidden: ${esc(feed.hidden_types.map((t) => TYPE_NAMES[t]).join(', '))}.`} The number in the menu counts what is due within 7 days and not snoozed. Refill reminders are estimates from your last purchase, not a count of what is left.</p>
-        </section>`);
+              <button type="button" class="btn btn-quiet btn-sm" data-wake="${esc(i.key)}">Show Again</button></li>`).join('')}</ul></details>`}`);
       if (!drawn) return;
       const find = (raw) => [...feed.items, ...feed.snoozed].find((i) => i.key === raw);
       bindReminders(box, feed.items, draw);
+      mountAgenda(box.querySelector('[data-calendar]'), {
+        selected: day, account: null, label: 'What is due', isStale: () => isStale() || section !== 'reminders', onDay: (iso) => { day = iso; }
+      });
       on('later', () => {
         later = true;
         draw();
@@ -104,18 +105,6 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
         url: `/api/owner/reminders/review/${raw}`, record: attention.find((a) => a.id === Number(raw)), message: 'Marked as checked.', done: draw,
         confirm: { title: 'Did you check this record?', message: 'The note leaves this list. The record itself is not changed.', confirmLabel: 'Mark as Checked' }
       }));
-      on('types', async () => {
-        const { preferences } = await apiFetch('/api/owner/preferences');
-        openForm({
-          title: 'What You Are Reminded Of', submitLabel: 'Save Choices', record: preferences, reload: draw,
-          fields: `<fieldset class="field"><legend>Show Reminders About</legend>${Object.entries(TYPE_NAMES).map(([type, name]) => checkField(type, `${name}<small>${TYPE_HINTS[type]}</small>`, preferences.reminders[type])).join('')}</fieldset>
-            <p class="muted small">A planned payment that could not be recorded is always listed under Needs Attention.</p>`,
-          onSubmit: async (data, { save }) => {
-            await save('/api/owner/preferences', { method: 'PATCH', body: { reminders: Object.fromEntries(Object.keys(TYPE_NAMES).map((t) => [t, data.has(t)])) } });
-            return 'Choices saved.';
-          }
-        });
-      });
     },
 
     async cattery() {
@@ -128,7 +117,7 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
           ${infoRow('Minimum age to go home', `${s.rehoming_min_days} days, ${s.strict_rehoming_age ? 'handovers before that are blocked' : 'earlier handovers only show a warning'}`)}
           ${infoRow('Refill estimates', `Food every ${s.food_refill_days} days, potty litter every ${s.litter_refill_days} days`)}
         </dl>
-        <p class="muted small">The names, pickup area and contact details are printed on the cards you share.</p>`)) return;
+`)) return;
       on('edit', () => openForm({
         title: 'Your Cattery', submitLabel: 'Save Cattery', record: s,
         reload: async () => {
@@ -158,7 +147,7 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
       const { terms } = await apiFetch('/api/public/terms');
       if (!show('terms', `
         <div class="section-row"><h2>Meetup &amp; Delivery Terms</h2><button type="button" class="btn btn-outline btn-sm" data-edit>Edit</button></div>${renderTerms(terms)}
-        ${terms.updated_at ? `<p class="muted small">Last changed ${esc(formatInstant(terms.updated_at))}</p>` : ''}`)) return;
+        ${terms.updated_at ? `<p class="muted">Last changed ${esc(formatInstant(terms.updated_at))}</p>` : ''}`)) return;
       on('edit', () => openTermsForm({ terms, title: 'Meetup & Delivery Terms', reload: draw }));
     },
 
@@ -172,9 +161,8 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
         <div class="section-row"><h2>Dates</h2><button type="button" class="btn btn-outline btn-sm" data-zone>Change</button></div>
         <dl class="info-list">${infoRow('Time zone', esc(p.timezone.replaceAll('_', ' ')))}${infoRow('Today is', formatDate(todayLocal()))}</dl>
         <h2>Amounts</h2>
-        <p>Amounts are ${p.hide_amounts ? 'hidden' : 'shown'}. Use Hide Amounts at the top of the page, for example when someone is looking along. It only covers the screen; anyone signed in here can switch it off.</p>
+        <p>Amounts are ${p.hide_amounts ? 'hidden' : 'shown'}. Use the eye at the top of the page to change it.</p>
         <h2>Categories</h2>
-        <p class="muted">Give a category another name, icon or color on your screens. Records, exports and reminders keep the original.</p>
         <h3>Expenses</h3><ul class="ruled-list">${list('Expense')}</ul>
         <h3>Income</h3><ul class="ruled-list">${list('Income')}</ul>`)) return;
       on('zone', () => {
@@ -201,7 +189,7 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
         openForm({
           title: `Change ${c.name}`, submitLabel: 'Save Category', record: c, reload,
           fields: `
-            ${field('name', 'Name on Your Screens', 'type="text" required maxlength="40"', c.name, `Kept in records as ${esc(c.key)}.`)}
+            ${field('name', 'Name on Your Screens', 'type="text" required maxlength="40"', c.name, `Kept in records and exports as ${esc(c.key)}.`)}
             <fieldset class="field"><legend>Icon</legend><div class="icon-choices">${icons.map((name) => `<label><input type="radio" name="icon" value="${esc(name)}" ${name === c.icon ? 'checked' : ''} /><span>${icon(name)}</span><span class="visually-hidden">${esc(name)}</span></label>`).join('')}</div></fieldset>
             ${colorField(colors, c.color, { none: true })}
             ${c.is_changed ? '<button type="button" class="btn btn-quiet btn-sm" data-original>Use the Original</button>' : ''}`,
@@ -233,7 +221,6 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
         <ul class="ruled-list">${sessions.map((x) => `<li class="ruled-row"><div class="ruled-main"><strong>${esc(x.device || 'Unknown device')}</strong><span class="ruled-note">Last used ${esc(formatInstant(x.last_seen_at))}, signed in ${esc(formatInstant(x.created_at))}</span></div>${x.is_current ? '<span class="status-word">This device</span>' : ''}</li>`).join('')}</ul>
         ${others > 0 ? `<p><button type="button" class="btn btn-outline btn-sm" data-out>Sign Out ${plural(others, 'Other Device')}</button></p>` : ''}
         <h2>Change Log</h2>
-        <p>Who changed what in your records, newest first. ${esc(state.user.display_name)} is the only one who can see it.</p>
         <button type="button" class="btn btn-outline btn-sm" data-log>Open Change Log</button>`)) return;
       on('out', () => act({
         url: '/api/auth/sessions/sign-out-others', message: (r) => `${plural(r.signed_out, 'device')} signed out.`, done: draw,
@@ -243,6 +230,20 @@ export async function renderOwnerReminders({ root, state, refreshAuth, navigate,
       on('log', openChangeLog);
     }
   };
+
+  async function chooseTypes() {
+    const { preferences } = await apiFetch('/api/owner/preferences');
+    openForm({
+      title: 'What You Are Reminded Of', submitLabel: 'Save Choices', record: preferences, reload: draw,
+      fields: `<fieldset class="field"><legend>Show Reminders About</legend>${Object.entries(TYPE_NAMES).map(([type, name]) => checkField(type, `${name}<small>${TYPE_HINTS[type]}</small>`, preferences.reminders[type])).join('')}</fieldset>
+        <p class="muted">The number in the menu counts what is due within 7 days and not snoozed.</p>`,
+      onSubmit: async (data, { save }) => {
+        await save('/api/owner/preferences', { method: 'PATCH', body: { reminders: Object.fromEntries(Object.keys(TYPE_NAMES).map((t) => [t, data.has(t)])) } });
+        return 'Choices saved.';
+      }
+    });
+  }
+  on('types', chooseTypes, root);
 
   async function draw() {
     root.querySelectorAll('[data-section]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.section === section)));

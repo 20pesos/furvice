@@ -1,5 +1,12 @@
 // Line icons drawn on a 24px grid. Inner markup only; icon() adds the <svg> wrapper.
 const SHAPES = {
+  search: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/>',
+  wallet: '<path d="M3 6.5V18.5h18v-11H5.5"/><path d="M3 6.5a1.5 1.5 0 0 1 1.5-1.5H18v2.5"/><path d="M16.2 13h.01" stroke-width="2.4"/>',
+  chevron: '<path d="M6 9.5l6 6 6-6"/>',
+  calendar: '<rect x="3.5" y="5" width="17" height="15.5"/><path d="M3.5 10h17M8 2.8v4M16 2.8v4"/>',
+  history: '<path d="M4 12a8 8 0 1 0 2.6-5.9L4 8.5"/><path d="M4 4v4.5h4.5M12 8v4.4l3 1.8"/>',
+  user: '<circle cx="12" cy="8.2" r="3.7"/><path d="M4.5 20.5c.6-4.2 3.6-6.2 7.5-6.2s6.9 2 7.5 6.2"/>',
+  list: '<path d="M8.5 6H21M8.5 12H21M8.5 18H21M3.5 6h.01M3.5 12h.01M3.5 18h.01"/>',
   close: '<path d="M5 5l14 14M19 5L5 19"/>',
   check: '<path d="M4 12.5l5.5 5.5L20 6.5"/>',
   plus: '<path d="M12 4v16M4 12h16"/>',
@@ -28,8 +35,6 @@ const SHAPES = {
   none: '<circle cx="12" cy="12" r="8.5" stroke-dasharray="3.2 3.2"/>',
 
   // Accounts
-  GCash: '<rect x="6.5" y="2.5" width="11" height="19" rx="1.5"/><path d="M10.5 18.5h3"/>',
-  'Bank Transfer': '<path d="M3 9.5L12 4l9 5.5z"/><path d="M5.5 9.5V17M10 9.5V17M14 9.5V17M18.5 9.5V17M3 20h18M4 17h16"/>',
   Cash: '<rect x="2.5" y="6" width="19" height="12"/><circle cx="12" cy="12" r="2.8"/><path d="M5.5 9v6M18.5 9v6"/>',
 
   // Income
