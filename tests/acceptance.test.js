@@ -614,6 +614,20 @@ test('36. Snoozing hides a reminder without moving its date, and a new date is a
   assert.equal(moved[0].is_read, false);
 });
 
+test('36. A snoozed buyer reminder can be brought back while another reason stands in for it', async () => {
+  const { id } = await reserve(await cat('Mocha'));
+  now = '2026-03-30T04:00:00Z';
+  await call('PATCH', `/reservations/${id}`, { next_follow_up_date: '2026-04-01' });
+  const feed = () => call('GET', '/reminders');
+  const about = (list) => list.filter((i) => i.link === `/owner/reservations/${id}`);
+  const [first] = about((await feed()).items);
+  await call('POST', `/reminders/${first.key}/snooze`, { until: '2026-04-03' });
+  const { items, snoozed } = await feed();
+  assert.equal(about(items).length, 1, 'the other reason is shown instead');
+  assert.notEqual(about(items)[0].key, first.key);
+  assert.deepEqual(about(snoozed).map((i) => i.key), [first.key]);
+});
+
 test('37. A template asks again for what is missing or gone', async () => {
   const { label } = await money('POST', '/labels', { name: 'Show', color: '#2F6DB0' });
   const { id } = await money('POST', '/templates', { name: 'Vet', entry: { tx_type: 'Expense', category: 'Vet Care', payment_method: 'Cash', amount_php: null, label_ids: [label.id] } });
@@ -624,6 +638,26 @@ test('37. A template asks again for what is missing or gone', async () => {
   const t = (await money('GET', '/templates')).templates.find((x) => x.id === id);
   assert.equal(t.entry.amount_php, null);
   assert.match(JSON.stringify(t), /archived|no longer|label/i);
+});
+
+test('A transfer or loan movement can be opened by its owner only', async () => {
+  const [from, to] = [await accountNamed('Cash'), await accountNamed('GCash')];
+  await money('POST', '/transfers', { from_account_id: from.id, to_account_id: to.id, amount_php: 50, move_date: TODAY });
+  const { id } = one('SELECT MAX(id) AS id FROM money_moves WHERE owner_id = ?', ownerId);
+  const { move } = await money('GET', `/moves/${id}`);
+  assert.equal(move.amount_php, 50);
+  const stranger = await newOwner();
+  await money('GET', `/moves/${id}`, undefined, { as: stranger, status: 404 });
+});
+
+test('Deactivating an account signs it out everywhere', async () => {
+  const admin = await app.login('admin', 'admin2026');
+  const sessions = () => one('SELECT COUNT(*) AS n FROM sessions WHERE user_id = ?', ownerId).n;
+  assert.equal(sessions(), 1);
+  const res = await app.api('PATCH', `/api/admin/owners/${ownerId}`, { cookie: admin, body: { is_active: false } });
+  assert.equal(res.status, 200);
+  assert.equal(sessions(), 0);
+  await call('GET', '/settings', undefined, { status: 401 });
 });
 
 test('42. Production never fills in demo data and never replaces a missing database', async () => {

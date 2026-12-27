@@ -84,6 +84,7 @@ export function registerAdminRoutes(router) {
     ctx.db.prepare(`
       UPDATE users SET is_active = ?, display_name = ?, cattery_name = ? WHERE id = ?
     `).run(nextActive, nextDisplay, nextCattery || target.cattery_name, id);
+    if (nextActive === 0) ctx.db.prepare('DELETE FROM sessions WHERE user_id = ?').run(id);
 
     const updated = ctx.db.prepare(`
       SELECT id, username, display_name, cattery_name, role, is_active, pickup_area_note, created_at

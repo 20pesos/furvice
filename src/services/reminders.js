@@ -171,7 +171,7 @@ function withState(db, ownerId, items, today) {
 function needsAttention(db, ownerId, plans) {
   return [
     ...plans.filter((p) => p.needs_attention).map((p) => ({
-      kind: 'plan', id: p.id, title: p.name, message: p.pending.find((o) => o.needs_attention)?.last_error || p.problem.message, link: '/owner/finances/planned'
+      kind: 'plan', id: p.id, title: p.name, message: p.pending.find((o) => o.needs_attention)?.last_error || p.problem.message, link: `/owner/finances/planned?plan=${p.id}`
     })),
     ...db.prepare('SELECT * FROM review_items WHERE owner_id = ? AND resolved_at IS NULL ORDER BY id').all(ownerId).map((r) => ({
       kind: 'review', id: r.id, row_version: r.row_version, title: 'Check an older record', message: r.message, entity_type: r.entity_type, entity_id: r.entity_id, link: null
@@ -196,13 +196,14 @@ export function reminderFeed(db, user, today, { later = false } = {}) {
     }
     visible.push(item);
   }
-  const listed = visible.filter((i) => later || i.bucket !== 'Later');
-  const open = listed.filter((i) => !i.is_snoozed);
+  const open = visible.filter((i) => !i.is_snoozed && (later || i.bucket !== 'Later'));
+  // Taken from everything found: another reason may stand in for a snoozed one, which must stay possible to bring back
+  const snoozed = all.filter((i) => prefs[i.type] && i.is_snoozed);
   const actionable = open.filter((i) => i.bucket !== 'Later');
   return {
     as_of_date: today,
     items: open.map(({ key_date: _k, covered_by: _c, ...i }) => i),
-    snoozed: listed.filter((i) => i.is_snoozed).map(({ key_date: _k, covered_by: _c, ...i }) => i),
+    snoozed: snoozed.map(({ key_date: _k, covered_by: _c, ...i }) => i),
     later_count: visible.filter((i) => i.bucket === 'Later' && !i.is_snoozed).length,
     hidden_types: Object.keys(prefs).filter((t) => !prefs[t]),
     needs_attention: needsAttention(db, user.id, plans),
