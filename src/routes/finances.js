@@ -31,7 +31,8 @@ function validateTxPayload(db, ownerId, body, fallback = null) {
     return { error: `Invalid category "${category}" for ${txType}.` };
   }
 
-  const paymentMethod = body.payment_method !== undefined ? cleanText(body.payment_method, 32) : fallback?.payment_method;
+  const rawMethod = body.payment_method !== undefined ? cleanText(body.payment_method, 32) : (fallback?.payment_method || '');
+  const paymentMethod = rawMethod || 'Cash';
   if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
     return { error: 'Payment method must be GCash, Bank Transfer, or Cash.' };
   }
