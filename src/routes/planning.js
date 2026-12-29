@@ -1,3 +1,4 @@
+import { isBudgetColor, isBudgetImage } from '../../public/budgetLooks.js';
 import { requireOwner } from '../auth.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { cleanText, isValidIsoDate, roundMoney } from '../validators.js';
@@ -15,6 +16,32 @@ function parseCategories(raw) {
     // ignore
   }
   return ['ALL'];
+}
+
+function readBudgetFields(body) {
+  const name = cleanText(body.name, 80);
+  const limitPhp = roundMoney(body.limit_php);
+  if (!name || !Number.isFinite(limitPhp) || limitPhp <= 0) {
+    return { error: 'Budget name and positive limit amount are required.' };
+  }
+  const image = body.image ?? null;
+  if (image !== null && image !== '' && !isBudgetImage(image)) {
+    return { error: 'Choose a budget picture from the list, or no picture.' };
+  }
+  const color = body.color ?? null;
+  if (color !== null && !isBudgetColor(color)) {
+    return { error: 'Choose a budget color from the list.' };
+  }
+  return {
+    values: {
+      name,
+      limitPhp,
+      period: body.period === 'Weekly' ? 'Weekly' : 'Monthly',
+      categories: parseCategories(body.categories),
+      image,
+      color
+    }
+  };
 }
 
 function ensureDemoPlanningSeeds(db, user) {
@@ -73,22 +100,44 @@ export function registerPlanningRoutes(router) {
   router.add('POST', '/api/owner/budgets', async (ctx) => {
     if (!requireOwner(ctx)) return;
     const body = await readJsonBody(ctx.req);
-    const name = cleanText(body.name, 80);
-    const limitPhp = roundMoney(body.limit_php);
-    const period = body.period === 'Weekly' ? 'Weekly' : 'Monthly';
-    const categories = parseCategories(body.categories);
-
-    if (!name || !Number.isFinite(limitPhp) || limitPhp <= 0) {
-      return sendError(ctx.res, 400, 'Budget name and positive limit amount are required.');
-    }
+    const { error, values } = readBudgetFields(body);
+    if (error) return sendError(ctx.res, 400, error);
 
     const res = ctx.db.prepare(`
-      INSERT INTO owner_budgets (owner_id, name, categories_json, limit_php, period, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(ctx.user.id, name, JSON.stringify(categories), limitPhp, period, new Date().toISOString());
+      INSERT INTO owner_budgets (owner_id, name, categories_json, limit_php, period, image, color, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      ctx.user.id, values.name, JSON.stringify(values.categories), values.limitPhp, values.period,
+      values.image, values.color, new Date().toISOString()
+    );
 
     const row = ctx.db.prepare('SELECT * FROM owner_budgets WHERE id = ?').get(res.lastInsertRowid);
     sendJson(ctx.res, 201, { budget: { ...row, categories: parseCategories(row.categories_json) } });
+  });
+
+  router.add('PATCH', '/api/owner/budgets/:id', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const id = Number(ctx.params.id);
+    const existing = ctx.db.prepare('SELECT * FROM owner_budgets WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    if (!existing) return sendError(ctx.res, 404, 'Budget not found.');
+    const body = await readJsonBody(ctx.req);
+    const { error, values } = readBudgetFields({
+      ...existing,
+      categories: parseCategories(existing.categories_json),
+      ...body
+    });
+    if (error) return sendError(ctx.res, 400, error);
+
+    ctx.db.prepare(`
+      UPDATE owner_budgets
+      SET name = ?, categories_json = ?, limit_php = ?, period = ?, image = ?, color = ?
+      WHERE id = ? AND owner_id = ?
+    `).run(
+      values.name, JSON.stringify(values.categories), values.limitPhp, values.period,
+      values.image, values.color, id, ctx.user.id
+    );
+    const row = ctx.db.prepare('SELECT * FROM owner_budgets WHERE id = ?').get(id);
+    sendJson(ctx.res, 200, { budget: { ...row, categories: parseCategories(row.categories_json) } });
   });
 
   router.add('DELETE', '/api/owner/budgets/:id', async (ctx) => {

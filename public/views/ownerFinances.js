@@ -4,7 +4,7 @@ import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
 import {
   closeFloatingCalculator,
   mountFloatingCalculator,
-  openBudgetModal,
+  bindBudgetsSection,
   openGoalModal,
   renderBudgetsSection,
   renderGoalsSection,
@@ -2406,21 +2406,15 @@ export async function renderOwnerFinances({ root }) {
     // Budgets view bindings
     if (activeSubView === 'budgets') {
       const slot = document.getElementById('finance-modal-slot');
-      const openNewBudget = () => openBudgetModal({
+      bindBudgetsSection({
+        root,
         slotEl: slot,
-        onSaved: async (msg) => {
-          feedback = { ok: true, msg };
+        budgets: cachedBudgets,
+        transactions: cachedTransactions,
+        onChanged: async (result) => {
+          feedback = result;
           await loadAndRender();
         }
-      });
-      document.getElementById('btn-open-budget-modal')?.addEventListener('click', openNewBudget);
-      document.getElementById('btn-empty-budget')?.addEventListener('click', openNewBudget);
-      root.querySelectorAll('.del-budget-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          await apiFetch(`/api/owner/budgets/${btn.dataset.id}`, { method: 'DELETE' });
-          feedback = { ok: true, msg: 'Budget deleted.' };
-          await loadAndRender();
-        });
       });
     }
 
@@ -2608,7 +2602,7 @@ export async function renderOwnerFinances({ root }) {
     });
 
     // Animate Budgets & Goals cards and progress bars
-    root.querySelectorAll('.fin-plan-row').forEach((card, idx) => {
+    root.querySelectorAll('.fin-plan-row, .bud-card').forEach((card, idx) => {
       if (typeof card.animate === 'function') {
         card.animate(
           [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -2617,7 +2611,7 @@ export async function renderOwnerFinances({ root }) {
       }
     });
 
-    root.querySelectorAll('.fin-plan-bar-fill').forEach((bar, idx) => {
+    root.querySelectorAll('.fin-plan-bar-fill, .bud-bar-fill').forEach((bar, idx) => {
       if (typeof bar.animate === 'function') {
         bar.style.transformOrigin = 'left center';
         bar.animate(

@@ -12020,3 +12020,710 @@ select.res-inline-select:focus {
     grid-template-columns: repeat(4, minmax(0, 1fr));
   }
 }
+
+/* ==========================================================================
+   BUDGET CARDS (Finances > Budgets). data-color sets the owner's chosen color.
+   ========================================================================== */
+[data-color="sage"] {
+  --bud-top: #BBC6AC;
+  --bud-bg: #F6F7F1;
+  --bud-line: #D5D8CB;
+  --bud-paw: #C1C7B3;
+  --bud-disk: #E7EADF;
+  --bud-chip: #E1E5D6;
+  --bud-ink: #4F5E45;
+  --bud-fill: #678A67;
+  --bud-track: #E7E3D2;
+}
+
+[data-color="peach"] {
+  --bud-top: #E0A98E;
+  --bud-bg: #FEF2ED;
+  --bud-line: #EAD3C8;
+  --bud-paw: #DDB9A9;
+  --bud-disk: #F6E1D8;
+  --bud-chip: #F5DCD1;
+  --bud-ink: #7D4A38;
+  --bud-fill: #BE7353;
+  --bud-track: #EFDFD0;
+}
+
+[data-color="honey"] {
+  --bud-top: #EBBE8C;
+  --bud-bg: #FEF8EC;
+  --bud-line: #EBDABF;
+  --bud-paw: #E0C8A3;
+  --bud-disk: #FBEDD3;
+  --bud-chip: #F5E4C8;
+  --bud-ink: #755622;
+  --bud-fill: #AE7D3B;
+  --bud-track: #F1E2CE;
+}
+
+[data-color="sky"] {
+  --bud-top: #A9C3D6;
+  --bud-bg: #F2F7FA;
+  --bud-line: #CFDDE7;
+  --bud-paw: #B3C9D8;
+  --bud-disk: #DFEAF2;
+  --bud-chip: #D9E6EF;
+  --bud-ink: #3F5F77;
+  --bud-fill: #5F8CAA;
+  --bud-track: #E3E6E4;
+}
+
+[data-color="lavender"] {
+  --bud-top: #C3B4D8;
+  --bud-bg: #F8F5FB;
+  --bud-line: #DDD3E8;
+  --bud-paw: #C9BBDB;
+  --bud-disk: #EBE4F3;
+  --bud-chip: #E6DDF0;
+  --bud-ink: #5F4C7C;
+  --bud-fill: #8E76B0;
+  --bud-track: #E8E2E6;
+}
+
+[data-color="teal"] {
+  --bud-top: #9CC7BF;
+  --bud-bg: #F0F8F6;
+  --bud-line: #C9DFDA;
+  --bud-paw: #ACCFC8;
+  --bud-disk: #DCEEEA;
+  --bud-chip: #D4E9E4;
+  --bud-ink: #35655D;
+  --bud-fill: #4F958A;
+  --bud-track: #E0E7DF;
+}
+
+[data-color="pink"] {
+  --bud-top: #E9AFC0;
+  --bud-bg: #FEF4F7;
+  --bud-line: #EFD3DC;
+  --bud-paw: #E3BAC7;
+  --bud-disk: #F9E3EA;
+  --bud-chip: #F7DCE5;
+  --bud-ink: #86405A;
+  --bud-fill: #C9708E;
+  --bud-track: #F0E0E2;
+}
+
+[data-color="cocoa"] {
+  --bud-top: #BFA48F;
+  --bud-bg: #FAF5F0;
+  --bud-line: #E0D1C4;
+  --bud-paw: #CBB5A4;
+  --bud-disk: #EFE4DA;
+  --bud-chip: #EADCCF;
+  --bud-ink: #654A38;
+  --bud-fill: #8F6C53;
+  --bud-track: #EAE0D5;
+}
+
+.bud-section {
+  padding: 26px 0 22px;
+}
+
+.bud-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 22px 16px;
+  flex-wrap: wrap;
+  margin-bottom: 28px;
+}
+
+.bud-title {
+  margin: 0;
+  font-family: 'Merriweather', Georgia, serif;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  line-height: 1.3;
+  color: #2A140B;
+}
+
+.bud-sub {
+  margin: 5px 0 0;
+  font-size: 15px;
+  color: #6B5F55;
+}
+
+.bud-paw {
+  flex: none;
+  width: 12px;
+  height: 12px;
+}
+
+.bud-new-btn {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 53px;
+  margin: 12px 10px 0 0;
+  padding: 0 25px 0 24px;
+  border: none;
+  border-radius: 999px;
+  background: #D25E2F;
+  box-shadow: 0 5px 16px rgba(210, 94, 47, 0.3);
+  color: #FFF3E8;
+  font-family: var(--font-sans);
+  font-size: 18px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background-color 0.15s ease, transform 0.15s ease;
+}
+
+.bud-new-btn::before {
+  content: '';
+  position: absolute;
+  left: 7px;
+  top: -13px;
+  z-index: -1;
+  width: 32px;
+  height: 27px;
+  background: var(--cat-ear-hot) center / contain no-repeat;
+}
+
+.bud-new-btn::after {
+  content: '';
+  position: absolute;
+  right: -11px;
+  top: -15px;
+  width: 29px;
+  height: 26px;
+  background: var(--cat-rays) center / contain no-repeat;
+}
+
+.bud-new-btn svg {
+  width: 16px;
+  height: 16px;
+}
+
+.bud-new-btn .bud-paw {
+  width: 25px;
+  height: 25px;
+  margin-right: -2px;
+  color: #F6CBA6;
+}
+
+.bud-new-btn:hover {
+  background: #C4532A;
+  transform: translateY(-1px);
+}
+
+.bud-new-btn:focus-visible,
+.bud-more:focus-visible,
+.bud-details-btn:focus-visible {
+  outline: 2px solid #C5522B;
+  outline-offset: 2px;
+}
+
+.bud-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  gap: 22px;
+}
+
+.bud-card {
+  position: relative;
+  container-type: inline-size;
+  min-width: 0;
+  padding: 38px 26px 25px;
+  border: 1px solid var(--bud-line);
+  border-radius: 14px;
+  background: linear-gradient(var(--bud-top) 13px, var(--bud-bg) 13px);
+  background-origin: border-box;
+  box-shadow: 0 4px 14px rgba(120, 84, 52, 0.13);
+  color: #4A423C;
+}
+
+/* Thin inner frame with scooped corners */
+.bud-frame {
+  --r: 16px;
+  --arc: transparent calc(var(--r) - 1.2px), var(--bud-line) calc(var(--r) - 0.7px), var(--bud-line) calc(var(--r) - 0.1px), transparent calc(var(--r) + 0.3px);
+  position: absolute;
+  inset: 20px 8.5px 8.5px;
+  pointer-events: none;
+  background:
+    radial-gradient(circle at 0 0, var(--arc)) 0 0 / 17px 17px,
+    radial-gradient(circle at 100% 0, var(--arc)) 100% 0 / 17px 17px,
+    radial-gradient(circle at 0 100%, var(--arc)) 0 100% / 17px 17px,
+    radial-gradient(circle at 100% 100%, var(--arc)) 100% 100% / 17px 17px,
+    linear-gradient(var(--bud-line) 0 0) 50% 0 / calc(100% - 31px) 1px,
+    linear-gradient(var(--bud-line) 0 0) 50% 100% / calc(100% - 31px) 1px,
+    linear-gradient(var(--bud-line) 0 0) 0 50% / 1px calc(100% - 31px),
+    linear-gradient(var(--bud-line) 0 0) 100% 50% / 1px calc(100% - 31px);
+  background-repeat: no-repeat;
+}
+
+.bud-corner {
+  position: absolute;
+  width: 11px;
+  height: 11px;
+  color: var(--bud-paw);
+}
+
+.bud-corner.is-tl { top: 19px; left: 7px; transform: rotate(-20deg); }
+.bud-corner.is-tr { top: 19px; right: 7px; transform: rotate(20deg); }
+.bud-corner.is-bl { bottom: 7px; left: 7px; transform: rotate(-20deg); }
+.bud-corner.is-br { bottom: 7px; right: 7px; transform: rotate(20deg); }
+
+.bud-hero {
+  display: flex;
+  justify-content: center;
+}
+
+.bud-art {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 150px;
+  height: 150px;
+  border: 1px dashed var(--bud-paw);
+  border-radius: 50%;
+  background: radial-gradient(circle, var(--bud-disk) 64px, transparent 65px);
+}
+
+.bud-art img {
+  position: relative;
+  width: 146px;
+  height: 146px;
+  object-fit: contain;
+}
+
+.bud-art-paw {
+  width: 62px;
+  height: 62px;
+  color: var(--bud-top);
+}
+
+.bud-spark {
+  position: absolute;
+  color: var(--bud-top);
+  transform: translate(-50%, -50%);
+}
+
+.bud-side {
+  position: absolute;
+  top: 38px;
+  right: 26px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+}
+
+.bud-more {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 26px;
+  margin: -4px -7px 7px 0;
+  padding: 0;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #6F665C;
+  cursor: pointer;
+}
+
+.bud-more svg {
+  width: 19px;
+}
+
+.bud-more:hover,
+.bud-more[aria-expanded="true"] {
+  background: var(--bud-chip);
+}
+
+.bud-menu {
+  position: absolute;
+  top: 24px;
+  right: -7px;
+  z-index: 3;
+  width: 150px;
+  padding: 5px;
+  border: 1px solid var(--bud-line);
+  border-radius: 12px;
+  background: #FFFDF9;
+  box-shadow: 0 8px 22px rgba(80, 55, 35, 0.2);
+}
+
+.bud-menu button {
+  display: block;
+  width: 100%;
+  padding: 9px 11px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #3B2C22;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bud-menu button:hover,
+.bud-menu button:focus-visible {
+  outline: none;
+  background: #F8EEDF;
+}
+
+.bud-menu .del-budget-btn {
+  color: #A13A1F;
+}
+
+.bud-pill,
+.bud-chip,
+.bud-status {
+  display: inline-flex;
+  align-items: center;
+  flex: none;
+  border-radius: 999px;
+  background: var(--bud-chip);
+  color: var(--bud-ink);
+  font-size: 13.5px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.bud-pill {
+  height: 25px;
+  margin-left: auto;
+  padding: 0 10px;
+}
+
+.bud-spent-pill {
+  gap: 5px;
+  height: 21px;
+  padding: 0 8px;
+  font-size: 11.5px;
+  font-weight: 700;
+  text-transform: uppercase;
+}
+
+.bud-details-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 5px;
+  padding: 3px 0;
+  border: none;
+  background: none;
+  color: #746B61;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.bud-details-btn svg {
+  width: 12px;
+  height: 12px;
+}
+
+.bud-details-btn:hover {
+  color: var(--bud-ink);
+  text-decoration: underline;
+}
+
+.bud-name {
+  margin: 16px 0 0;
+  font-family: var(--font-sans);
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+  line-height: 1.3;
+  color: #2A1A12;
+  overflow-wrap: anywhere;
+}
+
+.bud-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 9px;
+}
+
+.bud-chip {
+  gap: 6px;
+  height: 25px;
+  padding: 0 10px 0 8px;
+}
+
+.bud-chip svg {
+  width: 14px;
+  height: 14px;
+  color: var(--bud-fill);
+}
+
+.bud-amount-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 24px;
+}
+
+.bud-amount {
+  font-size: 16px;
+  color: #6F665C;
+  font-variant-numeric: tabular-nums;
+}
+
+.bud-amount strong {
+  margin-right: 4px;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  line-height: 1.25;
+  color: #2A1A12;
+}
+
+.bud-bar {
+  position: relative;
+  height: 13px;
+  margin: 14px 0 18px;
+  border-radius: 999px;
+  background: var(--bud-track);
+}
+
+.bud-bar-fill {
+  height: 100%;
+  border-radius: 999px;
+  background: var(--bud-fill);
+}
+
+.bud-bar-half {
+  position: absolute;
+  top: -4px;
+  left: 50%;
+  height: 21px;
+  border-left: 1.5px dashed rgba(110, 90, 65, 0.42);
+}
+
+.bud-bar-knob {
+  position: absolute;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 25px;
+  height: 25px;
+  border-radius: 50%;
+  background: #FFFCF6;
+  box-shadow: 0 1px 4px rgba(90, 65, 40, 0.3);
+  color: var(--bud-fill);
+  transform: translate(-50%, -50%);
+}
+
+.bud-bar-knob .bud-paw {
+  width: 16px;
+  height: 16px;
+}
+
+.bud-foot {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 7px 8px;
+  font-size: 13px;
+  color: #6F665C;
+  font-variant-numeric: tabular-nums;
+}
+
+.bud-foot strong {
+  font-weight: 700;
+  color: #453A32;
+}
+
+.bud-status {
+  gap: 4px;
+  height: 23px;
+  padding: 0 8px;
+  font-size: 12.5px;
+  background: #DEEBDD;
+  color: #3F6B4E;
+}
+
+.bud-status.is-near {
+  background: #FBE6C4;
+  color: #85560F;
+}
+
+.bud-status.is-over {
+  background: #F8D9D0;
+  color: #A13A1F;
+}
+
+/* Narrow cards: move the picture left so it clears the buttons beside it,
+   and put the status badge on the second line */
+@container (max-width: 342px) {
+  .bud-hero {
+    justify-content: flex-start;
+  }
+
+  .bud-amount {
+    font-size: 14px;
+  }
+
+  .bud-amount strong {
+    font-size: 23px;
+  }
+
+  .bud-pill:not(.bud-spent-pill) {
+    font-size: 12.5px;
+  }
+
+  .bud-foot-left {
+    grid-column: 1 / -1;
+  }
+
+  .bud-foot .bud-status {
+    grid-row: 2;
+    grid-column: 2;
+  }
+}
+
+/* Details pop-up */
+.bud-tx {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 11px 0;
+  border-top: 1px solid #EFE4D4;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.bud-tx:first-child {
+  border-top: none;
+}
+
+.bud-tx strong,
+.bud-tx div span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.bud-tx div span {
+  margin-top: 2px;
+  font-size: 12.5px;
+  font-weight: 500;
+  color: #7A6F64;
+}
+
+/* Picture and color choices in the budget form */
+.modal-box.bud-modal {
+  max-width: 720px;
+}
+
+.bud-pic-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.bud-color-grid {
+  display: grid;
+  grid-template-columns: repeat(8, minmax(0, 1fr));
+  gap: 7px;
+  padding-top: 4px;
+}
+
+.field .bud-pic,
+.field .bud-color {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+  border: 1.5px solid #EADCC8;
+  border-radius: 12px;
+  background: #FEFAEE;
+  color: #5F4A3B;
+  font-size: 12px;
+  font-weight: 600;
+  text-align: center;
+  cursor: pointer;
+}
+
+.field .bud-pic {
+  aspect-ratio: 1;
+  padding: 3px;
+}
+
+.field .bud-color {
+  flex-direction: column;
+  gap: 5px;
+  padding: 8px 2px 7px;
+}
+
+.bud-pic input,
+.bud-color input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bud-pic img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
+.bud-swatch {
+  width: 30px;
+  height: 30px;
+  border: 1px solid var(--bud-paw);
+  border-radius: 50%;
+  background: linear-gradient(var(--bud-top) 50%, var(--bud-disk) 50%);
+}
+
+.bud-pic:hover,
+.bud-color:hover {
+  border-color: #D9A585;
+}
+
+.field .bud-pic:has(input:checked) {
+  border-color: #C5522B;
+  background: var(--bud-disk);
+  box-shadow: 0 0 0 1px #C5522B;
+}
+
+.field .bud-color:has(input:checked) {
+  border-color: #C5522B;
+  background: #FBE9DA;
+  box-shadow: 0 0 0 1px #C5522B;
+}
+
+.bud-pic:has(input:focus-visible),
+.bud-color:has(input:focus-visible) {
+  outline: 2px solid #C5522B;
+  outline-offset: 2px;
+}
+
+@media (max-width: 600px) {
+  .bud-title {
+    font-size: 25px;
+  }
+
+  .bud-pic-grid,
+  .bud-color-grid {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
