@@ -10,6 +10,8 @@ import { renderPublicTerms } from './views/publicTerms.js';
 import { renderSharedCatCard } from './views/sharedCard.js';
 import { renderVisitorVault } from './views/visitorVault.js';
 
+const PAW_PATHS = '<ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/>';
+
 const state = {
   user: null,
   visitor: null,
@@ -72,7 +74,7 @@ function renderShell(pathname, contentHtml) {
         <span class="sb-nav-txt">Catalog</span>
       </button>
       <button type="button" data-link="/owner/reservations" class="sb-nav-item ${pathname === '/owner/reservations' ? 'active' : ''}">
-        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span>
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><g transform="translate(6.9 10.6) scale(.42)" fill="currentColor" stroke="none">${PAW_PATHS}</g></svg></span>
         <span class="sb-nav-txt">Reservations</span>
       </button>
       <button type="button" data-link="/owner/reminders" class="sb-nav-item ${pathname === '/owner/reminders' ? 'active' : ''}">
@@ -81,7 +83,7 @@ function renderShell(pathname, contentHtml) {
         ${remBadge}
       </button>
 
-      <div class="sb-section-label" style="margin-top:18px;">Cattery &amp; Public</div>
+      <div class="sb-section-label sb-section-gap">Cattery &amp; Public</div>
       <button type="button" data-link="/terms" class="sb-nav-item ${pathname === '/terms' ? 'active' : ''}">
         <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg></span>
         <span class="sb-nav-txt">Meetup Terms</span>
@@ -103,12 +105,15 @@ function renderShell(pathname, contentHtml) {
     const accountFooter = isOwner ? `
       <div class="acct-switch-wrap sb-acct-wrap">
         <button type="button" id="btn-acct-switcher" class="sb-acct-btn" title="Switch isolated cattery account">
-          <span class="acct-switch-dot"></span>
+          <span class="sb-acct-avatar">
+            <img src="/assets/illustrations/owner-avatar.svg" alt="" />
+            <span class="acct-switch-dot"></span>
+          </span>
           <span class="sb-acct-info">
             <strong class="sb-acct-name">${esc(state.user.display_name)}</strong>
             <span class="sb-acct-cattery">${esc(state.user.cattery_name)}</span>
           </span>
-          <span class="sb-acct-chev" aria-hidden="true">&#9652;</span>
+          <span class="sb-acct-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
         </button>
         <div class="acct-switch-menu sb-acct-menu" id="acct-switch-menu" hidden></div>
       </div>
@@ -144,7 +149,7 @@ function renderShell(pathname, contentHtml) {
               </span>
             </a>
             <button type="button" id="btn-sb-collapse" class="sb-collapse-btn" title="Close sidebar" aria-label="Close sidebar">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="M15.8 9.4v5.2L12.6 12z" fill="currentColor" stroke="none"/></svg>
             </button>
           </div>
 
@@ -163,8 +168,9 @@ function renderShell(pathname, contentHtml) {
 
         <div class="app-main-col">
           <main id="view-root">${contentHtml}</main>
-          <footer class="site-footer">
-            <div class="container footer-inner">
+          <footer class="site-footer app-footer">
+            <div class="container">
+              <div class="app-footer-rule" aria-hidden="true"><svg viewBox="0 0 24 24" fill="currentColor">${PAW_PATHS}</svg></div>
               <span>Furvice Platform — Hosting ${esc(state.user.cattery_name || 'Hannya Cattery')}</span>
             </div>
           </footer>
