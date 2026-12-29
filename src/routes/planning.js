@@ -1,4 +1,5 @@
 import { isBudgetColor, isBudgetImage } from '../../public/budgetLooks.js';
+import { isGoalImage } from '../../public/goalLooks.js';
 import { requireOwner } from '../auth.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { cleanText, isValidIsoDate, roundMoney } from '../validators.js';
@@ -18,28 +19,59 @@ function parseCategories(raw) {
   return ['ALL'];
 }
 
+// Picture and card color: null when never chosen, '' for no picture
+function readLook(body, isKnownImage) {
+  const image = body.image ?? null;
+  const color = body.color ?? null;
+  if (image !== null && image !== '' && !isKnownImage(image)) {
+    return { error: 'Choose a picture from the list, or no picture.' };
+  }
+  if (color !== null && !isBudgetColor(color)) {
+    return { error: 'Choose a card color from the list.' };
+  }
+  return { image, color };
+}
+
 function readBudgetFields(body) {
   const name = cleanText(body.name, 80);
   const limitPhp = roundMoney(body.limit_php);
   if (!name || !Number.isFinite(limitPhp) || limitPhp <= 0) {
     return { error: 'Budget name and positive limit amount are required.' };
   }
-  const image = body.image ?? null;
-  if (image !== null && image !== '' && !isBudgetImage(image)) {
-    return { error: 'Choose a budget picture from the list, or no picture.' };
-  }
-  const color = body.color ?? null;
-  if (color !== null && !isBudgetColor(color)) {
-    return { error: 'Choose a budget color from the list.' };
-  }
+  const look = readLook(body, isBudgetImage);
+  if (look.error) return look;
   return {
     values: {
       name,
       limitPhp,
       period: body.period === 'Weekly' ? 'Weekly' : 'Monthly',
       categories: parseCategories(body.categories),
-      image,
-      color
+      ...look
+    }
+  };
+}
+
+function readGoalFields(body) {
+  const name = cleanText(body.name, 80);
+  const targetPhp = roundMoney(body.target_php);
+  const targetDate = body.target_date ? cleanText(body.target_date, 20) : null;
+  if (!name || !Number.isFinite(targetPhp) || targetPhp <= 0) {
+    return { error: 'Goal name and positive target amount are required.' };
+  }
+  if (targetDate && !isValidIsoDate(targetDate)) {
+    return { error: 'Invalid target date.' };
+  }
+  const look = readLook(body, isGoalImage);
+  if (look.error) return look;
+  return {
+    values: {
+      name,
+      targetPhp,
+      targetDate,
+      categories: parseCategories(body.categories),
+      manualSaved: Number.isFinite(Number(body.manual_saved_php)) ? roundMoney(Math.max(0, Number(body.manual_saved_php))) : 0,
+      notes: cleanText(body.notes, 240),
+      ...look
     }
   };
 }
@@ -162,27 +194,44 @@ export function registerPlanningRoutes(router) {
   router.add('POST', '/api/owner/goals', async (ctx) => {
     if (!requireOwner(ctx)) return;
     const body = await readJsonBody(ctx.req);
-    const name = cleanText(body.name, 80);
-    const targetPhp = roundMoney(body.target_php);
-    const targetDate = body.target_date ? cleanText(body.target_date, 20) : null;
-    const categories = parseCategories(body.categories);
-    const manualSaved = Number.isFinite(Number(body.manual_saved_php)) ? roundMoney(Math.max(0, Number(body.manual_saved_php))) : 0;
-    const notes = cleanText(body.notes, 240);
-
-    if (!name || !Number.isFinite(targetPhp) || targetPhp <= 0) {
-      return sendError(ctx.res, 400, 'Goal name and positive target amount are required.');
-    }
-    if (targetDate && !isValidIsoDate(targetDate)) {
-      return sendError(ctx.res, 400, 'Invalid target date.');
-    }
+    const { error, values } = readGoalFields(body);
+    if (error) return sendError(ctx.res, 400, error);
 
     const res = ctx.db.prepare(`
-      INSERT INTO owner_goals (owner_id, name, target_php, target_date, categories_json, manual_saved_php, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(ctx.user.id, name, targetPhp, targetDate, JSON.stringify(categories), manualSaved, notes, new Date().toISOString());
+      INSERT INTO owner_goals (owner_id, name, target_php, target_date, categories_json, manual_saved_php, notes, image, color, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(
+      ctx.user.id, values.name, values.targetPhp, values.targetDate, JSON.stringify(values.categories),
+      values.manualSaved, values.notes, values.image, values.color, new Date().toISOString()
+    );
 
     const row = ctx.db.prepare('SELECT * FROM owner_goals WHERE id = ?').get(res.lastInsertRowid);
     sendJson(ctx.res, 201, { goal: { ...row, categories: parseCategories(row.categories_json) } });
+  });
+
+  router.add('PATCH', '/api/owner/goals/:id', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const id = Number(ctx.params.id);
+    const existing = ctx.db.prepare('SELECT * FROM owner_goals WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    if (!existing) return sendError(ctx.res, 404, 'Goal not found.');
+    const body = await readJsonBody(ctx.req);
+    const { error, values } = readGoalFields({
+      ...existing,
+      categories: parseCategories(existing.categories_json),
+      ...body
+    });
+    if (error) return sendError(ctx.res, 400, error);
+
+    ctx.db.prepare(`
+      UPDATE owner_goals
+      SET name = ?, target_php = ?, target_date = ?, categories_json = ?, manual_saved_php = ?, notes = ?, image = ?, color = ?
+      WHERE id = ? AND owner_id = ?
+    `).run(
+      values.name, values.targetPhp, values.targetDate, JSON.stringify(values.categories),
+      values.manualSaved, values.notes, values.image, values.color, id, ctx.user.id
+    );
+    const row = ctx.db.prepare('SELECT * FROM owner_goals WHERE id = ?').get(id);
+    sendJson(ctx.res, 200, { goal: { ...row, categories: parseCategories(row.categories_json) } });
   });
 
   router.add('PATCH', '/api/owner/goals/:id/contribute', async (ctx) => {
