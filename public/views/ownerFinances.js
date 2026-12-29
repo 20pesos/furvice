@@ -618,8 +618,14 @@ const ICO = {
   arrow: '<svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6h12M8.5 1.5 13 6l-4.5 4.5"/></svg>',
   sparkle: '<svg width="14" height="15" viewBox="0 0 14 15" fill="currentColor" aria-hidden="true"><path d="M9 3.2Q9.7 8 13.2 9 9.7 10 9 14.8 8.3 10 4.8 9 8.3 8 9 3.2Z"/><path d="M3 .4Q3.4 2.8 5.2 3.3 3.4 3.8 3 6.2 2.6 3.8.8 3.3 2.6 2.8 3 .4Z" opacity=".75"/></svg>',
   seal: '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="#CB9549" d="m12 .8 2.7 2 3.3-.4 1.3 3.1 3.1 1.3-.4 3.3 2 2.7-2 2.7.4 3.3-3.1 1.3-1.3 3.1-3.3-.4-2.7 2-2.7-2-3.3.4-1.3-3.1-3.1-1.3.4-3.3-2-2.7 2-2.7-.4-3.3 3.1-1.3L6 2.4l3.3.4z"/><path d="m8 12.2 2.8 2.8 5.2-5.6" fill="none" stroke="#FFF9EC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
-  catface: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#D9A05B" d="M3.2 2.6C3.2 1.3 4.6.8 5.5 1.7L8.7 4.7h6.6l3.2-3c.9-.9 2.3-.4 2.3.9v7.6c1 1.3 1.5 2.9 1.5 4.6 0 5-4.2 7.7-10.3 7.7S1.7 19.8 1.7 14.8c0-1.7.5-3.3 1.5-4.6z"/><g fill="#7A4E22"><ellipse cx="7.9" cy="13" rx="1.5" ry="1.9"/><ellipse cx="16.1" cy="13" rx="1.5" ry="1.9"/><ellipse cx="12" cy="16.8" rx="1.5" ry="1"/></g></svg>'
+  catface: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#D9A05B" d="M3.2 2.6C3.2 1.3 4.6.8 5.5 1.7L8.7 4.7h6.6l3.2-3c.9-.9 2.3-.4 2.3.9v7.6c1 1.3 1.5 2.9 1.5 4.6 0 5-4.2 7.7-10.3 7.7S1.7 19.8 1.7 14.8c0-1.7.5-3.3 1.5-4.6z"/><g fill="#7A4E22"><ellipse cx="7.9" cy="13" rx="1.5" ry="1.9"/><ellipse cx="16.1" cy="13" rx="1.5" ry="1.9"/><ellipse cx="12" cy="16.8" rx="1.5" ry="1"/></g></svg>',
+  goldcat: '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path fill="#F9D574" stroke="#D6A24A" stroke-width=".7" d="M1.2 1.6C1.2.7 2 .4 2.7.9l3.4 2.5h5.8L15.3.9c.7-.5 1.5-.2 1.5.7v6.2c.5 1 .8 2 .8 3.1 0 4.2-3.6 6.3-8.6 6.3S.4 15.1.4 10.9c0-1.1.3-2.1.8-3.1z"/><path fill="#B98434" d="M1.8 1.9 5.4 4.4 1.9 6.7ZM16.2 1.9 12.6 4.4l3.5 2.3Z"/><g fill="#8A6018"><ellipse cx="5.5" cy="10.2" rx="1.2" ry="1.6"/><ellipse cx="12.5" cy="10.2" rx="1.2" ry="1.6"/></g><path fill="#B07A34" d="M7.9 12.7h2.2L9 13.9Z"/><path fill="none" stroke="#B07A34" stroke-width=".8" stroke-linecap="round" d="M7 14.7c.8.7 1.5.5 2-.3.5.8 1.2 1 2 .3"/></svg>',
+  goldstars: '<svg width="16" height="17" viewBox="0 0 16 17" fill="#EBCF77" aria-hidden="true"><path d="M10.2 2.2Q10.9 8.3 15.6 9.3 10.9 10.3 10.2 16.3 9.5 10.3 4.8 9.3 9.5 8.3 10.2 2.2Z"/><path d="M2.7.7Q3 3.4 5.2 3.9 3 4.4 2.7 7.1 2.4 4.4.2 3.9 2.4 3.4 2.7.7Z" opacity=".8"/><path d="M4 11.3Q4.2 12.9 5.6 13.2 4.2 13.5 4 15.1 3.8 13.5 2.4 13.2 3.8 12.9 4 11.3Z" opacity=".7"/></svg>',
+  okdot: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="#3E9468"/><path d="m3.9 7.2 2.2 2.2 4-4.3" fill="none" stroke="#F1FAF3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  trophy: '<svg width="13" height="15" viewBox="0 0 13 15" aria-hidden="true"><path d="M3 1.8H1.1c-.2 2.7 1 4.1 2.7 4.3M10 1.8h1.9c.2 2.7-1 4.1-2.7 4.3" fill="none" stroke="#B5862F" stroke-width="1.3"/><path d="M2.8.6h7.4c.1 4.3-.9 7.5-3.7 7.9C3.7 8.1 2.7 4.9 2.8.6Z" fill="#D59A35"/><path d="M4.2 1.5c0 2.7.4 4.5 1.3 5.6" fill="none" stroke="#F2CC72" stroke-width="1" stroke-linecap="round"/><path d="M5.8 8.3h1.4l.7 3.3H5.1Z" fill="#8A6018"/><path d="M3.2 11.4h6.6l.6 2.9H2.6Z" fill="#7A5414"/></svg>'
 };
+const BAR_PAW = '<svg width="16" height="15" viewBox="0 0 20 19" fill="currentColor" aria-hidden="true"><path d="M2.2 13.6C1.2 10.6 4 7.3 7.4 7.5c3.3.2 5.3 3 4.9 6-.3 2.3-1.7 4-3.6 3.6-2.2-.5-5.5-.9-6.5-3.5Z"/><g stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="m1.7 3.9.6 1.5M5.2 1.6l.6 2.5M9.1.9 9 3.3M13.4 1.9l-1 2.4M16.2 5.4l-1.7 1M17 9.7l-1.5.3"/></g></svg>';
+const pawPrints = `<svg class="lit-prints" width="17" height="16" viewBox="0 0 38 36" fill="currentColor" aria-hidden="true"><g transform="translate(-1 -1) rotate(-14 11 11) scale(.88)">${PAW}</g><g transform="translate(17 14) rotate(16 11 11) scale(.88)">${PAW}</g></svg>`;
 
 function renderCategorySvg(items) {
   if (!items || items.length === 0) {
@@ -755,40 +761,63 @@ function renderCashFlowSvg(buckets) {
   `;
 }
 
-function renderLitterComparisonSvg(litters) {
-  if (!litters || litters.length === 0) {
-    return '<p class="muted">No litters recorded yet.</p>';
+// Each litter keeps the same cat drawing wherever it appears, whatever the sort order
+function litterFace(litter, litters) {
+  const ids = litters.map((l) => Number(l.litter_id ?? l.id)).sort((a, b) => a - b);
+  const isFold = ids.indexOf(Number(litter.litter_id ?? litter.id)) % 2 === 0;
+  return `/assets/illustrations/litter-cat-${isFold ? 'fold' : 'grey'}.svg`;
+}
+
+function litterRoi(l) {
+  return l.total_costs_php > 0
+    ? Math.round((l.net_profit_php / l.total_costs_php) * 100)
+    : (l.earnings_php > 0 ? 100 : 0);
+}
+
+const kittenCount = (n) => `${n} kitten${n === 1 ? '' : 's'}`;
+const signedPhp = (n) => `${n > 0 ? '+' : ''}${esc(formatPhp(n))}`;
+const signedPct = (n) => `${n > 0 ? '+' : ''}${n}%`;
+const perKitten = (total, n) => (n > 0 ? `${esc(formatPhp(total / n).replace(/\.00$/, ''))} / kitten` : 'No kittens yet');
+
+function renderLitterComparison(litters) {
+  if (litters.length === 0) {
+    return '<p class="lit-empty">No litters recorded yet.</p>';
   }
   const maxVal = Math.max(...litters.flatMap((l) => [l.total_costs_php || 0, l.earnings_php || 0]), 100);
-  const rowH = 56;
-  const width = 680;
-  const height = litters.length * rowH + 34;
-  const labelW = 175;
-  const barMaxW = 360;
+  const bar = (value, cls, delay, inner = '') => (value > 0
+    ? `<span class="lit-bar ${cls} svg-bar-h" style="--share:${(value / maxVal).toFixed(4)}; animation-delay:${delay}ms">${inner}</span>`
+    : '<span class="lit-bar is-empty"></span>');
 
   return `
-    <svg viewBox="0 0 ${width} ${height}" style="display:block; width:100%; height:auto;" role="img" aria-label="Per-litter costs versus earnings">
-      <rect x="${labelW}" y="2" width="12" height="12" fill="#2D6A4F" rx="1" />
-      <text x="${labelW + 18}" y="13" font-size="12.5" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">Verified Earnings</text>
-      <rect x="${labelW + 148}" y="2" width="12" height="12" fill="#AE5932" rx="1" />
-      <text x="${labelW + 166}" y="13" font-size="12.5" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">Total Costs</text>
+    <div class="lit-rows">
       ${litters.map((l, idx) => {
-        const y = idx * rowH + 30;
-        const earnW = l.earnings_php > 0 ? Math.max(6, Math.round((l.earnings_php / maxVal) * barMaxW)) : 0;
-        const costW = l.total_costs_php > 0 ? Math.max(6, Math.round((l.total_costs_php / maxVal) * barMaxW)) : 0;
+        const tone = l.net_profit_php >= 0 ? 'is-pos' : 'is-neg';
         return `
-          <g class="litter-chart-row" data-lid="${l.litter_id ?? l.id}" style="cursor:pointer;">
-            <title>${esc(l.litter_name)} — click for cost &amp; kitten breakdown</title>
-            <text x="0" y="${y + 15}" font-size="13.5" font-weight="600" fill="#141413" font-family="Plus Jakarta Sans, sans-serif">${esc(l.litter_name.slice(0, 22))}</text>
-            <text x="0" y="${y + 32}" font-size="11.5" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">${l.cat_count} kitten${l.cat_count === 1 ? '' : 's'} &middot; ${esc(l.litter_date)}</text>
-            <rect class="svg-bar-h" style="animation-delay:${idx * 50}ms" x="${labelW}" y="${y + 2}" width="${earnW}" height="14" fill="#2D6A4F" rx="1" />
-            <text x="${labelW + earnW + 8}" y="${y + 13}" font-size="12" font-weight="600" fill="#2D6A4F" font-family="Plus Jakarta Sans, sans-serif">${esc(formatPhp(l.earnings_php))}</text>
-            <rect class="svg-bar-h" style="animation-delay:${idx * 50 + 30}ms" x="${labelW}" y="${y + 21}" width="${costW}" height="14" fill="#AE5932" rx="1" />
-            <text x="${labelW + costW + 8}" y="${y + 32}" font-size="12" fill="#AE5932" font-family="Plus Jakarta Sans, sans-serif">${esc(formatPhp(l.total_costs_php))}</text>
-          </g>
+          <div class="litter-chart-row lit-row" data-lid="${l.litter_id ?? l.id}" title="${esc(l.litter_name)} — click for cost &amp; kitten breakdown">
+            <div class="lit-who">
+              <img src="${litterFace(l, litters)}" alt="">
+              <div>
+                <div class="lit-name">${esc(l.litter_name)}</div>
+                <div class="lit-meta">${kittenCount(l.cat_count)} &middot; ${esc(l.parent_breeds)} &middot; <span class="lit-date">${esc(formatDisplayDate(l.litter_date))}</span></div>
+              </div>
+            </div>
+            <div class="lit-bars">
+              <div class="lit-bar-line">
+                ${bar(l.earnings_php, 'is-earned', idx * 50, l.earnings_php / maxVal > 0.12 ? BAR_PAW : '')}
+                <span>${esc(formatPhp(l.earnings_php))}</span>
+                ${l.earnings_php > 0 ? '' : '<span class="lit-pending">Pending Sales</span>'}
+              </div>
+              <div class="lit-bar-line">
+                ${bar(l.total_costs_php, 'is-cost', idx * 50 + 30)}
+                <span>${esc(formatPhp(l.total_costs_php))}</span>
+              </div>
+            </div>
+            <div class="lit-net ${tone}">${signedPhp(l.net_profit_php)}<small>net</small></div>
+            <div class="lit-roi ${tone}">${signedPct(litterRoi(l))}<small>ROI</small></div>
+          </div>
         `;
       }).join('')}
-    </svg>
+    </div>
   `;
 }
 
@@ -882,9 +911,10 @@ export async function renderOwnerFinances({ root }) {
     const totalLitterCats = profLitters.reduce((s, l) => s + Number(l.cat_count || 0), 0);
     const avgCostPerKitten = totalLitterCats > 0 ? totalLitterCosts / totalLitterCats : 0;
     const overallLitterRoi = totalLitterCosts > 0 ? Math.round(((totalLitterEarnings - totalLitterCosts) / totalLitterCosts) * 100) : 0;
-    const topLitter = profLitters.length > 0
-      ? [...profLitters].sort((a, b) => b.net_profit_php - a.net_profit_php)[0]
-      : null;
+    // Best net profit first, so the top performer leads the chart and the table
+    const rankedLitters = [...profLitters].sort((a, b) => b.net_profit_php - a.net_profit_php);
+    const topLitter = rankedLitters[0] || null;
+    const hasTopProfit = topLitter !== null && topLitter.net_profit_php > 0;
 
     const recentThree = cachedTransactions.filter((t) => !t.is_void).slice(0, 3);
 
@@ -1025,85 +1055,113 @@ export async function renderOwnerFinances({ root }) {
         ` : ''}
 
         ${activeSubView === 'litters' ? `
-          <div class="kpi-strip kpi-strip-3" style="border-bottom:1px solid var(--border-hairline);">
-            <div class="kpi-cell">
-              <div class="kpi-label">Top Performing Litter</div>
-              <div class="kpi-value" style="font-size:22px;">${topLitter ? esc(topLitter.litter_name) : '—'}</div>
-              <div class="kpi-sub ${topLitter && topLitter.net_profit_php < 0 ? 'negative' : 'positive'}">${topLitter ? `Net ${esc(formatPhp(topLitter.net_profit_php))}` : 'No litters yet'}</div>
+          <div class="lit-view">
+            <div class="lit-stats">
+              <div class="lit-stat">
+                <div class="lit-art ${hasTopProfit ? 'has-medal' : ''}">
+                  <img src="${topLitter ? litterFace(topLitter, profLitters) : '/assets/illustrations/litter-cat-fold.svg'}" alt="">
+                  ${hasTopProfit ? '<img src="/assets/illustrations/litter-medal.svg" alt="">' : ''}
+                </div>
+                <div class="lit-stat-text">
+                  <div class="lit-label">${pawIcon(17)}Top Performing Litter</div>
+                  <div class="lit-value">${topLitter ? esc(topLitter.litter_name) : '—'}</div>
+                  <div class="lit-sub">
+                    ${topLitter ? `<span>Net <strong class="${topLitter.net_profit_php < 0 ? 'is-neg' : ''}">${esc(formatPhp(topLitter.net_profit_php))}</strong></span>` : 'No litters yet'}
+                    ${hasTopProfit ? `<span class="lit-pill">${ICO.okdot}Top Profit</span>` : ''}
+                  </div>
+                </div>
+              </div>
+              <div class="lit-stat">
+                <div class="lit-art"><img src="/assets/illustrations/litter-scale-cat.svg" alt=""></div>
+                <div class="lit-stat-text">
+                  <div class="lit-label">${ICO.goldcat}Avg Cost per Kitten</div>
+                  <div class="lit-value">${esc(formatPhp(avgCostPerKitten))}</div>
+                  <div class="lit-sub">Across ${totalLitterCats} litter kitten${totalLitterCats === 1 ? '' : 's'} total ${pawPrints}</div>
+                </div>
+              </div>
+              <div class="lit-stat">
+                <div class="lit-art"><img src="/assets/illustrations/litter-stretch-cat.svg" alt=""></div>
+                <div class="lit-stat-text">
+                  <div class="lit-label">${ICO.goldstars}Overall Litter ROI</div>
+                  <div class="lit-value ${overallLitterRoi < 0 ? 'is-neg' : 'is-pos'}">${overallLitterRoi >= 0 ? '+' : ''}${overallLitterRoi}%</div>
+                  <div class="lit-sub"><span>Earned <strong>${esc(formatPhp(totalLitterEarnings))}</strong> on <strong>${esc(formatPhp(totalLitterCosts))}</strong> cost</span></div>
+                </div>
+              </div>
             </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">Avg Cost per Kitten</div>
-              <div class="kpi-value">${esc(formatPhp(avgCostPerKitten))}</div>
-              <div class="kpi-sub">Across ${totalLitterCats} litter kitten${totalLitterCats === 1 ? '' : 's'}</div>
-            </div>
-            <div class="kpi-cell">
-              <div class="kpi-label">Overall Litter ROI</div>
-              <div class="kpi-value ${overallLitterRoi < 0 ? 'negative' : 'positive'}">${overallLitterRoi >= 0 ? '+' : ''}${overallLitterRoi}%</div>
-              <div class="kpi-sub">Earned ${esc(formatPhp(totalLitterEarnings))} on ${esc(formatPhp(totalLitterCosts))} cost</div>
-            </div>
-          </div>
 
-          <section style="padding:30px 0; border-bottom:1px solid var(--border-hairline);">
-            <h2 class="editorial-col-title" style="margin-bottom:4px;">Earnings vs. Total Costs by Litter</h2>
-            <p class="muted" style="font-size:13.5px; margin-bottom:18px;">Click any litter below to inspect its category spending and per-kitten cost vs. price.</p>
-            ${renderLitterComparisonSvg(profLitters)}
-          </section>
+            <section class="lit-card lit-chart">
+              <div class="lit-head">
+                <div>
+                  <h2 class="lit-title">Earnings vs. Total Costs by Litter</h2>
+                  <p>Comparing total verified revenue against care and breeding expenses across litters.</p>
+                </div>
+                <div class="lit-legend">
+                  <span><i class="is-earned"></i>Verified Earnings</span>
+                  <span><i class="is-cost"></i>Total Costs</span>
+                </div>
+              </div>
+              ${renderLitterComparison(rankedLitters)}
+            </section>
 
-          <section style="padding:28px 0;">
-            <h2 class="editorial-col-title" style="margin-bottom:14px;">Detailed Breakdown</h2>
-            <div class="mobile-scroll-hint">Swipe horizontally to view all columns.</div>
-            <div class="table-wrap">
-              <table>
-                <thead>
-                  <tr>
-                    <th>Litter</th>
-                    <th class="num-col">Kittens</th>
-                    <th class="num-col">Total Costs</th>
-                    <th class="num-col">Earnings</th>
-                    <th class="num-col">Net Profit</th>
-                    <th>Status / ROI</th>
-                    <th></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  ${profLitters.map((l) => {
-                    const roi = l.total_costs_php > 0
-                      ? Math.round((l.net_profit_php / l.total_costs_php) * 100)
-                      : (l.earnings_php > 0 ? 100 : 0);
-                    const barPct = Math.min(100, Math.max(6, Math.abs(roi)));
-                    const isPos = l.net_profit_php >= 0;
-                    const toBreakEven = !isPos ? Math.abs(l.net_profit_php) : 0;
-                    return `
-                      <tr class="litter-detail-row" data-lid="${l.litter_id ?? l.id}" style="cursor:pointer;">
-                        <td>
-                          <strong>${esc(l.litter_name)}</strong>
-                          <div class="muted" style="font-size:12px;">${esc(l.parent_breeds)} &middot; ${esc(l.litter_date)}</div>
-                        </td>
-                        <td class="num-col">${l.cat_count}</td>
-                        <td class="num-col">${esc(formatPhp(l.total_costs_php))}</td>
-                        <td class="num-col">${esc(formatPhp(l.earnings_php))}</td>
-                        <td class="num-col ${isPos ? 'positive' : 'negative'}"><strong>${esc(formatPhp(l.net_profit_php))}</strong></td>
-                        <td style="min-width:170px;">
-                          <div class="roi-cell">
-                            <div class="roi-track">
-                              <div class="roi-fill ${isPos ? 'positive' : 'negative'}" style="width:${barPct}%;"></div>
+            <section class="lit-card lit-breakdown">
+              <div class="lit-head">
+                <h2 class="lit-title">Detailed Breakdown</h2>
+                <span class="lit-total">${profLitters.length} litter${profLitters.length === 1 ? '' : 's'} total</span>
+              </div>
+              <div class="mobile-scroll-hint">Swipe horizontally to view all columns.</div>
+              <div class="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>Litter</th>
+                      <th>Kittens</th>
+                      <th>Total Costs</th>
+                      <th>Earnings</th>
+                      <th>Net Profit &amp; ROI</th>
+                      <th>Actions</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    ${rankedLitters.map((l) => {
+                      const isPos = l.net_profit_php >= 0;
+                      return `
+                        <tr class="litter-detail-row" data-lid="${l.litter_id ?? l.id}" style="cursor:pointer;">
+                          <td>
+                            <div class="lit-who">
+                              <img src="${litterFace(l, profLitters)}" alt="">
+                              <div>
+                                <div class="lit-name">${esc(l.litter_name)}</div>
+                                <div class="lit-meta">${esc(l.parent_breeds)} &middot; <span class="lit-date">${esc(l.litter_date)}</span></div>
+                                ${hasTopProfit && l === topLitter ? `<span class="lit-pill">${ICO.trophy}Top Profit</span>` : ''}
+                              </div>
                             </div>
-                            <span class="tabular ${isPos ? 'positive' : 'negative'}" style="font-size:12px; font-weight:600;">${roi >= 0 ? '+' : ''}${roi}%</span>
-                          </div>
-                          <div class="muted tabular" style="font-size:11.5px; margin-top:3px;">
-                            ${isPos ? 'Profitable' : `${esc(formatPhp(toBreakEven))} to break even`}
-                          </div>
-                        </td>
-                        <td>
-                          <button type="button" class="btn btn-quiet btn-sm open-litter-detail-btn" data-lid="${l.litter_id ?? l.id}">Inspect &rarr;</button>
-                        </td>
-                      </tr>
-                    `;
-                  }).join('') || '<tr><td colspan="7" class="muted">No litters recorded yet.</td></tr>'}
-                </tbody>
-              </table>
-            </div>
-          </section>
+                          </td>
+                          <td>
+                            <span class="lit-num">${kittenCount(l.cat_count)}</span>
+                            <span class="lit-paw-row">${pawPrints.repeat(Math.min(l.cat_count, 10))}</span>
+                          </td>
+                          <td><span class="lit-num">${esc(formatPhp(l.total_costs_php))}</span>${perKitten(l.total_costs_php, l.cat_count)}</td>
+                          <td><span class="lit-num">${esc(formatPhp(l.earnings_php))}</span>${l.earnings_php > 0 ? perKitten(l.earnings_php, l.cat_count) : 'Pending sales'}</td>
+                          <td>
+                            <span class="lit-num ${isPos ? 'is-pos' : 'is-neg'}">${signedPhp(l.net_profit_php)}</span>
+                            ${isPos ? `<span class="lit-pill">${signedPct(litterRoi(l))} ROI</span>` : `${esc(formatPhp(Math.abs(l.net_profit_php)))} to break even`}
+                          </td>
+                          <td>
+                            <button type="button" class="btn btn-quiet btn-sm open-litter-detail-btn" data-lid="${l.litter_id ?? l.id}">Inspect ${ICO.arrow}</button>
+                          </td>
+                        </tr>
+                      `;
+                    }).join('') || '<tr><td colspan="6">No litters recorded yet.</td></tr>'}
+                  </tbody>
+                </table>
+              </div>
+              <div class="lit-recent">
+                <span class="lit-label">${pawIcon(17)}Recent Activity</span>
+                ${recentThree.map((t) => `<span class="lit-recent-chip">${esc(t.category)} &middot; ${esc(formatPhp(t.amount_php))}</span>`).join('')}
+                <button type="button" class="btn-text-link" id="btn-litters-jump-tx">View all ${cachedTransactions.length} transactions ${ICO.arrow}</button>
+              </div>
+            </section>
+          </div>
         ` : ''}
 
         ${activeSubView === 'transactions' ? `
@@ -2431,6 +2489,11 @@ export async function renderOwnerFinances({ root }) {
           openLitterDetail(btn.dataset.lid);
         });
       });
+      document.getElementById('btn-litters-jump-tx').addEventListener('click', () => {
+        cameFromOverviewDrilldown = false;
+        activeSubView = 'transactions';
+        loadAndRender();
+      });
     }
 
     // Transactions view bindings
@@ -2505,7 +2568,7 @@ export async function renderOwnerFinances({ root }) {
       lastRenderedBalance = bal;
     }
 
-    const activeSection = root.querySelector('.editorial-analytics-split, .kpi-strip, #ledger-tbody');
+    const activeSection = root.querySelector('.editorial-analytics-split, .lit-view, .kpi-strip, #ledger-tbody');
     if (activeSection) {
       animateEntrance(activeSection, { y: 10, duration: 260 });
     }
