@@ -140,20 +140,13 @@ export function renderPrivateLanding({ root, state }) {
         </div>
       </div>
 
-      <div class="cat-wall-bottom-left">
-        <button type="button" id="btn-toggle-wall-motion" class="cat-wall-mini-pill" aria-pressed="false">
-          <span id="wall-motion-icon" aria-hidden="true">&#10074;&#10074;</span>
-          <span id="wall-motion-label">Pause motion</span>
-        </button>
-      </div>
-
       <button type="button" id="btn-scroll-features" class="cat-wall-scroll-cue">
         <span>Explore features</span>
         <span aria-hidden="true">&darr;</span>
       </button>
     </section>
 
-    <!-- CHAPTER 1: Full-Bleed Warm Alabaster + Cropped Desktop Panel at the Fold + Auto-Cycling Stepper -->
+    <!-- CHAPTER 1: Full-Bleed Warm Alabaster + Giant Sitting Maine Coon on the Seam -->
     <section class="fold-ch1" id="landing-features">
       <div class="container">
         <div class="fold-ch1-grid">
@@ -165,31 +158,17 @@ export function renderPrivateLanding({ root, state }) {
             <p class="fold-big-lead">
               Log wet food, litter, and vet care in seconds. Split shared costs across active kittens automatically and see real net profit per litter without touching a formula.
             </p>
-          </div>
-
-          <div class="fold-phone-col" data-reveal>
-            <div class="fold-desktop-shell">
-              <div class="fold-desktop-bar">
-                <div class="fold-desktop-dots" aria-hidden="true"><span></span><span></span><span></span></div>
-                <span class="fold-desktop-tab" id="fold-phone-label">Cattery Cash Flow</span>
-                <span style="width:32px;"></span>
-              </div>
-              <div class="fold-phone-screen">
-                <div class="fold-phone-chart" id="fold-phone-chart"></div>
-                <div class="fold-phone-pills" id="fold-phone-pills"></div>
-                <div class="fold-phone-card">
-                  <div class="fold-phone-card-sub" id="fold-phone-sub">Hannya Cattery · Available Balance</div>
-                  <div class="fold-phone-card-val" id="fold-phone-val">₱14,000.00</div>
-                </div>
-              </div>
+            <div class="fold-ch1-highlights">
+              <span>1-Click Expense Splits</span>
+              <span class="fold-ch1-dot">&middot;</span>
+              <span>Per-Litter Net Profit</span>
+              <span class="fold-ch1-dot">&middot;</span>
+              <span>Live Cash Flow</span>
             </div>
           </div>
 
-          <div class="fold-steps-col" data-reveal>
-            <button type="button" class="fold-step-btn active" data-fold-step="0">Live balance &amp; cash flow trends at a glance.</button>
-            <button type="button" class="fold-step-btn" data-fold-step="1">1-click presets split shared costs per cat.</button>
-            <button type="button" class="fold-step-btn" data-fold-step="2">Exact rearing cost &amp; profit per litter.</button>
-            <button type="button" id="fold-step-pause" class="fold-pause-pill">Pause</button>
+          <div class="fold-giant-cat-col" data-reveal>
+            <img src="/assets/hero-cats/maine-coon-cutout.png" alt="Maine Coon sitting calmly" class="fold-giant-cat" />
           </div>
         </div>
       </div>
@@ -258,28 +237,35 @@ export function renderPrivateLanding({ root, state }) {
       </div>
     </section>
 
-    <!-- CHAPTER 3: Airy Warm Alabaster Closing Stage -->
+    <!-- CHAPTER 3: Airy Warm Alabaster Closing Stage with Giant Sleeping Kitten -->
     <section class="fold-ch3">
-      <div class="container" data-reveal>
-        <div class="fold-ch3-metrics">
-          <div class="fold-ch3-metric">
-            <strong>Zero Spreadsheets</strong>
-            <span>Shared costs &amp; profits synced live</span>
+      <div class="container">
+        <div class="fold-ch3-grid">
+          <div class="fold-sleep-cat-col" data-reveal>
+            <img src="/assets/hero-cats/sleeping-cat-cutout.png" alt="Ginger kitten peacefully sleeping in a terracotta bowl" class="fold-sleep-cat" />
           </div>
-          <div class="fold-ch3-metric">
-            <strong>90-Day Safeguards</strong>
-            <span>Automatic rehoming age checks</span>
+          <div class="fold-ch3-copy" data-reveal>
+            <div class="fold-ch3-metrics">
+              <div class="fold-ch3-metric">
+                <strong>Zero Spreadsheets</strong>
+                <span>Costs &amp; profits synced live</span>
+              </div>
+              <div class="fold-ch3-metric">
+                <strong>90-Day Safeguards</strong>
+                <span>Rehoming age checks</span>
+              </div>
+              <div class="fold-ch3-metric">
+                <strong>Private Pricing</strong>
+                <span>Hidden on buyer cards</span>
+              </div>
+            </div>
+            <h2 class="fold-ch3-title">Built for boutique catteries.</h2>
+            <p class="fold-ch3-sub">Open Hannya Cattery's live workspace to manage finances, collectible litter shelves, and handover bookings.</p>
+            <div style="display:flex; gap:12px; flex-wrap:wrap;">
+              <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary">${primaryLabel} &rarr;</a>
+              <a href="/terms" data-link="/terms" class="btn btn-outline">Meetup &amp; Delivery Terms</a>
+            </div>
           </div>
-          <div class="fold-ch3-metric">
-            <strong>Private Pricing</strong>
-            <span>Buyer cards hide costs &amp; notes</span>
-          </div>
-        </div>
-        <h2 class="fold-ch3-title">Built for boutique catteries.</h2>
-        <p class="fold-ch3-sub">Open Hannya Cattery's live workspace to manage finances, collectible litter shelves, and handover bookings.</p>
-        <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
-          <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary">${primaryLabel} &rarr;</a>
-          <a href="/terms" data-link="/terms" class="btn btn-outline">Meetup &amp; Delivery Terms</a>
         </div>
       </div>
     </section>
@@ -291,41 +277,94 @@ export function renderPrivateLanding({ root, state }) {
 
   const stageEl = document.getElementById('cat-wall-stage');
   const gridEl = document.getElementById('cat-wall-grid');
-  const toggleBtn = document.getElementById('btn-toggle-wall-motion');
-  const iconEl = document.getElementById('wall-motion-icon');
-  const labelEl = document.getElementById('wall-motion-label');
 
-  const tracks = [...stageEl.querySelectorAll('.cat-wall-track')].map((el) => ({
+  // Position columns statically with balanced staggered vertical offsets
+  const tracks = [...stageEl.querySelectorAll('.cat-wall-track')].map((el, idx) => ({
     el,
     firstSet: el.querySelector('.cat-wall-set'),
-    dir: Number(el.dataset.dir) || -1,
-    speed: Number(el.dataset.speed) || 24,
-    offset: 0,
-    initialized: false
+    baseRatio: idx % 2 === 0 ? -0.18 : -0.32
   }));
 
-  let isPaused = false;
-  let lastTs = 0;
+  function alignColumns() {
+    for (const t of tracks) {
+      const setH = t.firstSet ? t.firstSet.offsetHeight : 0;
+      if (setH > 0) {
+        t.el.style.transform = `translate3d(0, ${(setH * t.baseRatio).toFixed(1)}px, 0)`;
+      }
+    }
+  }
+  alignColumns();
 
-  let targetX = 0;
-  let targetY = 0;
-  let curX = 0;
-  let curY = 0;
+  // Polaroid Table interaction: organic resting angles, smooth straighten & lift under cursor
+  const POLAROID_ANGLES = [-4.2, 3.4, -2.8, 4.6, -3.6, 2.9, -4.8, 3.8, -2.4, 4.1, -3.2, 3.5];
+  const tiles = [...stageEl.querySelectorAll('.cat-wall-tile')].map((el, idx) => ({
+    el,
+    isCutout: el.classList.contains('cat-tile-cutout'),
+    baseRot: POLAROID_ANGLES[idx % POLAROID_ANGLES.length],
+    cx: 0,
+    cy: 0,
+    rot: POLAROID_ANGLES[idx % POLAROID_ANGLES.length],
+    sc: 1,
+    ty: 0
+  }));
+
+  function measureTiles() {
+    for (const t of tiles) {
+      t.el.style.transform = 'none';
+    }
+    const stageRect = stageEl.getBoundingClientRect();
+    for (const t of tiles) {
+      const r = t.el.getBoundingClientRect();
+      t.cx = r.left - stageRect.left + r.width / 2;
+      t.cy = r.top - stageRect.top + r.height / 2;
+      t.el.style.transform = `rotate(${t.baseRot}deg)`;
+    }
+  }
+
+  let measured = false;
+  let pointerActive = false;
+  let mouseX = 0;
+  let mouseY = 0;
 
   const onMouseMove = (e) => {
-    targetX = (e.clientX / window.innerWidth - 0.5) * 2;
-    targetY = (e.clientY / window.innerHeight - 0.5) * 2;
+    const rect = stageEl.getBoundingClientRect();
+    mouseX = e.clientX - rect.left;
+    mouseY = e.clientY - rect.top;
+    pointerActive = mouseY >= 0 && mouseY <= rect.height;
+    if (!measured) {
+      alignColumns();
+      measureTiles();
+      measured = true;
+    }
   };
   const onMouseLeave = () => {
-    targetX = 0;
-    targetY = 0;
+    pointerActive = false;
   };
+  const onResize = () => {
+    alignColumns();
+    measureTiles();
+    measured = true;
+  };
+
   window.addEventListener('mousemove', onMouseMove, { passive: true });
   document.addEventListener('mouseleave', onMouseLeave);
+  window.addEventListener('resize', onResize, { passive: true });
   activeWallCleanup = () => {
     window.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('mouseleave', onMouseLeave);
+    window.removeEventListener('resize', onResize);
   };
+
+  const RADIUS = 250;
+
+  // Re-measure once images finish decoding so tile centers are exact
+  window.setTimeout(() => {
+    if (document.body.contains(stageEl)) {
+      alignColumns();
+      measureTiles();
+      measured = true;
+    }
+  }, 250);
 
   function step(ts) {
     if (!document.body.contains(stageEl)) {
@@ -336,46 +375,52 @@ export function renderPrivateLanding({ root, state }) {
       activeWallRaf = null;
       return;
     }
-    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
-    lastTs = ts;
 
-    curX += (targetX - curX) * 0.05;
-    curY += (targetY - curY) * 0.05;
-    if (gridEl) {
-      const panX = (-curX * 32).toFixed(2);
-      const panY = (-curY * 20).toFixed(2);
-      gridEl.style.transform = `translate3d(${panX}px, ${panY}px, 0)`;
+    if (!measured && tracks[0]?.firstSet?.offsetHeight > 0) {
+      alignColumns();
+      measureTiles();
+      measured = true;
     }
 
-    for (const t of tracks) {
-      const setH = t.firstSet ? t.firstSet.offsetHeight : 0;
-      if (setH <= 0) continue;
-      if (!t.initialized) {
-        t.offset = t.dir > 0 ? -setH : 0;
-        t.initialized = true;
+    if (gridEl) {
+      gridEl.style.transform = 'translate3d(0, 0, 0)';
+    }
+
+    for (let i = 0; i < tiles.length; i++) {
+      const t = tiles[i];
+      let targetRot = t.baseRot;
+      let targetSc = 1;
+      let targetTy = 0;
+
+      if (pointerActive && measured) {
+        const dist = Math.hypot(t.cx - mouseX, t.cy - mouseY);
+        if (dist < RADIUS) {
+          const w = Math.pow(1 - dist / RADIUS, 1.4);
+          const wiggle = Math.sin(ts * 0.011 + i * 1.3) * 7.5 * w;
+          targetRot = t.baseRot * (1 - w) + wiggle;
+          targetSc = 1 + 0.14 * w;
+          targetTy = -14 * w;
+        }
       }
-      if (!isPaused) {
-        t.offset += t.dir * t.speed * dt;
-        if (t.dir < 0 && t.offset <= -setH) t.offset += setH;
-        if (t.dir > 0 && t.offset >= 0) t.offset -= setH;
+
+      t.rot += (targetRot - t.rot) * 0.16;
+      t.sc += (targetSc - t.sc) * 0.16;
+      t.ty += (targetTy - t.ty) * 0.16;
+
+      const lifted = t.sc > 1.03;
+      t.el.style.zIndex = lifted ? '8' : '1';
+      t.el.style.transform = `translate3d(0, ${t.ty.toFixed(2)}px, 0) rotate(${t.rot.toFixed(2)}deg) scale(${t.sc.toFixed(3)})`;
+      if (!t.isCutout) {
+        t.el.style.boxShadow = lifted
+          ? '0 16px 34px rgba(28, 25, 23, 0.18)'
+          : '0 4px 12px rgba(28, 25, 23, 0.07)';
       }
-      t.el.style.transform = `translate3d(0, ${t.offset.toFixed(2)}px, 0)`;
     }
 
     activeWallRaf = window.requestAnimationFrame(step);
   }
 
   activeWallRaf = window.requestAnimationFrame(step);
-
-  if (toggleBtn && stageEl) {
-    toggleBtn.addEventListener('click', () => {
-      isPaused = !isPaused;
-      stageEl.classList.toggle('is-paused', isPaused);
-      toggleBtn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
-      if (iconEl) iconEl.innerHTML = isPaused ? '&#9654;' : '&#10074;&#10074;';
-      if (labelEl) labelEl.textContent = isPaused ? 'Resume motion' : 'Pause motion';
-    });
-  }
 
   const scrollCueBtn = document.getElementById('btn-scroll-features');
   if (scrollCueBtn) {
@@ -394,108 +439,6 @@ export function renderPrivateLanding({ root, state }) {
       );
     }
   }
-
-  // Chapter 1 Auto-Cycling Phone Showcase (Exact Fold.money Stepper)
-  const FOLD_STEPS = [
-    {
-      label: 'Total Balance',
-      sub: 'Hannya Cattery · Available Balance',
-      val: '₱14,000.00',
-      pills: [
-        { text: 'In ₱22.5k', bg: 'rgba(167,243,208,0.16)', color: '#A7F3D0' },
-        { text: 'Out ₱8.5k', bg: 'rgba(245,194,155,0.18)', color: '#F5C29B' },
-        { text: '62% Margin', bg: 'rgba(255,255,255,0.12)', color: '#FAF9F6' }
-      ],
-      svg: `<svg viewBox="0 0 260 120" width="100%" height="120">
-        <path d="M10 92 C55 88, 82 54, 130 58 C178 62, 205 26, 250 18" fill="none" stroke="#A7F3D0" stroke-width="3.2" stroke-linecap="round"/>
-        <circle cx="250" cy="18" r="5" fill="#F5C29B"/>
-      </svg>`
-    },
-    {
-      label: '1-Click Shared Split',
-      sub: 'Wet Food · Split across 6 active cats',
-      val: '₱200.00 / cat',
-      pills: [
-        { text: 'Wet Food', bg: 'rgba(174,89,50,0.35)', color: '#FDE2D2' },
-        { text: '6 Cats', bg: 'rgba(167,243,208,0.16)', color: '#A7F3D0' },
-        { text: 'Instant', bg: 'rgba(255,255,255,0.12)', color: '#FAF9F6' }
-      ],
-      svg: `<svg viewBox="0 0 110 110" width="110" height="110" style="transform:rotate(-90deg);">
-        <circle cx="55" cy="55" r="38" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
-        <circle cx="55" cy="55" r="38" fill="none" stroke="#AE5932" stroke-width="14" stroke-dasharray="128 240"/>
-        <circle cx="55" cy="55" r="38" fill="none" stroke="#A7F3D0" stroke-width="14" stroke-dasharray="68 240" stroke-dashoffset="-132"/>
-      </svg>`
-    },
-    {
-      label: 'Per-Litter Net Profit',
-      sub: 'Spring Fold Litter · 2/3 kittens placed',
-      val: '+₱28,450.00',
-      pills: [
-        { text: 'ROI +184%', bg: 'rgba(167,243,208,0.16)', color: '#A7F3D0' },
-        { text: 'Break-even ✓', bg: 'rgba(245,194,155,0.18)', color: '#F5C29B' }
-      ],
-      svg: `<svg viewBox="0 0 220 110" width="100%" height="110">
-        <rect x="48" y="22" width="42" height="82" rx="8" fill="#A7F3D0"/>
-        <rect x="130" y="58" width="42" height="46" rx="8" fill="#AE5932"/>
-      </svg>`
-    }
-  ];
-
-  let activeFoldStep = 0;
-  let foldStepperPaused = false;
-  const phoneLabel = document.getElementById('fold-phone-label');
-  const phoneChart = document.getElementById('fold-phone-chart');
-  const phonePills = document.getElementById('fold-phone-pills');
-  const phoneSub = document.getElementById('fold-phone-sub');
-  const phoneVal = document.getElementById('fold-phone-val');
-  const stepBtns = [...root.querySelectorAll('[data-fold-step]')];
-  const pauseStepBtn = document.getElementById('fold-step-pause');
-
-  function renderFoldPhone(idx, animate = true) {
-    activeFoldStep = idx;
-    const s = FOLD_STEPS[idx];
-    stepBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
-    if (phoneLabel) phoneLabel.textContent = s.label;
-    if (phoneSub) phoneSub.textContent = s.sub;
-    if (phoneVal) phoneVal.textContent = s.val;
-    if (phoneChart) phoneChart.innerHTML = s.svg;
-    if (phonePills) {
-      phonePills.innerHTML = s.pills.map((p) => `<span class="fold-phone-pill" style="background:${p.bg}; color:${p.color};">${p.text}</span>`).join('');
-    }
-    if (animate && phoneChart && typeof phoneChart.animate === 'function') {
-      phoneChart.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-    }
-  }
-
-  stepBtns.forEach((btn) => {
-    btn.addEventListener('click', () => {
-      renderFoldPhone(Number(btn.dataset.foldStep), true);
-    });
-  });
-
-  if (pauseStepBtn) {
-    pauseStepBtn.addEventListener('click', () => {
-      foldStepperPaused = !foldStepperPaused;
-      pauseStepBtn.textContent = foldStepperPaused ? 'Resume' : 'Pause';
-    });
-  }
-
-  renderFoldPhone(0, false);
-  const foldCycleTimer = window.setInterval(() => {
-    if (!document.body.contains(stageEl)) {
-      window.clearInterval(foldCycleTimer);
-      return;
-    }
-    if (!foldStepperPaused) {
-      renderFoldPhone((activeFoldStep + 1) % FOLD_STEPS.length, true);
-    }
-  }, 3600);
-
-  const prevCleanupForTimer = activeWallCleanup;
-  activeWallCleanup = () => {
-    if (prevCleanupForTimer) prevCleanupForTimer();
-    window.clearInterval(foldCycleTimer);
-  };
 
   // Scroll-triggered WAAPI reveal for bold chapters
   const revealEls = [...root.querySelectorAll('[data-reveal]')];
