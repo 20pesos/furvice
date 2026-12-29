@@ -1,200 +1,807 @@
-import { apiFetch, esc, formatPhp, getSavedViewMode, renderPhotoBox, renderViewToggleHtml, saveViewMode, todayLocal } from '../api.js';
+import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { openPhotoEditorModal } from './photoEditor.js';
 import { openShareCardModal } from './shareModal.js';
 
+const CAT_ICONS = {
+  cat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
+  share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
+  heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+  trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  download: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>',
+  tag: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2H2v10l9.29 9.29c.94.94 2.48.94 3.42 0l6.58-6.58c.94-.94.94-2.48 0-3.42L12 2Z"/><path d="M7 7h.01"/></svg>',
+  sparkles: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m12 3-1.9 5.8a2 2 0 0 1-1.3 1.3L3 12l5.8 1.9a2 2 0 0 1 1.3 1.3L12 21l1.9-5.8a2 2 0 0 1 1.3-1.3L21 12l-5.8-1.9a2 2 0 0 1-1.3-1.3L12 3Z"/></svg>',
+  note: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  home: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg>',
+  star: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 15.09 8.26 22 9.27 17 14.14 18.18 21.02 12 17.77 5.82 21.02 7 14.14 2 9.27 8.91 8.26 12 2"/></svg>',
+  lock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="11" width="18" height="11" rx="2"/><path d="M7 11V7a5 5 0 0 1 10 0v4"/></svg>',
+  shield: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/><path d="m9 12 2 2 4-4"/></svg>',
+  droplet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
+  minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'
+};
+
+function animateEl(el, keyframes, opts) {
+  if (!el || typeof el.animate !== 'function') return;
+  try {
+    el.animate(keyframes, opts);
+  } catch {
+    // ignore
+  }
+}
+
+function animateIntCount(el, targetVal, suffix = '', duration = 480) {
+  if (!el) return;
+  const target = Math.max(0, Math.round(Number(targetVal || 0)));
+  if (target === 0) {
+    el.textContent = `0${suffix}`;
+    return;
+  }
+  const start = performance.now();
+  function frame(now) {
+    const p = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = `${Math.round(target * eased)}${suffix}`;
+    if (p < 1) window.requestAnimationFrame(frame);
+    else el.textContent = `${target}${suffix}`;
+  }
+  window.requestAnimationFrame(frame);
+}
+
+function renderProgressRing(done, total) {
+  const r = 18;
+  const circ = 2 * Math.PI * r;
+  const ratio = total > 0 ? Math.min(1, done / total) : 0;
+  const targetOffset = (circ * (1 - ratio)).toFixed(2);
+  const strokeColor = ratio >= 1 ? '#A7F3D0' : '#F5C29B';
+  return `
+    <div class="litter-progress-ring" title="${done} of ${total} placed (Reserved or Rehomed)">
+      <svg viewBox="0 0 46 46">
+        <circle cx="23" cy="23" r="${r}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" />
+        <circle class="litter-ring-arc" cx="23" cy="23" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${targetOffset}" data-circ="${circ.toFixed(2)}" data-target="${targetOffset}" />
+      </svg>
+      <span class="litter-progress-label">${done}/${total}</span>
+    </div>
+  `;
+}
+
 export async function renderOwnerCats({ root, state }) {
   let feedback = null;
-  let showAddLitter = false;
+  let activeSubtab = 'litters'; // 'litters' | 'all' | 'breeds'
+  let statusFilter = 'All';
+  let searchQuery = '';
+  const collapsedGroups = new Set();
+
+  let showLitterModal = false;
   let editingLitter = null;
   let showCatModal = false;
   let editingCat = null;
+  let presetLitterId = null;
   let healthModalCat = null;
   let editingHealthLog = null;
-  let viewMode = getSavedViewMode('furvice_view_cats');
 
-  async function loadAndRender() {
+  let cachedBreeds = [];
+  let cachedLitters = [];
+  let cachedCats = [];
+
+  async function fetchData() {
     const [breedsRes, littersRes, catsRes] = await Promise.all([
       apiFetch('/api/owner/breeds'),
       apiFetch('/api/owner/litters'),
       apiFetch('/api/owner/cats')
     ]);
+    cachedBreeds = breedsRes.breeds || [];
+    cachedLitters = littersRes.litters || [];
+    cachedCats = catsRes.cats || [];
+  }
 
-    const breeds = breedsRes.breeds || [];
-    const litters = littersRes.litters || [];
-    const cats = catsRes.cats || [];
+  function filterCats(list) {
+    return list.filter((c) => {
+      if (statusFilter !== 'All' && c.status !== statusFilter) return false;
+      if (searchQuery) {
+        const q = searchQuery.toLowerCase();
+        const hay = `${c.name} ${c.breed_name} ${c.cat_code} ${c.color || ''} ${c.litter_name || ''}`.toLowerCase();
+        if (!hay.includes(q)) return false;
+      }
+      return true;
+    });
+  }
+
+  function renderCatTile(c, minDays) {
+    const statusLower = c.status.toLowerCase();
+    const isRehomed = c.status === 'Rehomed';
+    const ageBadge = c.status === 'Adult'
+      ? 'Adult'
+      : c.release_ready
+        ? `${c.age_days}d · Ready`
+        : `${c.age_days}/${minDays}d`;
+
+    return `
+      <article class="cat-tile is-${statusLower}">
+        <div class="cat-tile-photo edit-cat-btn" data-id="${c.id}" title="Click to edit ${esc(c.name)}">
+          ${c.photo_path
+            ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" loading="lazy" />`
+            : `<div class="cat-tile-photo-placeholder">${CAT_ICONS.cat}<span>${esc(c.breed_name)}</span></div>`}
+          <span class="cat-tile-status-badge ${statusLower}">${isRehomed ? '✓ Rehomed' : esc(c.status)}</span>
+          <span class="cat-tile-age-badge">${esc(ageBadge)}</span>
+        </div>
+
+        <div class="cat-tile-body">
+          <div class="cat-tile-top-line">
+            <h3 class="cat-tile-name">${esc(c.name)}</h3>
+            <span class="cat-tile-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
+          </div>
+          <div class="cat-tile-sub">
+            ${esc(c.breed_name)}${c.sex ? ` &middot; ${esc(c.sex)}` : ''} &middot; ${esc(c.cat_code)}
+          </div>
+        </div>
+
+        <div class="cat-tile-actions">
+          <button type="button" class="cat-tile-action-btn primary-action share-cat-btn" data-id="${c.id}" title="Share private kitten card">
+            ${CAT_ICONS.share}<span>Share</span>
+          </button>
+          <button type="button" class="cat-tile-action-btn health-cat-btn" data-id="${c.id}" title="Health & vaccine logs">
+            ${CAT_ICONS.heart}<span>${c.health_log_count}</span>
+          </button>
+          <label class="cat-tile-action-btn" title="Upload & crop photo" style="cursor:pointer;">
+            ${CAT_ICONS.camera}
+            <input type="file" accept="image/*" class="cat-photo-input" data-id="${c.id}" style="display:none;" />
+          </label>
+          <button type="button" class="cat-tile-action-btn edit-cat-btn" data-id="${c.id}" title="Edit profile">
+            ${CAT_ICONS.edit}
+          </button>
+        </div>
+      </article>
+    `;
+  }
+
+  function renderLitterShelf(minDays) {
+    const filteredAll = filterCats(cachedCats);
+    const byLitterId = new Map();
+    const unlinked = [];
+
+    for (const c of filteredAll) {
+      if (c.litter_id) {
+        if (!byLitterId.has(c.litter_id)) byLitterId.set(c.litter_id, []);
+        byLitterId.get(c.litter_id).push(c);
+      } else {
+        unlinked.push(c);
+      }
+    }
+
+    const litterCardsHtml = cachedLitters.map((l) => {
+      const members = byLitterId.get(l.id) || [];
+      const totalMembers = (l.cats || []).length;
+      const allLitterCats = cachedCats.filter((c) => c.litter_id === l.id);
+      const placedCount = allLitterCats.filter((c) => c.status === 'Reserved' || c.status === 'Rehomed').length;
+      const thumbCat = allLitterCats.find((c) => c.photo_path);
+      const groupKey = `litter-${l.id}`;
+      const isCollapsed = collapsedGroups.has(groupKey);
+
+      if ((statusFilter !== 'All' || searchQuery) && members.length === 0) {
+        return '';
+      }
+
+      return `
+        <section class="litter-shelf-card ${isCollapsed ? 'is-collapsed' : ''}" data-group="${groupKey}">
+          <div class="litter-shelf-header" data-toggle-group="${groupKey}">
+            <div class="litter-shelf-left">
+              <div class="litter-thumb">
+                ${thumbCat ? `<img src="${esc(thumbCat.photo_path)}" alt="${esc(l.litter_name)}" />` : CAT_ICONS.cat}
+              </div>
+              <div>
+                <h2 class="litter-shelf-title">${esc(l.litter_name)}</h2>
+                <div class="litter-shelf-meta">
+                  <span>${esc(l.parent_breeds)}</span>
+                  <span>&middot;</span>
+                  <span class="tabular">Born ${esc(l.litter_date)}</span>
+                  <span>&middot;</span>
+                  <span>${totalMembers} kitten${totalMembers === 1 ? '' : 's'}</span>
+                </div>
+              </div>
+            </div>
+
+            <div class="litter-shelf-right">
+              ${renderProgressRing(placedCount, totalMembers)}
+              <div class="litter-header-actions">
+                <button type="button" class="litter-icon-mini edit-litter-btn" data-id="${l.id}" title="Edit litter">
+                  ${CAT_ICONS.edit}
+                </button>
+                ${totalMembers === 0 ? `
+                  <button type="button" class="litter-icon-mini danger del-litter-btn" data-id="${l.id}" title="Delete empty litter">
+                    ${CAT_ICONS.trash}
+                  </button>
+                ` : ''}
+              </div>
+              <span class="litter-chevron" aria-hidden="true">${CAT_ICONS.chevron}</span>
+            </div>
+          </div>
+
+          <div class="litter-shelf-body">
+            <div class="litter-cat-grid">
+              ${members.map((c) => renderCatTile(c, minDays)).join('')}
+              <button type="button" class="cat-add-ghost-tile add-cat-to-litter-btn" data-litter="${l.id}">
+                ${CAT_ICONS.plus}
+                <span>Add Kitten to Litter</span>
+              </button>
+            </div>
+          </div>
+        </section>
+      `;
+    }).join('');
+
+    const adultsKey = 'unlinked-cats';
+    const adultsCollapsed = collapsedGroups.has(adultsKey);
+    const adultsCardHtml = unlinked.length > 0 ? `
+      <section class="litter-shelf-card is-adults ${adultsCollapsed ? 'is-collapsed' : ''}" data-group="${adultsKey}">
+        <div class="litter-shelf-header" data-toggle-group="${adultsKey}">
+          <div class="litter-shelf-left">
+            <div class="litter-thumb">${CAT_ICONS.cat}</div>
+            <div>
+              <h2 class="litter-shelf-title">Breeding Adults &amp; Individual Cats</h2>
+              <div class="litter-shelf-meta">
+                <span>${unlinked.length} cat${unlinked.length === 1 ? '' : 's'} not grouped under a litter</span>
+              </div>
+            </div>
+          </div>
+          <div class="litter-shelf-right">
+            <span class="litter-chevron" aria-hidden="true">${CAT_ICONS.chevron}</span>
+          </div>
+        </div>
+        <div class="litter-shelf-body">
+          <div class="litter-cat-grid">
+            ${unlinked.map((c) => renderCatTile(c, minDays)).join('')}
+            <button type="button" class="cat-add-ghost-tile add-cat-to-litter-btn" data-litter="">
+              ${CAT_ICONS.plus}
+              <span>Add Adult / Cat</span>
+            </button>
+          </div>
+        </div>
+      </section>
+    ` : '';
+
+    return `
+      <div class="litter-shelf-stack">
+        ${litterCardsHtml || adultsCardHtml ? `${litterCardsHtml}${adultsCardHtml}` : '<p class="muted">No cats match your current filter.</p>'}
+      </div>
+    `;
+  }
+
+  function renderAllCatsGrid(minDays) {
+    const filtered = filterCats(cachedCats);
+    return `
+      <div style="padding:22px 0;">
+        ${filtered.length > 0
+          ? `<div class="litter-cat-grid">${filtered.map((c) => renderCatTile(c, minDays)).join('')}</div>`
+          : '<p class="muted">No cats match your current filter.</p>'}
+      </div>
+    `;
+  }
+
+  function renderBreedsView() {
+    return `
+      <section class="breeds-shelf-card">
+        <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:16px;">
+          <div>
+            <h2 style="font-size:22px; margin:0;">Breed Flairs (${cachedBreeds.length})</h2>
+            <p class="muted" style="font-size:13px; margin:3px 0 0;">Manage the breed tags available when adding kittens or litters.</p>
+          </div>
+          <form id="add-breed-form" style="display:flex; gap:8px;">
+            <input type="text" id="new-breed-name" placeholder="Add new breed..." style="width:200px;" required />
+            <button type="submit" class="btn btn-primary btn-sm">Add Breed</button>
+          </form>
+        </div>
+        <div class="chip-group">
+          ${cachedBreeds.map((b) => `
+            <span class="chip" style="cursor:default;">
+              ${esc(b.name)} (${b.cat_count})
+              ${b.cat_count === 0 ? `<button type="button" class="del-breed-btn" data-id="${b.id}" style="border:none; background:none; cursor:pointer; color:var(--ink-negative); font-weight:700; padding:0 2px;">&times;</button>` : ''}
+            </span>
+          `).join('')}
+        </div>
+      </section>
+    `;
+  }
+
+  function render({ animateHeadline = false } = {}) {
     const minDays = state.user.rehoming_min_days || 90;
+    const availCount = cachedCats.filter((c) => c.status === 'Available').length;
+    const reservedCount = cachedCats.filter((c) => c.status === 'Reserved').length;
+    const rehomedCount = cachedCats.filter((c) => c.status === 'Rehomed').length;
+    const adultCount = cachedCats.filter((c) => c.status === 'Adult').length;
 
     root.innerHTML = `
       <div class="container section-compact">
         ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
 
-        <section style="padding-bottom:28px; border-bottom:1px solid var(--border-hairline);">
-          <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; margin-bottom:14px;">
-            <div>
-              <h1 style="font-size:32px;">Cats, Kittens &amp; Litters</h1>
-              <p class="muted" style="margin:4px 0 0 0;">Dynamic breed flairs, litter groups, health schedules, and price-excluded record exports.</p>
-            </div>
-            <div style="display:flex; gap:10px;">
-              <button type="button" id="btn-toggle-litter" class="btn btn-outline btn-sm">New Litter Group</button>
-              <button type="button" id="btn-new-cat" class="btn btn-primary btn-sm">Add Cat / Kitten</button>
+        <div class="res-verdict-row">
+          <div>
+            <div class="spec-label" style="margin-bottom:4px;">Cattery Catalog</div>
+            <h1 id="cat-total-headline" style="font-size:38px; line-height:1.1; margin:0;">${cachedCats.length} Cats &amp; Kittens</h1>
+            <div class="res-verdict-stats">
+              <span>Available <strong style="color:#244637;">${availCount}</strong></span>
+              <span>&middot;</span>
+              <span>Reserved <strong style="color:var(--accent);">${reservedCount}</strong></span>
+              <span>&middot;</span>
+              <span>Rehomed <strong>${rehomedCount}</strong></span>
+              <span>&middot;</span>
+              <span>Adults <strong>${adultCount}</strong></span>
+              <span>&middot;</span>
+              <span>Litters <strong>${cachedLitters.length}</strong></span>
             </div>
           </div>
+          <div style="display:flex; gap:10px; flex-wrap:wrap;">
+            <button type="button" id="btn-new-litter" class="btn btn-outline">+ New Litter</button>
+            <button type="button" id="btn-new-cat" class="btn btn-primary">+ Add Cat</button>
+          </div>
+        </div>
 
-          <div style="display:flex; align-items:center; justify-content:space-between; gap:16px; flex-wrap:wrap; margin-top:18px;">
-            <div class="chip-group">
-              <span class="spec-label" style="margin-right:4px;">Breed Flairs:</span>
-              ${breeds.map((b) => `
-                <span class="chip" style="cursor:default;">
-                  ${esc(b.name)} (${b.cat_count})
-                  ${b.cat_count === 0 ? `<button type="button" class="del-breed-btn" data-id="${b.id}" style="border:none; background:none; cursor:pointer; color:var(--ink-negative); font-weight:700; padding:0 2px;">&times;</button>` : ''}
-                </span>
+        <div class="res-subtabs">
+          <div class="res-subtab-list">
+            <button type="button" class="res-subtab-btn ${activeSubtab === 'litters' ? 'active' : ''}" data-subtab="litters">
+              By Litter (${cachedLitters.length})
+            </button>
+            <button type="button" class="res-subtab-btn ${activeSubtab === 'all' ? 'active' : ''}" data-subtab="all">
+              All Cats (${cachedCats.length})
+            </button>
+            <button type="button" class="res-subtab-btn ${activeSubtab === 'breeds' ? 'active' : ''}" data-subtab="breeds">
+              Breeds (${cachedBreeds.length})
+            </button>
+          </div>
+        </div>
+
+        ${activeSubtab !== 'breeds' ? `
+          <div class="cat-shelf-controls">
+            <div class="cat-filter-pills">
+              ${['All', 'Available', 'Reserved', 'Rehomed', 'Adult'].map((st) => `
+                <button type="button" class="cat-filter-pill ${statusFilter === st ? 'active' : ''}" data-status="${st}">${st}</button>
               `).join('')}
             </div>
-            <form id="add-breed-form" style="display:flex; gap:8px;">
-              <input type="text" id="new-breed-name" placeholder="Add breed flair..." style="width:190px;" required />
-              <button type="submit" class="btn btn-quiet btn-sm">Add Breed</button>
-            </form>
+            <div class="cat-search-wrap">
+              ${CAT_ICONS.search}
+              <input type="text" id="cat-search-input" placeholder="Search name, breed, code..." value="${esc(searchQuery)}" />
+            </div>
           </div>
-        </section>
-
-        ${showAddLitter || editingLitter ? `
-          <form id="litter-form" class="form-panel" style="margin-top:24px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-              <h3 style="font-size:20px;">${editingLitter ? `Edit Litter — ${esc(editingLitter.litter_name)}` : 'Create Litter Group'}</h3>
-              <button type="button" id="cancel-litter" class="btn btn-quiet btn-sm">Cancel</button>
-            </div>
-            <div class="form-grid-3">
-              <div class="field">
-                <label for="lit-name">Litter Name *</label>
-                <input type="text" id="lit-name" required value="${editingLitter ? esc(editingLitter.litter_name) : ''}" placeholder="e.g., Spring Fold Litter" />
-              </div>
-              <div class="field">
-                <label for="lit-date">Litter Date *</label>
-                <input type="date" id="lit-date" required max="${todayLocal()}" value="${editingLitter ? esc(editingLitter.litter_date) : todayLocal()}" />
-              </div>
-              <div class="field">
-                <label for="lit-breeds">Breed of Parents *</label>
-                <input type="text" id="lit-breeds" required value="${editingLitter ? esc(editingLitter.parent_breeds) : ''}" placeholder="e.g., Scottish Fold x Munchkin" />
-              </div>
-              <div class="field">
-                <label for="lit-mother">Mother Cat (Optional)</label>
-                <select id="lit-mother">
-                  <option value="">Unknown / Unlinked</option>
-                  ${cats.map((c) => `<option value="${c.id}" ${editingLitter && editingLitter.mother_id === c.id ? 'selected' : ''}>${esc(c.name)} (${esc(c.cat_code)})</option>`).join('')}
-                </select>
-              </div>
-              <div class="field">
-                <label for="lit-father">Father Cat (Optional)</label>
-                <select id="lit-father">
-                  <option value="">Unknown / Unlinked</option>
-                  ${cats.map((c) => `<option value="${c.id}" ${editingLitter && editingLitter.father_id === c.id ? 'selected' : ''}>${esc(c.name)} (${esc(c.cat_code)})</option>`).join('')}
-                </select>
-              </div>
-              <div class="field">
-                <label for="lit-notes">Notes</label>
-                <input type="text" id="lit-notes" value="${editingLitter ? esc(editingLitter.notes || '') : ''}" placeholder="Optional litter notes" />
-              </div>
-            </div>
-            <button type="submit" class="btn btn-primary btn-sm" style="margin-top:16px;">${editingLitter ? 'Update Litter' : 'Save Litter'}</button>
-          </form>
         ` : ''}
 
-        <section style="padding:28px 0; border-bottom:1px solid var(--border-hairline);">
-          <h2 style="font-size:22px; margin-bottom:14px;">Litter Groups</h2>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Litter Name</th><th>Date</th><th>Breed of Parents</th><th>Members</th><th>Notes</th><th>Actions</th></tr>
-              </thead>
-              <tbody>
-                ${litters.map((l) => `
-                  <tr>
-                    <td><strong>${esc(l.litter_name)}</strong></td>
-                    <td class="tabular">${esc(l.litter_date)}</td>
-                    <td>${esc(l.parent_breeds)}</td>
-                    <td>${l.cats.length > 0 ? l.cats.map((c) => esc(c.name)).join(', ') : '<span class="muted">No kittens linked yet</span>'}</td>
-                    <td class="muted">${esc(l.notes || '—')}</td>
-                    <td>
-                      <div class="tx-actions">
-                        <button type="button" class="btn btn-quiet btn-sm edit-litter-btn" data-id="${l.id}">Edit</button>
-                        ${l.cats.length === 0 ? `<button type="button" class="btn btn-danger btn-sm del-litter-btn" data-id="${l.id}">Delete</button>` : ''}
-                      </div>
-                    </td>
-                  </tr>
-                `).join('') || '<tr><td colspan="6" class="muted">No litters created yet.</td></tr>'}
-              </tbody>
-            </table>
-          </div>
-        </section>
-
-        <section style="padding:28px 0;">
-          <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:14px;">
-            <h2 style="font-size:22px; margin:0;">Your Cats &amp; Kittens (${cats.length})</h2>
-            <div id="cats-view-toggle">${renderViewToggleHtml(viewMode)}</div>
-          </div>
-          <div id="cats-collection"></div>
-        </section>
+        ${activeSubtab === 'litters'
+          ? renderLitterShelf(minDays)
+          : activeSubtab === 'all'
+            ? renderAllCatsGrid(minDays)
+            : renderBreedsView()}
 
         <div id="cat-modal-slot"></div>
       </div>
     `;
 
-    // Breed actions
-    document.getElementById('add-breed-form').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      const name = document.getElementById('new-breed-name').value.trim();
-      try {
-        await apiFetch('/api/owner/breeds', { method: 'POST', body: { name } });
-        feedback = { ok: true, msg: `Added breed flair "${name}".` };
-      } catch (err) {
-        feedback = { ok: false, msg: err.message };
+    // Subtle entrance, count-up & progress-ring animations
+    if (animateHeadline) {
+      const catHead = document.getElementById('cat-total-headline');
+      if (catHead) {
+        animateIntCount(catHead, cachedCats.length, ' Cats & Kittens', 480);
       }
-      await loadAndRender();
+    }
+    root.querySelectorAll('.litter-shelf-card, .breeds-shelf-card').forEach((card, i) => {
+      animateEl(card, [
+        { opacity: 0, transform: 'translateY(8px)' },
+        { opacity: 1, transform: 'translateY(0)' }
+      ], { duration: 240, delay: Math.min(i * 45, 180), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
     });
+
+    if (activeSubtab === 'all') {
+      root.querySelectorAll('.cat-tile').forEach((tile, i) => {
+        animateEl(tile, [
+          { opacity: 0, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 220, delay: Math.min(i * 30, 180), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+      });
+    }
+
+    root.querySelectorAll('.litter-ring-arc').forEach((arc) => {
+      const circ = arc.dataset.circ;
+      const target = arc.dataset.target;
+      animateEl(arc, [
+        { strokeDashoffset: circ },
+        { strokeDashoffset: target }
+      ], { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    });
+
+    // Subtab switches
+    root.querySelectorAll('.res-subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeSubtab = btn.dataset.subtab;
+        render({ animateHeadline: true });
+      });
+    });
+
+    // Filter pills & search
+    root.querySelectorAll('.cat-filter-pill').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        statusFilter = btn.dataset.status;
+        render();
+      });
+    });
+
+    const searchInput = document.getElementById('cat-search-input');
+    if (searchInput) {
+      searchInput.addEventListener('input', () => {
+        searchQuery = searchInput.value;
+        render();
+        const fresh = document.getElementById('cat-search-input');
+        if (fresh) {
+          fresh.focus();
+          fresh.setSelectionRange(fresh.value.length, fresh.value.length);
+        }
+      });
+    }
+
+    // Collapsible Litter Shelf headers
+    root.querySelectorAll('[data-toggle-group]').forEach((hdr) => {
+      hdr.addEventListener('click', (e) => {
+        if (e.target.closest('button')) return;
+        const key = hdr.dataset.toggleGroup;
+        const willExpand = collapsedGroups.has(key);
+        if (willExpand) collapsedGroups.delete(key);
+        else collapsedGroups.add(key);
+        const card = hdr.closest('.litter-shelf-card');
+        if (card) {
+          card.classList.toggle('is-collapsed', !willExpand);
+          if (willExpand) {
+            const body = card.querySelector('.litter-shelf-body');
+            animateEl(body, [
+              { opacity: 0, transform: 'translateY(-6px)' },
+              { opacity: 1, transform: 'translateY(0)' }
+            ], { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+          }
+        }
+      });
+    });
+
+    // Header actions
+    document.getElementById('btn-new-litter').addEventListener('click', () => {
+      editingLitter = null;
+      showLitterModal = true;
+      renderModals();
+    });
+
+    document.getElementById('btn-new-cat').addEventListener('click', () => {
+      editingCat = null;
+      presetLitterId = null;
+      showCatModal = true;
+      renderModals();
+    });
+
+    root.querySelectorAll('.add-cat-to-litter-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editingCat = null;
+        presetLitterId = btn.dataset.litter ? Number(btn.dataset.litter) : null;
+        showCatModal = true;
+        renderModals();
+      });
+    });
+
+    // Litter edit & delete
+    root.querySelectorAll('.edit-litter-btn').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        editingLitter = cachedLitters.find((l) => l.id === Number(btn.dataset.id)) || null;
+        showLitterModal = true;
+        renderModals();
+      });
+    });
+
+    root.querySelectorAll('.del-litter-btn').forEach((btn) => {
+      btn.addEventListener('click', async (e) => {
+        e.stopPropagation();
+        try {
+          await apiFetch(`/api/owner/litters/${btn.dataset.id}`, { method: 'DELETE' });
+          feedback = { ok: true, msg: 'Empty litter group deleted.' };
+          await fetchData();
+        } catch (err) {
+          feedback = { ok: false, msg: err.message };
+        }
+        render();
+      });
+    });
+
+    // Breed actions
+    const addBreedForm = document.getElementById('add-breed-form');
+    if (addBreedForm) {
+      addBreedForm.addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const name = document.getElementById('new-breed-name').value.trim();
+        try {
+          await apiFetch('/api/owner/breeds', { method: 'POST', body: { name } });
+          feedback = { ok: true, msg: `Added breed flair "${name}".` };
+          await fetchData();
+        } catch (err) {
+          feedback = { ok: false, msg: err.message };
+        }
+        render();
+      });
+    }
 
     root.querySelectorAll('.del-breed-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
           await apiFetch(`/api/owner/breeds/${btn.dataset.id}`, { method: 'DELETE' });
           feedback = { ok: true, msg: 'Breed removed.' };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
 
-    // Litter toggle, edit, delete & submit
-    document.getElementById('btn-toggle-litter').addEventListener('click', async () => {
-      editingLitter = null;
-      showAddLitter = !showAddLitter;
-      await loadAndRender();
-    });
-    root.querySelectorAll('.edit-litter-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        editingLitter = litters.find((l) => l.id === Number(btn.dataset.id)) || null;
-        showAddLitter = false;
-        await loadAndRender();
+    // Cat tile actions
+    root.querySelectorAll('.edit-cat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        editingCat = cachedCats.find((c) => c.id === Number(btn.dataset.id)) || null;
+        presetLitterId = null;
+        showCatModal = true;
+        renderModals();
       });
     });
-    root.querySelectorAll('.del-litter-btn').forEach((btn) => {
+
+    root.querySelectorAll('.health-cat-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {
-        try {
-          await apiFetch(`/api/owner/litters/${btn.dataset.id}`, { method: 'DELETE' });
-          feedback = { ok: true, msg: 'Empty litter group deleted.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
+        healthModalCat = cachedCats.find((c) => c.id === Number(btn.dataset.id)) || null;
+        await renderModals();
+      });
+    });
+
+    root.querySelectorAll('.share-cat-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const cat = cachedCats.find((c) => c.id === Number(btn.dataset.id));
+        const slot = document.getElementById('cat-modal-slot');
+        if (!cat || !slot) return;
+        let dirty = false;
+        openShareCardModal({
+          slotEl: slot,
+          cat,
+          onUpdated: (patch) => {
+            Object.assign(cat, patch);
+            dirty = true;
+          },
+          onClose: async () => {
+            if (dirty) {
+              await fetchData();
+              render();
+            }
+          }
+        });
+      });
+    });
+
+    root.querySelectorAll('.cat-photo-input').forEach((input) => {
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (!file) return;
+        const catId = Number(input.dataset.id);
+        const cat = cachedCats.find((c) => c.id === catId);
+        const slot = document.getElementById('cat-modal-slot');
+        openPhotoEditorModal({
+          slotEl: slot,
+          source: file,
+          filename: file.name,
+          catName: cat ? cat.name : 'Kitten',
+          onCancel: () => {
+            input.value = '';
+          },
+          onConfirm: async ({ filename, data_base64 }) => {
+            try {
+              await apiFetch(`/api/owner/cats/${catId}/photo`, {
+                method: 'POST',
+                body: { filename, data_base64 }
+              });
+              feedback = { ok: true, msg: 'Photo cropped and uploaded.' };
+              await fetchData();
+            } catch (err) {
+              feedback = { ok: false, msg: err.message };
+            }
+            render();
+          }
+        });
+      });
+    });
+
+    renderModals();
+  }
+
+  async function renderModals() {
+    const slot = document.getElementById('cat-modal-slot');
+    if (!slot) return;
+
+    if (showLitterModal) {
+      const l = editingLitter;
+      let selectedMother = l && l.mother_id ? String(l.mother_id) : '';
+      let selectedFather = l && l.father_id ? String(l.father_id) : '';
+      const motherCandidates = cachedCats.filter((c) => c.sex !== 'Male' || String(c.id) === selectedMother);
+      const fatherCandidates = cachedCats.filter((c) => c.sex !== 'Female' || String(c.id) === selectedFather);
+
+      const renderParentPicker = (role, label, selectedVal, list) => {
+        const chosen = list.find((c) => String(c.id) === selectedVal) || null;
+        return `
+          <div class="field">
+            <label>${label}</label>
+            <div class="res-picker-wrap" data-parent-picker="${role}" style="width:100%;">
+              <button type="button" class="res-picker-trigger" data-parent-trigger="${role}" style="width:100%; margin-left:0; padding:8px 11px; border:1px solid #DCD2C1; background:#FFFFFF; border-radius:8px;">
+                <span style="display:inline-flex; align-items:center; gap:8px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
+                  ${chosen
+                    ? `<span class="res-picker-thumb" style="width:22px; height:22px; font-size:11px; border-radius:6px;">${chosen.photo_path ? `<img src="${esc(chosen.photo_path)}" alt="${esc(chosen.name)}" />` : esc(chosen.name.charAt(0).toUpperCase())}</span><span>${esc(chosen.name)} <span class="muted" style="font-weight:400;">(${esc(chosen.cat_code)})</span></span>`
+                    : `<span class="muted" style="font-weight:500;">Unlinked / Unknown</span>`}
+                </span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
+              </button>
+              <div class="res-picker-menu" data-parent-menu="${role}" style="display:none; left:0; width:100%;">
+                <div class="res-picker-search">
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.search}
+                    <input type="text" data-parent-search="${role}" placeholder="Search cat name or code..." autocomplete="off" />
+                  </div>
+                </div>
+                <div class="res-picker-list" data-parent-list="${role}">
+                  <button type="button" class="res-picker-option ${selectedVal === '' ? 'active' : ''}" data-parent-opt="${role}" data-val="">
+                    <span class="res-picker-thumb" style="background:#EAE4D9; color:#57534E;">&mdash;</span>
+                    <span class="res-picker-info">
+                      <div class="res-picker-name">Unlinked / Unknown</div>
+                    </span>
+                  </button>
+                  ${list.map((c) => `
+                    <button type="button" class="res-picker-option ${selectedVal === String(c.id) ? 'active' : ''}" data-parent-opt="${role}" data-val="${c.id}" data-search="${esc(`${c.name} ${c.cat_code} ${c.breed_name || ''}`.toLowerCase())}">
+                      <span class="res-picker-thumb">
+                        ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : esc(c.name.charAt(0).toUpperCase())}
+                      </span>
+                      <span class="res-picker-info">
+                        <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
+                        <div class="res-picker-meta">${esc(c.breed_name || '')}${c.sex ? ` &middot; ${esc(c.sex)}` : ''}</div>
+                      </span>
+                    </button>
+                  `).join('')}
+                </div>
+              </div>
+            </div>
+          </div>
+        `;
+      };
+
+      slot.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-header">
+              <div class="cat-modal-title-wrap">
+                <span class="cat-modal-badge">${CAT_ICONS.cat}</span>
+                <h2 style="font-size:23px; margin:0;">${l ? `Edit Litter — ${esc(l.litter_name)}` : 'Create Litter Group'}</h2>
+              </div>
+              <button type="button" id="close-litter-modal" class="btn btn-quiet btn-sm">Close</button>
+            </div>
+            <form id="litter-modal-form">
+              <input type="hidden" id="lit-mother" value="${esc(selectedMother)}" />
+              <input type="hidden" id="lit-father" value="${esc(selectedFather)}" />
+              <div class="form-grid">
+                <div class="field">
+                  <label for="lit-name">Litter Name *</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.tag}
+                    <input type="text" id="lit-name" required value="${l ? esc(l.litter_name) : ''}" placeholder="e.g., Spring Fold Litter" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Litter Date *</label>
+                  ${renderEditorialDateField({ id: 'lit-date', value: l ? l.litter_date : todayLocal() })}
+                </div>
+                <div class="field full">
+                  <label for="lit-breeds">Breed of Parents *</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.sparkles}
+                    <input type="text" id="lit-breeds" required value="${l ? esc(l.parent_breeds) : ''}" placeholder="e.g., Scottish Fold x Munchkin" />
+                  </div>
+                </div>
+
+                ${renderParentPicker('mother', 'Mother Cat (Optional)', selectedMother, motherCandidates)}
+                ${renderParentPicker('father', 'Father Cat (Optional)', selectedFather, fatherCandidates)}
+
+                <div class="field full">
+                  <label for="lit-notes">Notes</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.note}
+                    <input type="text" id="lit-notes" value="${l ? esc(l.notes || '') : ''}" placeholder="Optional litter notes" />
+                  </div>
+                </div>
+              </div>
+              <div style="margin-top:20px; display:flex; gap:10px;">
+                <button type="submit" class="btn btn-primary res-icon-btn">${CAT_ICONS.check}<span>${l ? 'Update Litter' : 'Create Litter'}</span></button>
+              </div>
+            </form>
+          </div>
+        </div>
+      `;
+
+      animateEl(slot.querySelector('.modal-box'), [
+        { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' }
+      ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+
+      mountEditorialCalendar({ id: 'lit-date', maxIso: todayLocal() });
+
+      ['mother', 'father'].forEach((role) => {
+        const trigger = slot.querySelector(`[data-parent-trigger="${role}"]`);
+        const menu = slot.querySelector(`[data-parent-menu="${role}"]`);
+        const search = slot.querySelector(`[data-parent-search="${role}"]`);
+        const listEl = slot.querySelector(`[data-parent-list="${role}"]`);
+        const hiddenInput = document.getElementById(role === 'mother' ? 'lit-mother' : 'lit-father');
+        if (!trigger || !menu) return;
+
+        trigger.addEventListener('click', (e) => {
+          e.stopPropagation();
+          const isOpen = menu.style.display === 'block';
+          slot.querySelectorAll('[data-parent-menu]').forEach((m) => { m.style.display = 'none'; });
+          slot.querySelectorAll('[data-parent-trigger]').forEach((t) => t.classList.remove('open'));
+          if (!isOpen) {
+            menu.style.display = 'block';
+            trigger.classList.add('open');
+            animateEl(menu, [{ opacity: 0, transform: 'translateY(-5px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 160, easing: 'ease-out' });
+            if (search) {
+              search.value = '';
+              listEl.querySelectorAll('[data-parent-opt]').forEach((o) => { o.style.display = 'flex'; });
+              search.focus();
+            }
+          }
+        });
+
+        if (search) {
+          search.addEventListener('click', (e) => e.stopPropagation());
+          search.addEventListener('input', () => {
+            const q = search.value.trim().toLowerCase();
+            listEl.querySelectorAll('[data-parent-opt]').forEach((opt) => {
+              const hay = opt.dataset.search || '';
+              opt.style.display = !q || opt.dataset.val === '' || hay.includes(q) ? 'flex' : 'none';
+            });
+          });
         }
-        await loadAndRender();
+
+        listEl.querySelectorAll(`[data-parent-opt="${role}"]`).forEach((opt) => {
+          opt.addEventListener('click', (e) => {
+            e.stopPropagation();
+            const val = opt.dataset.val;
+            if (hiddenInput) hiddenInput.value = val;
+            listEl.querySelectorAll(`[data-parent-opt="${role}"]`).forEach((o) => o.classList.remove('active'));
+            opt.classList.add('active');
+            const labelSpan = trigger.querySelector('span');
+            if (labelSpan) {
+              if (!val) {
+                labelSpan.innerHTML = '<span class="muted" style="font-weight:500;">Unlinked / Unknown</span>';
+              } else {
+                const chosen = cachedCats.find((c) => String(c.id) === val);
+                if (chosen) {
+                  labelSpan.innerHTML = `<span class="res-picker-thumb" style="width:22px; height:22px; font-size:11px; border-radius:6px;">${chosen.photo_path ? `<img src="${esc(chosen.photo_path)}" alt="${esc(chosen.name)}" />` : esc(chosen.name.charAt(0).toUpperCase())}</span><span>${esc(chosen.name)} <span class="muted" style="font-weight:400;">(${esc(chosen.cat_code)})</span></span>`;
+                }
+              }
+            }
+            menu.style.display = 'none';
+            trigger.classList.remove('open');
+          });
+        });
       });
-    });
-    if (showAddLitter || editingLitter) {
-      document.getElementById('cancel-litter').addEventListener('click', async () => {
-        showAddLitter = false;
+
+      slot.querySelector('.modal-box').addEventListener('click', () => {
+        slot.querySelectorAll('[data-parent-menu]').forEach((m) => { m.style.display = 'none'; });
+        slot.querySelectorAll('[data-parent-trigger]').forEach((t) => t.classList.remove('open'));
+      });
+
+      document.getElementById('close-litter-modal').addEventListener('click', () => {
+        showLitterModal = false;
         editingLitter = null;
-        await loadAndRender();
+        renderModals();
       });
-      document.getElementById('litter-form').addEventListener('submit', async (e) => {
+
+      document.getElementById('litter-modal-form').addEventListener('submit', async (e) => {
         e.preventDefault();
         const body = {
           litter_name: document.getElementById('lit-name').value.trim(),
@@ -205,578 +812,542 @@ export async function renderOwnerCats({ root, state }) {
           notes: document.getElementById('lit-notes').value.trim()
         };
         try {
-          if (editingLitter) {
-            await apiFetch(`/api/owner/litters/${editingLitter.id}`, { method: 'PATCH', body });
+          if (l) {
+            await apiFetch(`/api/owner/litters/${l.id}`, { method: 'PATCH', body });
             feedback = { ok: true, msg: 'Litter group updated.' };
           } else {
             await apiFetch('/api/owner/litters', { method: 'POST', body });
             feedback = { ok: true, msg: 'Litter group created.' };
           }
-          showAddLitter = false;
+          showLitterModal = false;
           editingLitter = null;
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
+          showLitterModal = false;
         }
-        await loadAndRender();
+        render();
       });
+      return;
     }
 
-    function renderCatsCollection() {
-      const container = document.getElementById('cats-collection');
-      if (!container) return;
+    if (showCatModal) {
+      const c = editingCat;
+      const isReserved = Boolean(c && c.status === 'Reserved');
+      const selectedLitter = c ? (c.litter_id ? String(c.litter_id) : '') : (presetLitterId ? String(presetLitterId) : '');
+      const selectedBreed = c ? String(c.breed_id) : (cachedBreeds[0] ? String(cachedBreeds[0].id) : '');
+      const selectedStatus = c ? c.status : 'Available';
+      const selectedSex = c ? (c.sex || '') : '';
+      const statusOpts = [
+        { val: 'Available', label: 'Available', icon: CAT_ICONS.check, cls: 'forest' },
+        { val: 'Adult', label: 'Adult', icon: CAT_ICONS.star, cls: '' },
+        { val: 'Rehomed', label: 'Rehomed', icon: CAT_ICONS.home, cls: '' },
+        ...(isReserved ? [{ val: 'Reserved', label: 'Reserved', icon: CAT_ICONS.lock, cls: '' }] : [])
+      ];
 
-      if (cats.length === 0) {
-        container.innerHTML = '<p class="muted">No cats added yet.</p>';
-        return;
-      }
+      slot.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-header">
+              <div class="cat-modal-title-wrap">
+                <span class="cat-modal-badge">${CAT_ICONS.cat}</span>
+                <h2 style="font-size:23px; margin:0;">${c ? `Edit ${esc(c.name)}` : 'Add Cat / Kitten'}</h2>
+              </div>
+              <button type="button" id="close-cat-modal" class="btn btn-quiet btn-sm">Close</button>
+            </div>
+            <form id="cat-modal-form">
+              <input type="hidden" id="cat-breed" value="${esc(selectedBreed)}" />
+              <input type="hidden" id="cat-status" value="${esc(selectedStatus)}" />
+              <input type="hidden" id="cat-litter" value="${esc(selectedLitter)}" />
+              <input type="hidden" id="cat-sex" value="${esc(selectedSex)}" />
 
-      if (viewMode === 'grid') {
-        container.innerHTML = `
-          <div class="catalog-grid">
-            ${cats.map((c) => `
-              <article class="catalog-grid-card">
-                <div>
-                  ${renderPhotoBox(c)}
-                  <div class="catalog-grid-photo-actions">
-                    <label class="btn btn-quiet btn-sm" style="cursor:pointer;">
-                      Upload &amp; Crop
-                      <input type="file" accept="image/*" class="cat-photo-input" data-id="${c.id}" style="display:none;" />
-                    </label>
-                    ${c.photo_path ? `<button type="button" class="btn btn-quiet btn-sm crop-photo-btn" data-id="${c.id}">Crop</button>` : ''}
-                    ${c.photo_path ? `<button type="button" class="btn btn-quiet btn-sm reset-photo-btn" data-id="${c.id}">Placeholder</button>` : ''}
+              <div class="form-grid">
+                <div class="field">
+                  <label>Name *</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.cat}
+                    <input type="text" id="cat-name" required value="${c ? esc(c.name) : ''}" placeholder="e.g., Waffles" />
                   </div>
                 </div>
-                <div class="catalog-grid-body">
-                  <div class="catalog-row-meta" style="margin-bottom:0;">
-                    <span class="status-label status-${c.status.toLowerCase()}">${esc(c.status)}</span>
-                    <span class="flair-tag">${esc(c.breed_name)}</span>
-                    <span class="muted tabular" style="font-size:12px;">${esc(c.cat_code)}</span>
-                    ${c.status !== 'Adult' ? `<span class="flair-tag ${c.release_ready ? 'positive' : 'negative'}">${c.release_ready ? `Ready` : `Hold ${c.age_days}/${minDays}d`}</span>` : ''}
-                    ${c.share_enabled ? '<span class="flair-tag positive">Shared Card</span>' : ''}
-                  </div>
-                  <h2>${esc(c.name)}</h2>
-                  <div class="catalog-grid-specs">
-                    <div class="catalog-grid-spec-row">
-                      <span class="spec-label">Age</span>
-                      <span class="spec-value tabular">${esc(c.age_label)} (${esc(c.birth_date)})</span>
-                    </div>
-                    <div class="catalog-grid-spec-row">
-                      <span class="spec-label">Private Price</span>
-                      <span class="spec-value tabular">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
-                    </div>
-                    <div class="catalog-grid-spec-row">
-                      <span class="spec-label">Litter</span>
-                      <span class="spec-value">${esc(c.litter_name || 'No litter')}</span>
-                    </div>
-                    <div class="catalog-grid-spec-row">
-                      <span class="spec-label">Vaccination</span>
-                      <span class="spec-value">${esc(c.vaccination_summary)}</span>
-                    </div>
-                  </div>
-                  <div class="catalog-grid-actions">
-                    <button type="button" class="btn btn-primary btn-sm share-cat-btn" data-id="${c.id}">Share Card</button>
-                    <button type="button" class="btn btn-outline btn-sm edit-cat-btn" data-id="${c.id}">Edit</button>
-                    <button type="button" class="btn btn-quiet btn-sm health-cat-btn" data-id="${c.id}">Health (${c.health_log_count})</button>
-                    <a href="/api/owner/cats/${c.id}/export?format=html" target="_blank" rel="noopener" class="btn btn-quiet btn-sm">Export</a>
-                    ${c.status !== 'Reserved' ? `<button type="button" class="btn btn-danger btn-sm del-cat-btn" data-id="${c.id}" data-name="${esc(c.name)}">Delete</button>` : ''}
+                <div class="field">
+                  <label>Birth Date *</label>
+                  ${renderEditorialDateField({ id: 'cat-dob', value: c ? c.birth_date : todayLocal() })}
+                </div>
+
+                <div class="field full">
+                  <label>Breed *</label>
+                  <div class="cat-choice-pills" data-pill-target="cat-breed">
+                    ${cachedBreeds.map((b) => `
+                      <button type="button" class="cat-choice-pill ${selectedBreed === String(b.id) ? 'active' : ''}" data-val="${b.id}">
+                        ${CAT_ICONS.tag}<span>${esc(b.name)}</span>
+                      </button>
+                    `).join('')}
                   </div>
                 </div>
-              </article>
-            `).join('')}
+
+                <div class="field">
+                  <label>Status${isReserved ? ' (Locked)' : ''}</label>
+                  <div class="icon-opt-row" ${isReserved ? '' : 'data-radio-target="cat-status"'}>
+                    ${statusOpts.map((opt) => `
+                      <button type="button" class="icon-opt-btn ${opt.cls} ${selectedStatus === opt.val ? 'active' : ''}" data-val="${opt.val}" ${isReserved ? 'disabled' : ''}>
+                        <span class="icon-opt-circle icon-opt-circle-sm">${opt.icon}</span>
+                        <span class="icon-opt-label">${opt.label}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Sex</label>
+                  <div class="icon-opt-row" data-radio-target="cat-sex">
+                    <button type="button" class="icon-opt-btn forest ${selectedSex === 'Male' ? 'active' : ''}" data-val="Male">
+                      <span class="icon-opt-circle icon-opt-circle-sm" style="font-size:16px; font-weight:700;">&#9794;</span>
+                      <span class="icon-opt-label">Male</span>
+                    </button>
+                    <button type="button" class="icon-opt-btn ${selectedSex === 'Female' ? 'active' : ''}" data-val="Female">
+                      <span class="icon-opt-circle icon-opt-circle-sm" style="font-size:16px; font-weight:700;">&#9792;</span>
+                      <span class="icon-opt-label">Female</span>
+                    </button>
+                    <button type="button" class="icon-opt-btn ${selectedSex === '' ? 'active' : ''}" data-val="">
+                      <span class="icon-opt-circle icon-opt-circle-sm">${CAT_ICONS.minus}</span>
+                      <span class="icon-opt-label">Any</span>
+                    </button>
+                  </div>
+                </div>
+
+                <div class="field full">
+                  <label>Litter Group</label>
+                  <div class="cat-choice-pills" data-pill-target="cat-litter">
+                    <button type="button" class="cat-choice-pill ${selectedLitter === '' ? 'active' : ''}" data-val="">
+                      <span>None (Adult / Individual)</span>
+                    </button>
+                    ${cachedLitters.map((l) => `
+                      <button type="button" class="cat-choice-pill ${selectedLitter === String(l.id) ? 'active' : ''}" data-val="${l.id}">
+                        ${CAT_ICONS.cat}<span>${esc(l.litter_name)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
+                </div>
+
+                <div class="field">
+                  <label>Private Price (PHP)${isReserved ? ' — Locked' : ''}</label>
+                  <div class="money-quick-row">
+                    <input type="number" step="0.01" min="0" id="cat-price" ${isReserved ? 'disabled' : ''} value="${c && c.price_php !== null ? esc(c.price_php) : ''}" placeholder="Hidden on shared card" />
+                    <button type="button" class="money-mult-btn" data-mult-target="cat-price" data-mult="100" ${isReserved ? 'disabled' : ''}>00</button>
+                    <button type="button" class="money-mult-btn" data-mult-target="cat-price" data-mult="1000" ${isReserved ? 'disabled' : ''}>000</button>
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Color / Coat</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.sparkles}
+                    <input type="text" id="cat-color" value="${c ? esc(c.color) : ''}" placeholder="e.g., Cream Bicolor" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Mother (or Unknown)</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.cat}
+                    <input type="text" id="cat-mother-label" value="${c ? esc(c.mother_label) : 'Unknown'}" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Father (or Unknown)</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.cat}
+                    <input type="text" id="cat-father-label" value="${c ? esc(c.father_label) : 'Unknown'}" />
+                  </div>
+                </div>
+                <div class="field full">
+                  <label>Vaccination Status Summary *</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.shield}
+                    <input type="text" id="cat-vacc" required value="${c ? esc(c.vaccination_summary) : ''}" placeholder="e.g., 1st 4-in-1 core vaccine completed" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Deworming Summary</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.droplet}
+                    <input type="text" id="cat-deworm" value="${c ? esc(c.deworming_summary) : ''}" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Current Diet</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.heart}
+                    <input type="text" id="cat-diet" value="${c ? esc(c.diet) : ''}" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Pedigree Info</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.star}
+                    <input type="text" id="cat-pedigree" value="${c ? esc(c.pedigree_info) : ''}" />
+                  </div>
+                </div>
+                <div class="field">
+                  <label>Registration Papers</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.note}
+                    <input type="text" id="cat-papers" value="${c ? esc(c.registration_papers) : ''}" />
+                  </div>
+                </div>
+                <div class="field full">
+                  <label>Personality Description</label>
+                  <textarea id="cat-personality">${c ? esc(c.personality) : ''}</textarea>
+                </div>
+                <div class="field full">
+                  <label>Private Medical Notes (Never Shown Publicly)</label>
+                  <textarea id="cat-medical">${c ? esc(c.medical_notes) : ''}</textarea>
+                </div>
+              </div>
+              <div style="margin-top:20px; display:flex; justify-content:space-between; align-items:center; gap:10px; flex-wrap:wrap;">
+                <div style="display:flex; gap:8px; flex-wrap:wrap;">
+                  <button type="submit" class="btn btn-primary res-icon-btn">${CAT_ICONS.check}<span>${c ? 'Save Profile' : 'Create Profile'}</span></button>
+                  ${c ? `<a href="/api/owner/cats/${c.id}/export?format=html" target="_blank" rel="noopener" class="btn btn-outline btn-sm res-icon-btn">${CAT_ICONS.download}<span>Export Sheet</span></a>` : ''}
+                  ${c && c.photo_path ? `<button type="button" id="modal-crop-photo" class="btn btn-quiet btn-sm">Crop Photo</button>` : ''}
+                </div>
+                ${c && !isReserved ? `<button type="button" id="modal-del-cat" class="btn btn-danger btn-sm">Delete Cat</button>` : ''}
+              </div>
+            </form>
           </div>
-        `;
-      } else {
-        container.innerHTML = `
-          <div class="catalog-list">
-            ${cats.map((c) => `
-              <article class="catalog-row">
-                <div>
-                  ${renderPhotoBox(c)}
-                  <div style="display:flex; gap:8px; margin-top:10px; flex-wrap:wrap;">
-                    <label class="btn btn-quiet btn-sm" style="cursor:pointer;">
-                      Upload &amp; Crop Photo
-                      <input type="file" accept="image/*" class="cat-photo-input" data-id="${c.id}" style="display:none;" />
-                    </label>
-                    ${c.photo_path ? `<button type="button" class="btn btn-quiet btn-sm crop-photo-btn" data-id="${c.id}">Crop / Rotate</button>` : ''}
-                    ${c.photo_path ? `<button type="button" class="btn btn-quiet btn-sm reset-photo-btn" data-id="${c.id}">Use White Placeholder</button>` : ''}
-                  </div>
-                </div>
-                <div>
-                  <div class="catalog-row-meta">
-                    <span class="status-label status-${c.status.toLowerCase()}">${esc(c.status)}</span>
-                    <span class="flair-tag">${esc(c.breed_name)}</span>
-                    <span class="muted tabular">${esc(c.cat_code)}</span>
-                    ${c.status !== 'Adult' ? `<span class="flair-tag ${c.release_ready ? 'positive' : 'negative'}">${c.release_ready ? `Ready (>=${minDays}d)` : `Hold (${c.age_days}/${minDays}d)`}</span>` : ''}
-                    ${c.share_enabled ? '<span class="flair-tag positive">Shared Card</span>' : ''}
-                  </div>
-                  <h2>${esc(c.name)}</h2>
-                  <div class="spec-grid">
-                    <div class="spec-item">
-                      <span class="spec-label">Birth Date &amp; Age</span>
-                      <span class="spec-value tabular">${esc(c.birth_date)} (${esc(c.age_label)})</span>
-                    </div>
-                    <div class="spec-item">
-                      <span class="spec-label">Private Price (Hidden Publicly)</span>
-                      <span class="spec-value tabular">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
-                    </div>
-                    <div class="spec-item">
-                      <span class="spec-label">Litter &amp; Parents</span>
-                      <span class="spec-value">${esc(c.litter_name || 'No litter')} — ${esc(c.mother_label)} &times; ${esc(c.father_label)}</span>
-                    </div>
-                    <div class="spec-item">
-                      <span class="spec-label">Vaccination &amp; Deworming</span>
-                      <span class="spec-value">${esc(c.vaccination_summary)}</span>
-                    </div>
-                    <div class="spec-item">
-                      <span class="spec-label">Diet &amp; Papers</span>
-                      <span class="spec-value">${esc(c.diet || '—')} | ${esc(c.registration_papers || '—')}</span>
-                    </div>
-                    <div class="spec-item">
-                      <span class="spec-label">Private Medical Notes</span>
-                      <span class="spec-value">${esc(c.medical_notes || '—')}</span>
-                    </div>
-                  </div>
-                  <div style="display:flex; gap:10px; flex-wrap:wrap;">
-                    <button type="button" class="btn btn-primary btn-sm share-cat-btn" data-id="${c.id}">Share Card</button>
-                    <button type="button" class="btn btn-outline btn-sm edit-cat-btn" data-id="${c.id}">Edit Profile</button>
-                    <button type="button" class="btn btn-quiet btn-sm health-cat-btn" data-id="${c.id}">Health Logs (${c.health_log_count})</button>
-                    <a href="/api/owner/cats/${c.id}/export?format=html" target="_blank" rel="noopener" class="btn btn-quiet btn-sm">Export Sheet (No Price)</a>
-                    ${c.status !== 'Reserved' ? `<button type="button" class="btn btn-danger btn-sm del-cat-btn" data-id="${c.id}" data-name="${esc(c.name)}">Delete</button>` : ''}
-                  </div>
-                </div>
-              </article>
-            `).join('')}
-          </div>
-        `;
-      }
+        </div>
+      `;
 
-      container.querySelectorAll('.cat-photo-input').forEach((input) => {
-        input.addEventListener('change', () => {
-          const file = input.files && input.files[0];
-          if (!file) return;
-          const catId = Number(input.dataset.id);
-          const cat = cats.find((c) => c.id === catId);
-          const slot = document.getElementById('cat-modal-slot');
-          openPhotoEditorModal({
-            slotEl: slot,
-            source: file,
-            filename: file.name,
-            catName: cat ? cat.name : 'Kitten',
-            onCancel: () => {
-              input.value = '';
-            },
-            onConfirm: async ({ filename, data_base64 }) => {
-              try {
-                await apiFetch(`/api/owner/cats/${catId}/photo`, {
-                  method: 'POST',
-                  body: { filename, data_base64 }
-                });
-                feedback = { ok: true, msg: 'Photo cropped, rotated, and uploaded.' };
-              } catch (err) {
-                feedback = { ok: false, msg: err.message };
-              }
-              await loadAndRender();
-            }
+      animateEl(slot.querySelector('.modal-box'), [
+        { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' }
+      ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+
+      slot.querySelectorAll('[data-radio-target]').forEach((group) => {
+        const targetId = group.dataset.radioTarget;
+        group.querySelectorAll('.icon-opt-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            group.querySelectorAll('.icon-opt-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            const circle = btn.querySelector('.icon-opt-circle');
+            animateEl(circle, [
+              { transform: 'scale(0.9)' },
+              { transform: 'scale(1.06)' },
+              { transform: 'scale(1)' }
+            ], { duration: 190, easing: 'ease-out' });
+            const input = document.getElementById(targetId);
+            if (input) input.value = btn.dataset.val;
           });
         });
       });
 
-      container.querySelectorAll('.crop-photo-btn').forEach((btn) => {
+      slot.querySelectorAll('[data-pill-target]').forEach((group) => {
+        const targetId = group.dataset.pillTarget;
+        group.querySelectorAll('.cat-choice-pill').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            group.querySelectorAll('.cat-choice-pill').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            const input = document.getElementById(targetId);
+            if (input) input.value = btn.dataset.val;
+          });
+        });
+      });
+
+      slot.querySelectorAll('.money-mult-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
-          const catId = Number(btn.dataset.id);
-          const cat = cats.find((c) => c.id === catId);
-          if (!cat || !cat.photo_path) return;
-          const slot = document.getElementById('cat-modal-slot');
+          const input = document.getElementById(btn.dataset.multTarget);
+          if (!input) return;
+          const mult = Number(btn.dataset.mult || 1);
+          const cur = parseFloat(input.value);
+          const nextVal = Number.isFinite(cur) && cur > 0 ? Math.round(cur * mult * 100) / 100 : mult;
+          input.value = String(nextVal);
+          input.focus();
+          animateEl(input, [
+            { transform: 'scale(1)' },
+            { transform: 'scale(1.03)' },
+            { transform: 'scale(1)' }
+          ], { duration: 180, easing: 'ease-out' });
+        });
+      });
+
+      mountEditorialCalendar({ id: 'cat-dob', maxIso: todayLocal() });
+
+      document.getElementById('close-cat-modal').addEventListener('click', () => {
+        showCatModal = false;
+        editingCat = null;
+        presetLitterId = null;
+        renderModals();
+      });
+
+      const cropBtn = document.getElementById('modal-crop-photo');
+      if (cropBtn && c && c.photo_path) {
+        cropBtn.addEventListener('click', () => {
+          showCatModal = false;
           openPhotoEditorModal({
             slotEl: slot,
-            source: cat.photo_path,
-            filename: `${cat.name}.jpg`,
-            catName: cat.name,
+            source: c.photo_path,
+            filename: `${c.name}.jpg`,
+            catName: c.name,
             onConfirm: async ({ filename, data_base64 }) => {
               try {
-                await apiFetch(`/api/owner/cats/${catId}/photo`, {
+                await apiFetch(`/api/owner/cats/${c.id}/photo`, {
                   method: 'POST',
                   body: { filename, data_base64 }
                 });
                 feedback = { ok: true, msg: 'Updated photo framing.' };
+                await fetchData();
               } catch (err) {
                 feedback = { ok: false, msg: err.message };
               }
-              await loadAndRender();
+              render();
             }
           });
         });
-      });
+      }
 
-      container.querySelectorAll('.share-cat-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          const cat = cats.find((c) => c.id === Number(btn.dataset.id));
-          const slot = document.getElementById('cat-modal-slot');
-          if (!cat || !slot) return;
-          let dirty = false;
-          openShareCardModal({
-            slotEl: slot,
-            cat,
-            onUpdated: (patch) => {
-              Object.assign(cat, patch);
-              dirty = true;
-            },
-            onClose: () => {
-              if (dirty) loadAndRender();
-            }
-          });
-        });
-      });
-
-      container.querySelectorAll('.del-cat-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          if (!window.confirm(`Delete cat profile "${btn.dataset.name}"? (Blocked if this cat has reservation history.)`)) return;
+      const delBtn = document.getElementById('modal-del-cat');
+      if (delBtn && c) {
+        delBtn.addEventListener('click', async () => {
+          if (!window.confirm(`Delete cat profile "${c.name}"? (Blocked if this cat has reservation history.)`)) return;
           try {
-            await apiFetch(`/api/owner/cats/${btn.dataset.id}`, { method: 'DELETE' });
-            feedback = { ok: true, msg: `Deleted profile "${btn.dataset.name}".` };
-          } catch (err) {
-            feedback = { ok: false, msg: err.message };
-          }
-          await loadAndRender();
-        });
-      });
-
-      container.querySelectorAll('.reset-photo-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          try {
-            await apiFetch(`/api/owner/cats/${btn.dataset.id}/photo`, { method: 'DELETE' });
-            feedback = { ok: true, msg: 'Reverted to white text placeholder.' };
-          } catch (err) {
-            feedback = { ok: false, msg: err.message };
-          }
-          await loadAndRender();
-        });
-      });
-
-      container.querySelectorAll('.edit-cat-btn').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          editingCat = cats.find((c) => c.id === Number(btn.dataset.id)) || null;
-          showCatModal = true;
-          renderModals();
-        });
-      });
-
-      container.querySelectorAll('.health-cat-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          healthModalCat = cats.find((c) => c.id === Number(btn.dataset.id)) || null;
-          await renderModals();
-        });
-      });
-    }
-
-    root.querySelectorAll('#cats-view-toggle .view-toggle-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const next = btn.dataset.viewMode;
-        if (next === viewMode) return;
-        viewMode = next;
-        saveViewMode(viewMode, 'furvice_view_cats');
-        root.querySelectorAll('#cats-view-toggle .view-toggle-btn').forEach((b) => {
-          const active = b.dataset.viewMode === viewMode;
-          b.classList.toggle('active', active);
-          b.setAttribute('aria-pressed', active ? 'true' : 'false');
-        });
-        renderCatsCollection();
-      });
-    });
-
-    document.getElementById('btn-new-cat').addEventListener('click', () => {
-      editingCat = null;
-      showCatModal = true;
-      renderModals();
-    });
-
-    renderCatsCollection();
-
-    async function renderModals() {
-      const slot = document.getElementById('cat-modal-slot');
-      if (!slot) return;
-
-      if (showCatModal) {
-        const c = editingCat;
-        const isReserved = Boolean(c && c.status === 'Reserved');
-        slot.innerHTML = `
-          <div class="modal-backdrop">
-            <div class="modal-box">
-              <div class="modal-header">
-                <h2 style="font-size:24px;">${c ? `Edit ${esc(c.name)}` : 'Add Cat / Kitten'}</h2>
-                <button type="button" id="close-cat-modal" class="btn btn-quiet btn-sm">Close</button>
-              </div>
-              <form id="cat-modal-form">
-                <div class="form-grid">
-                  <div class="field">
-                    <label>Name *</label>
-                    <input type="text" id="cat-name" required value="${c ? esc(c.name) : ''}" />
-                  </div>
-                  <div class="field">
-                    <label>Breed *</label>
-                    <select id="cat-breed" required>
-                      ${breeds.map((b) => `<option value="${b.id}" ${c && c.breed_id === b.id ? 'selected' : ''}>${esc(b.name)}</option>`).join('')}
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label>Birth Date *</label>
-                    <input type="date" id="cat-dob" required max="${todayLocal()}" value="${c ? esc(c.birth_date) : todayLocal()}" />
-                  </div>
-                  <div class="field">
-                    <label>Status</label>
-                    <select id="cat-status" ${isReserved ? 'disabled' : ''}>
-                      ${['Available', 'Adult', 'Rehomed', ...(isReserved ? ['Reserved'] : [])].map((s) => `<option value="${s}" ${c && c.status === s ? 'selected' : ''}>${s}</option>`).join('')}
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label>Litter Group</label>
-                    <select id="cat-litter">
-                      <option value="">None</option>
-                      ${litters.map((l) => `<option value="${l.id}" ${c && c.litter_id === l.id ? 'selected' : ''}>${esc(l.litter_name)}</option>`).join('')}
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label>Private Price (PHP)${isReserved ? ' — Locked' : ''}</label>
-                    <input type="number" step="0.01" min="0" id="cat-price" ${isReserved ? 'disabled' : ''} value="${c && c.price_php !== null ? esc(c.price_php) : ''}" placeholder="Hidden on public catalog" />
-                  </div>
-                  <div class="field">
-                    <label>Color</label>
-                    <input type="text" id="cat-color" value="${c ? esc(c.color) : ''}" />
-                  </div>
-                  <div class="field">
-                    <label>Sex</label>
-                    <select id="cat-sex">
-                      <option value="">Unspecified</option>
-                      <option value="Male" ${c && c.sex === 'Male' ? 'selected' : ''}>Male</option>
-                      <option value="Female" ${c && c.sex === 'Female' ? 'selected' : ''}>Female</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label>Mother (or Unknown)</label>
-                    <input type="text" id="cat-mother-label" value="${c ? esc(c.mother_label) : 'Unknown'}" />
-                  </div>
-                  <div class="field">
-                    <label>Father (or Unknown)</label>
-                    <input type="text" id="cat-father-label" value="${c ? esc(c.father_label) : 'Unknown'}" />
-                  </div>
-                  <div class="field full">
-                    <label>Vaccination Status Summary *</label>
-                    <input type="text" id="cat-vacc" required value="${c ? esc(c.vaccination_summary) : ''}" placeholder="e.g., 1st 4-in-1 core vaccine completed" />
-                  </div>
-                  <div class="field">
-                    <label>Deworming Summary</label>
-                    <input type="text" id="cat-deworm" value="${c ? esc(c.deworming_summary) : ''}" />
-                  </div>
-                  <div class="field">
-                    <label>Current Diet</label>
-                    <input type="text" id="cat-diet" value="${c ? esc(c.diet) : ''}" />
-                  </div>
-                  <div class="field">
-                    <label>Pedigree Info</label>
-                    <input type="text" id="cat-pedigree" value="${c ? esc(c.pedigree_info) : ''}" />
-                  </div>
-                  <div class="field">
-                    <label>Registration Papers</label>
-                    <input type="text" id="cat-papers" value="${c ? esc(c.registration_papers) : ''}" />
-                  </div>
-                  <div class="field full">
-                    <label>Personality Description</label>
-                    <textarea id="cat-personality">${c ? esc(c.personality) : ''}</textarea>
-                  </div>
-                  <div class="field full">
-                    <label>Private Medical Notes (Never Shown Publicly)</label>
-                    <textarea id="cat-medical">${c ? esc(c.medical_notes) : ''}</textarea>
-                  </div>
-                </div>
-                <div style="margin-top:20px; display:flex; gap:10px;">
-                  <button type="submit" class="btn btn-primary">${c ? 'Save Profile' : 'Create Profile'}</button>
-                </div>
-              </form>
-            </div>
-          </div>
-        `;
-
-        document.getElementById('close-cat-modal').addEventListener('click', () => {
-          showCatModal = false;
-          editingCat = null;
-          renderModals();
-        });
-
-        document.getElementById('cat-modal-form').addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const payload = {
-            name: document.getElementById('cat-name').value.trim(),
-            breed_id: Number(document.getElementById('cat-breed').value),
-            birth_date: document.getElementById('cat-dob').value,
-            litter_id: document.getElementById('cat-litter').value ? Number(document.getElementById('cat-litter').value) : null,
-            color: document.getElementById('cat-color').value.trim(),
-            sex: document.getElementById('cat-sex').value,
-            mother_label: document.getElementById('cat-mother-label').value.trim() || 'Unknown',
-            father_label: document.getElementById('cat-father-label').value.trim() || 'Unknown',
-            vaccination_summary: document.getElementById('cat-vacc').value.trim(),
-            deworming_summary: document.getElementById('cat-deworm').value.trim(),
-            diet: document.getElementById('cat-diet').value.trim(),
-            pedigree_info: document.getElementById('cat-pedigree').value.trim(),
-            registration_papers: document.getElementById('cat-papers').value.trim(),
-            personality: document.getElementById('cat-personality').value.trim(),
-            medical_notes: document.getElementById('cat-medical').value.trim()
-          };
-          if (!isReserved) {
-            payload.status = document.getElementById('cat-status').value;
-            const rawP = document.getElementById('cat-price').value;
-            payload.price_php = rawP === '' ? null : Number(rawP);
-          }
-
-          try {
-            if (c) {
-              await apiFetch(`/api/owner/cats/${c.id}`, { method: 'PATCH', body: payload });
-              feedback = { ok: true, msg: `Updated ${payload.name}.` };
-            } else {
-              await apiFetch('/api/owner/cats', { method: 'POST', body: payload });
-              feedback = { ok: true, msg: `Created profile for ${payload.name}.` };
-            }
+            await apiFetch(`/api/owner/cats/${c.id}`, { method: 'DELETE' });
+            feedback = { ok: true, msg: `Deleted profile "${c.name}".` };
             showCatModal = false;
             editingCat = null;
-            await loadAndRender();
+            await fetchData();
           } catch (err) {
             feedback = { ok: false, msg: err.message };
             showCatModal = false;
-            await loadAndRender();
           }
+          render();
         });
-      } else if (healthModalCat) {
-        const resLogs = await apiFetch(`/api/owner/cats/${healthModalCat.id}/health`);
-        const logs = resLogs.logs || [];
-        const eh = editingHealthLog;
-        slot.innerHTML = `
-          <div class="modal-backdrop">
-            <div class="modal-box">
-              <div class="modal-header">
-                <h2 style="font-size:24px;">Health Schedule — ${esc(healthModalCat.name)}</h2>
-                <button type="button" id="close-health-modal" class="btn btn-quiet btn-sm">Close</button>
+      }
+
+      document.getElementById('cat-modal-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const payload = {
+          name: document.getElementById('cat-name').value.trim(),
+          breed_id: Number(document.getElementById('cat-breed').value),
+          birth_date: document.getElementById('cat-dob').value,
+          litter_id: document.getElementById('cat-litter').value ? Number(document.getElementById('cat-litter').value) : null,
+          color: document.getElementById('cat-color').value.trim(),
+          sex: document.getElementById('cat-sex').value,
+          mother_label: document.getElementById('cat-mother-label').value.trim() || 'Unknown',
+          father_label: document.getElementById('cat-father-label').value.trim() || 'Unknown',
+          vaccination_summary: document.getElementById('cat-vacc').value.trim(),
+          deworming_summary: document.getElementById('cat-deworm').value.trim(),
+          diet: document.getElementById('cat-diet').value.trim(),
+          pedigree_info: document.getElementById('cat-pedigree').value.trim(),
+          registration_papers: document.getElementById('cat-papers').value.trim(),
+          personality: document.getElementById('cat-personality').value.trim(),
+          medical_notes: document.getElementById('cat-medical').value.trim()
+        };
+        if (!isReserved) {
+          payload.status = document.getElementById('cat-status').value;
+          const rawP = document.getElementById('cat-price').value;
+          payload.price_php = rawP === '' ? null : Number(rawP);
+        }
+
+        try {
+          if (c) {
+            await apiFetch(`/api/owner/cats/${c.id}`, { method: 'PATCH', body: payload });
+            feedback = { ok: true, msg: `Updated ${payload.name}.` };
+          } else {
+            await apiFetch('/api/owner/cats', { method: 'POST', body: payload });
+            feedback = { ok: true, msg: `Created profile for ${payload.name}.` };
+          }
+          showCatModal = false;
+          editingCat = null;
+          presetLitterId = null;
+          await fetchData();
+        } catch (err) {
+          feedback = { ok: false, msg: err.message };
+          showCatModal = false;
+        }
+        render();
+      });
+      return;
+    }
+
+    if (healthModalCat) {
+      const resLogs = await apiFetch(`/api/owner/cats/${healthModalCat.id}/health`);
+      const logs = resLogs.logs || [];
+      const eh = editingHealthLog;
+      const selectedType = eh ? eh.log_type : 'Vaccination';
+      slot.innerHTML = `
+        <div class="modal-backdrop">
+          <div class="modal-box">
+            <div class="modal-header">
+              <div class="cat-modal-title-wrap">
+                <span class="cat-modal-badge">${CAT_ICONS.heart}</span>
+                <h2 style="font-size:23px; margin:0;">Health Schedule — ${esc(healthModalCat.name)}</h2>
               </div>
-              <form id="health-log-form" class="form-panel">
-                <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
-                  <strong>${eh ? `Edit Entry #${eh.id}` : 'Add Health Entry'}</strong>
-                  ${eh ? '<button type="button" id="cancel-edit-hl" class="btn btn-quiet btn-sm">Cancel Edit</button>' : ''}
-                </div>
-                <div class="form-grid">
-                  <div class="field">
-                    <label>Type</label>
-                    <select id="hl-type">
-                      <option value="Vaccination" ${eh && eh.log_type === 'Vaccination' ? 'selected' : ''}>Vaccination</option>
-                      <option value="Deworming" ${eh && eh.log_type === 'Deworming' ? 'selected' : ''}>Deworming</option>
-                      <option value="Vet Checkup" ${eh && eh.log_type === 'Vet Checkup' ? 'selected' : ''}>Vet Checkup</option>
-                    </select>
+              <button type="button" id="close-health-modal" class="btn btn-quiet btn-sm">Close</button>
+            </div>
+            <form id="health-log-form" class="form-panel">
+              <input type="hidden" id="hl-type" value="${esc(selectedType)}" />
+              <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:10px;">
+                <strong>${eh ? `Edit Entry #${eh.id}` : 'Add Health Entry'}</strong>
+                ${eh ? '<button type="button" id="cancel-edit-hl" class="btn btn-quiet btn-sm">Cancel Edit</button>' : ''}
+              </div>
+              <div class="form-grid">
+                <div class="field full">
+                  <label>Type</label>
+                  <div class="icon-opt-row" data-radio-target="hl-type">
+                    <button type="button" class="icon-opt-btn forest ${selectedType === 'Vaccination' ? 'active' : ''}" data-val="Vaccination">
+                      <span class="icon-opt-circle icon-opt-circle-sm">${CAT_ICONS.shield}</span>
+                      <span class="icon-opt-label">Vaccination</span>
+                    </button>
+                    <button type="button" class="icon-opt-btn ${selectedType === 'Deworming' ? 'active' : ''}" data-val="Deworming">
+                      <span class="icon-opt-circle icon-opt-circle-sm">${CAT_ICONS.droplet}</span>
+                      <span class="icon-opt-label">Deworming</span>
+                    </button>
+                    <button type="button" class="icon-opt-btn ${selectedType === 'Vet Checkup' ? 'active' : ''}" data-val="Vet Checkup">
+                      <span class="icon-opt-circle icon-opt-circle-sm">${CAT_ICONS.heart}</span>
+                      <span class="icon-opt-label">Vet Checkup</span>
+                    </button>
                   </div>
-                  <div class="field">
-                    <label>Title *</label>
+                </div>
+                <div class="field full">
+                  <label>Title *</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.tag}
                     <input type="text" id="hl-title" required value="${eh ? esc(eh.title) : ''}" placeholder="e.g., 4-in-1 Core Booster" />
                   </div>
-                  <div class="field">
-                    <label>Administered Date *</label>
-                    <input type="date" id="hl-date" required min="${esc(healthModalCat.birth_date)}" max="${todayLocal()}" value="${eh ? esc(eh.administered_date) : todayLocal()}" />
-                  </div>
-                  <div class="field">
-                    <label>Next Due Date (Optional Reminder)</label>
-                    <input type="date" id="hl-due" value="${eh && eh.next_due_date ? esc(eh.next_due_date) : ''}" />
-                  </div>
-                  <div class="field full">
-                    <label>Notes</label>
-                    <input type="text" id="hl-notes" value="${eh ? esc(eh.notes || '') : ''}" />
+                </div>
+                <div class="field">
+                  <label>Administered Date *</label>
+                  ${renderEditorialDateField({ id: 'hl-date', value: eh ? eh.administered_date : todayLocal() })}
+                </div>
+                <div class="field">
+                  <label>Next Due Date (Optional Reminder)</label>
+                  ${renderEditorialDateField({ id: 'hl-due', value: eh && eh.next_due_date ? eh.next_due_date : '', placeholder: 'Optional reminder date' })}
+                </div>
+                <div class="field full">
+                  <label>Notes</label>
+                  <div class="res-input-icon-wrap">
+                    ${CAT_ICONS.note}
+                    <input type="text" id="hl-notes" value="${eh ? esc(eh.notes || '') : ''}" placeholder="Optional vet notes" />
                   </div>
                 </div>
-                <button type="submit" class="btn btn-primary btn-sm" style="margin-top:14px;">${eh ? 'Save Changes' : 'Log Health Entry'}</button>
-              </form>
-
-              <div class="table-wrap">
-                <table>
-                  <thead><tr><th>Type</th><th>Title</th><th>Date</th><th>Next Due</th><th>Notes</th><th>Actions</th></tr></thead>
-                  <tbody>
-                    ${logs.map((l) => `
-                      <tr>
-                        <td>${esc(l.log_type)}</td>
-                        <td>${esc(l.title)}</td>
-                        <td class="tabular">${esc(l.administered_date)}</td>
-                        <td class="tabular">${esc(l.next_due_date || '—')}</td>
-                        <td class="muted">${esc(l.notes || '—')}</td>
-                        <td>
-                          <div class="tx-actions">
-                            <button type="button" class="btn btn-quiet btn-sm edit-hl-btn" data-lid="${l.id}">Edit</button>
-                            <button type="button" class="btn btn-danger btn-sm del-hl-btn" data-lid="${l.id}">Delete</button>
-                          </div>
-                        </td>
-                      </tr>
-                    `).join('') || '<tr><td colspan="6" class="muted">No health logs recorded yet.</td></tr>'}
-                  </tbody>
-                </table>
               </div>
+              <button type="submit" class="btn btn-primary btn-sm res-icon-btn" style="margin-top:14px;">${CAT_ICONS.check}<span>${eh ? 'Save Changes' : 'Log Health Entry'}</span></button>
+            </form>
+
+            <div class="table-wrap">
+              <table>
+                <thead><tr><th>Type</th><th>Title</th><th>Date</th><th>Next Due</th><th>Notes</th><th>Actions</th></tr></thead>
+                <tbody>
+                  ${logs.map((l) => `
+                    <tr>
+                      <td>${esc(l.log_type)}</td>
+                      <td>${esc(l.title)}</td>
+                      <td class="tabular">${esc(l.administered_date)}</td>
+                      <td class="tabular">${esc(l.next_due_date || '—')}</td>
+                      <td class="muted">${esc(l.notes || '—')}</td>
+                      <td>
+                        <div class="tx-actions">
+                          <button type="button" class="btn btn-quiet btn-sm edit-hl-btn" data-lid="${l.id}">Edit</button>
+                          <button type="button" class="btn btn-danger btn-sm del-hl-btn" data-lid="${l.id}">Delete</button>
+                        </div>
+                      </td>
+                    </tr>
+                  `).join('') || '<tr><td colspan="6" class="muted">No health logs recorded yet.</td></tr>'}
+                </tbody>
+              </table>
             </div>
           </div>
-        `;
+        </div>
+      `;
 
-        document.getElementById('close-health-modal').addEventListener('click', () => {
-          healthModalCat = null;
+      animateEl(slot.querySelector('.modal-box'), [
+        { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' }
+      ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+
+      slot.querySelectorAll('[data-radio-target]').forEach((group) => {
+        const targetId = group.dataset.radioTarget;
+        group.querySelectorAll('.icon-opt-btn').forEach((btn) => {
+          btn.addEventListener('click', () => {
+            group.querySelectorAll('.icon-opt-btn').forEach((b) => b.classList.remove('active'));
+            btn.classList.add('active');
+            const circle = btn.querySelector('.icon-opt-circle');
+            animateEl(circle, [
+              { transform: 'scale(0.9)' },
+              { transform: 'scale(1.06)' },
+              { transform: 'scale(1)' }
+            ], { duration: 190, easing: 'ease-out' });
+            const input = document.getElementById(targetId);
+            if (input) input.value = btn.dataset.val;
+          });
+        });
+      });
+
+      mountEditorialCalendar({ id: 'hl-date', minIso: healthModalCat.birth_date, maxIso: todayLocal() });
+      mountEditorialCalendar({ id: 'hl-due', allowClear: true, placeholder: 'Optional reminder date' });
+
+      document.getElementById('close-health-modal').addEventListener('click', () => {
+        healthModalCat = null;
+        editingHealthLog = null;
+        renderModals();
+      });
+      if (eh) {
+        document.getElementById('cancel-edit-hl').addEventListener('click', () => {
           editingHealthLog = null;
           renderModals();
         });
-        if (eh) {
-          document.getElementById('cancel-edit-hl').addEventListener('click', () => {
-            editingHealthLog = null;
-            renderModals();
-          });
-        }
-        slot.querySelectorAll('.edit-hl-btn').forEach((btn) => {
-          btn.addEventListener('click', () => {
-            editingHealthLog = logs.find((l) => l.id === Number(btn.dataset.lid)) || null;
-            renderModals();
-          });
+      }
+      slot.querySelectorAll('.edit-hl-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          editingHealthLog = logs.find((l) => l.id === Number(btn.dataset.lid)) || null;
+          renderModals();
         });
-        slot.querySelectorAll('.del-hl-btn').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            try {
-              await apiFetch(`/api/owner/cats/${healthModalCat.id}/health/${btn.dataset.lid}`, { method: 'DELETE' });
-              if (editingHealthLog && editingHealthLog.id === Number(btn.dataset.lid)) {
-                editingHealthLog = null;
-              }
-              await renderModals();
-            } catch (err) {
-              feedback = { ok: false, msg: err.message };
-              healthModalCat = null;
-              editingHealthLog = null;
-              await loadAndRender();
-            }
-          });
-        });
-        document.getElementById('health-log-form').addEventListener('submit', async (e) => {
-          e.preventDefault();
-          const body = {
-            log_type: document.getElementById('hl-type').value,
-            title: document.getElementById('hl-title').value.trim(),
-            administered_date: document.getElementById('hl-date').value,
-            next_due_date: document.getElementById('hl-due').value || null,
-            notes: document.getElementById('hl-notes').value.trim()
-          };
+      });
+      slot.querySelectorAll('.del-hl-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
           try {
-            if (eh) {
-              await apiFetch(`/api/owner/cats/${healthModalCat.id}/health/${eh.id}`, { method: 'PATCH', body });
+            await apiFetch(`/api/owner/cats/${healthModalCat.id}/health/${btn.dataset.lid}`, { method: 'DELETE' });
+            if (editingHealthLog && editingHealthLog.id === Number(btn.dataset.lid)) {
               editingHealthLog = null;
-            } else {
-              await apiFetch(`/api/owner/cats/${healthModalCat.id}/health`, { method: 'POST', body });
             }
+            await fetchData();
             await renderModals();
           } catch (err) {
             feedback = { ok: false, msg: err.message };
             healthModalCat = null;
             editingHealthLog = null;
-            await loadAndRender();
+            render();
           }
         });
-      } else {
-        slot.innerHTML = '';
-      }
+      });
+      document.getElementById('health-log-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        const body = {
+          log_type: document.getElementById('hl-type').value,
+          title: document.getElementById('hl-title').value.trim(),
+          administered_date: document.getElementById('hl-date').value,
+          next_due_date: document.getElementById('hl-due').value || null,
+          notes: document.getElementById('hl-notes').value.trim()
+        };
+        try {
+          if (eh) {
+            await apiFetch(`/api/owner/cats/${healthModalCat.id}/health/${eh.id}`, { method: 'PATCH', body });
+            editingHealthLog = null;
+          } else {
+            await apiFetch(`/api/owner/cats/${healthModalCat.id}/health`, { method: 'POST', body });
+          }
+          await fetchData();
+          await renderModals();
+        } catch (err) {
+          feedback = { ok: false, msg: err.message };
+          healthModalCat = null;
+          editingHealthLog = null;
+          render();
+        }
+      });
+      return;
     }
+
+    slot.innerHTML = '';
   }
 
-  await loadAndRender();
+  await fetchData();
+  render({ animateHeadline: true });
 }

@@ -82,8 +82,7 @@ function renderShell(pathname, contentHtml) {
         <div class="container workspace-bar-inner">
           <div class="workspace-tabs">
             <button type="button" data-link="/owner/finances" class="workspace-tab ${pathname === '/owner/finances' || pathname === '/owner' ? 'active' : ''}">Finances</button>
-            <button type="button" data-link="/owner/catalog" class="workspace-tab ${pathname === '/owner/catalog' || pathname === '/' || pathname.startsWith('/kitten/') ? 'active' : ''}">Catalog</button>
-            <button type="button" data-link="/owner/cats" class="workspace-tab ${pathname === '/owner/cats' ? 'active' : ''}">Cats &amp; Litters</button>
+            <button type="button" data-link="/owner/catalog" class="workspace-tab ${pathname === '/owner/catalog' || pathname === '/owner/cats' || pathname.startsWith('/kitten/') ? 'active' : ''}">Catalog</button>
             <button type="button" data-link="/owner/reservations" class="workspace-tab ${pathname === '/owner/reservations' ? 'active' : ''}">Reservations</button>
             <button type="button" data-link="/owner/reminders" class="workspace-tab ${pathname === '/owner/reminders' ? 'active' : ''}">Reminders &amp; Settings${remSuffix}</button>
           </div>
@@ -185,9 +184,7 @@ export async function renderApp() {
     await renderLoginView(ctx);
   } else if (pathname === '/owner' || pathname === '/owner/finances') {
     await renderOwnerFinances(ctx);
-  } else if (pathname === '/owner/catalog') {
-    await renderPublicCatalog(ctx);
-  } else if (pathname === '/owner/cats') {
+  } else if (pathname === '/owner/catalog' || pathname === '/owner/cats') {
     await renderOwnerCats(ctx);
   } else if (pathname === '/owner/reservations') {
     await renderOwnerReservations(ctx);

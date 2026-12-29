@@ -1,4 +1,5 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -21,7 +22,9 @@ const ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>'
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+  search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
+  chevDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
 };
 
 function methodIcon(method) {
@@ -72,12 +75,32 @@ function animateEl(el, keyframes, opts) {
   }
 }
 
+function animatePhpCount(el, targetAmount, duration = 620) {
+  if (!el) return;
+  const target = Number(targetAmount || 0);
+  if (!Number.isFinite(target) || target === 0) {
+    el.textContent = formatPhp(target);
+    return;
+  }
+  const start = performance.now();
+  function frame(now) {
+    const p = Math.min(1, (now - start) / duration);
+    const eased = 1 - Math.pow(1 - p, 3);
+    el.textContent = formatPhp(target * eased);
+    if (p < 1) window.requestAnimationFrame(frame);
+    else el.textContent = formatPhp(target);
+  }
+  window.requestAnimationFrame(frame);
+}
+
 export async function renderOwnerReservations({ root, state }) {
   let feedback = null;
   let activeTab = 'book'; // 'book' | 'active' | 'history'
   let editingReservation = null;
   let reschedulingResId = null;
   let openPayDrawerId = null;
+  let kittenPickerOpen = false;
+  let kittenSearch = '';
 
   const todayStr = todayLocal();
   const todayDate = parseIso(todayStr) || new Date();
@@ -250,20 +273,49 @@ export async function renderOwnerReservations({ root, state }) {
             <div class="res-meta-stack">
               <div class="res-meta-row">
                 ${ICONS.cat}
-                <select id="bk-cat" class="res-inline-select" aria-label="Select available kitten">
-                  ${availCats.map((c) => `
-                    <option value="${c.id}" ${c.id === booker.catId ? 'selected' : ''}>
-                      ${esc(c.name)} (${esc(c.cat_code)}) — ${c.price_php !== null ? esc(formatPhp(c.price_php)) : 'Set price'}
-                    </option>
-                  `).join('')}
-                </select>
+                <div class="res-picker-wrap">
+                  <button type="button" id="bk-cat-trigger" class="res-picker-trigger ${kittenPickerOpen ? 'open' : ''}" aria-expanded="${kittenPickerOpen ? 'true' : 'false'}">
+                    <span>${selectedCat ? `${esc(selectedCat.name)} (${esc(selectedCat.cat_code)}) — ${selectedCat.price_php !== null ? esc(formatPhp(selectedCat.price_php)) : 'Set price'}` : 'Select kitten'}</span>
+                    ${ICONS.chevDown}
+                  </button>
+                  ${kittenPickerOpen ? `
+                    <div class="res-picker-menu" id="bk-cat-menu">
+                      <div class="res-picker-search">
+                        <div class="res-input-icon-wrap">
+                          ${ICONS.search}
+                          <input type="text" id="bk-cat-search" placeholder="Search kitten name, breed, code..." value="${esc(kittenSearch)}" autocomplete="off" />
+                        </div>
+                      </div>
+                      <div class="res-picker-list" id="bk-cat-list">
+                        ${availCats
+                          .filter((c) => {
+                            if (!kittenSearch) return true;
+                            const q = kittenSearch.toLowerCase();
+                            return `${c.name} ${c.cat_code} ${c.breed_name || ''}`.toLowerCase().includes(q);
+                          })
+                          .map((c) => `
+                            <button type="button" class="res-picker-option ${c.id === booker.catId ? 'active' : ''}" data-cat-id="${c.id}">
+                              <span class="res-picker-thumb">
+                                ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : esc(c.name.charAt(0).toUpperCase())}
+                              </span>
+                              <span class="res-picker-info">
+                                <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
+                                <div class="res-picker-meta">${esc(c.breed_name || 'Kitten')}</div>
+                              </span>
+                              <span class="res-picker-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
+                            </button>
+                          `).join('') || '<div class="muted" style="padding:12px; font-size:12.5px; text-align:center;">No matching kittens found.</div>'}
+                      </div>
+                    </div>
+                  ` : ''}
+                </div>
               </div>
               <div class="res-meta-row">
                 ${ICONS.card}
-                <select id="bk-plan" class="res-inline-select" aria-label="Payment plan">
-                  <option value="Installment" ${booker.paymentPlan === 'Installment' ? 'selected' : ''}>Installment Plan</option>
-                  <option value="Full" ${booker.paymentPlan === 'Full' ? 'selected' : ''}>Full Payment</option>
-                </select>
+                <div class="res-plan-pills" role="group" aria-label="Payment plan">
+                  <button type="button" class="res-plan-pill ${booker.paymentPlan === 'Installment' ? 'active' : ''}" data-plan="Installment">Installment</button>
+                  <button type="button" class="res-plan-pill ${booker.paymentPlan === 'Full' ? 'active' : ''}" data-plan="Full">Full Payment</button>
+                </div>
               </div>
             </div>
           ` : ''}
@@ -334,14 +386,20 @@ export async function renderOwnerReservations({ root, state }) {
                 <input type="text" id="bk-contact" placeholder="Optional phone or m.me/handle" value="${esc(booker.buyerContact)}" ${!selectedCat ? 'disabled' : ''} />
               </div>
             </div>
-            <div class="res-compact-grid-2">
-              <div class="res-compact-field">
-                <label for="bk-price">Agreed Price (₱) *</label>
+            <div class="res-compact-field">
+              <label for="bk-price">Agreed Price (₱) *</label>
+              <div class="money-quick-row">
                 <input type="number" step="0.01" min="0" id="bk-price" required value="${esc(booker.agreedPrice)}" ${!selectedCat ? 'disabled' : ''} />
+                <button type="button" class="money-mult-btn" data-mult-target="bk-price" data-mult="100" ${!selectedCat ? 'disabled' : ''}>00</button>
+                <button type="button" class="money-mult-btn" data-mult-target="bk-price" data-mult="1000" ${!selectedCat ? 'disabled' : ''}>000</button>
               </div>
-              <div class="res-compact-field">
-                <label for="bk-fee">Reservation Fee (₱)</label>
+            </div>
+            <div class="res-compact-field">
+              <label for="bk-fee">Reservation Fee (₱)</label>
+              <div class="money-quick-row">
                 <input type="number" step="0.01" min="0" id="bk-fee" required value="${esc(booker.reservationFee)}" ${!selectedCat ? 'disabled' : ''} />
+                <button type="button" class="money-mult-btn" data-mult-target="bk-fee" data-mult="100" ${!selectedCat ? 'disabled' : ''}>00</button>
+                <button type="button" class="money-mult-btn" data-mult-target="bk-fee" data-mult="1000" ${!selectedCat ? 'disabled' : ''}>000</button>
               </div>
             </div>
             <div class="res-compact-field">
@@ -497,7 +555,7 @@ export async function renderOwnerReservations({ root, state }) {
 
                 <div class="res-card-balance">
                   <div class="spec-label">Remaining Balance</div>
-                  <div class="period-net ${r.remaining_balance_php === 0 ? 'positive' : ''}" style="font-size:26px; line-height:1.15;">
+                  <div class="period-net res-bal-count ${r.remaining_balance_php === 0 ? 'positive' : ''}" data-target-php="${Number(r.remaining_balance_php || 0)}" style="font-size:26px; line-height:1.15;">
                     ${esc(formatPhp(r.remaining_balance_php))}
                   </div>
                   <div class="res-progress-track" title="${pctPaid}% verified">
@@ -585,7 +643,11 @@ export async function renderOwnerReservations({ root, state }) {
                       </div>
                       <div class="field">
                         <label>Amount (PHP)</label>
-                        <input type="number" step="0.01" min="0.01" name="amount_php" required value="${r.remaining_balance_php > 0 ? esc(Math.min(r.reservation_fee_php || r.remaining_balance_php, r.remaining_balance_php)) : ''}" />
+                        <div class="money-quick-row">
+                          <input type="number" step="0.01" min="0.01" name="amount_php" id="pay-amt-${r.id}" required value="${r.remaining_balance_php > 0 ? esc(Math.min(r.reservation_fee_php || r.remaining_balance_php, r.remaining_balance_php)) : ''}" />
+                          <button type="button" class="money-mult-btn" data-mult-target="pay-amt-${r.id}" data-mult="100">00</button>
+                          <button type="button" class="money-mult-btn" data-mult-target="pay-amt-${r.id}" data-mult="1000">000</button>
+                        </div>
                       </div>
                       <div class="field">
                         <label>Method</label>
@@ -597,7 +659,7 @@ export async function renderOwnerReservations({ root, state }) {
                       </div>
                       <div class="field">
                         <label>Paid Date</label>
-                        <input type="date" name="paid_date" max="${todayLocal()}" value="${todayLocal()}" required />
+                        ${renderEditorialDateField({ id: `pay-date-${r.id}`, name: 'paid_date', value: todayLocal() })}
                       </div>
                     </div>
                     <div style="margin-top:10px; display:flex; gap:8px;">
@@ -674,7 +736,7 @@ export async function renderOwnerReservations({ root, state }) {
     `;
   }
 
-  function render({ animateDir = 0, animateSlots = false } = {}) {
+  function render({ animateDir = 0, animateSlots = false, animateTab = false, animatePayDrawer = false } = {}) {
     syncDefaultCat();
     const availCats = getAvailableCats();
     const activeReservations = cachedReservations.filter((r) => r.status === 'Confirmed');
@@ -690,7 +752,7 @@ export async function renderOwnerReservations({ root, state }) {
         <div class="res-verdict-row">
           <div>
             <div class="spec-label" style="margin-bottom:4px;">Collectible Balance</div>
-            <h1 class="tabular" style="font-size:38px; line-height:1.1; margin:0;">${esc(formatPhp(totalCollectible))}</h1>
+            <h1 id="res-collectible-headline" class="tabular" data-target-php="${totalCollectible}" style="font-size:38px; line-height:1.1; margin:0;">${esc(formatPhp(totalCollectible))}</h1>
             <div class="res-verdict-stats">
               <span>Active <strong style="color:var(--accent);">${activeReservations.length}</strong></span>
               <span>&middot;</span>
@@ -726,7 +788,33 @@ export async function renderOwnerReservations({ root, state }) {
       </div>
     `;
 
-    // Micro-animations
+    // Micro-animations (non-distracting WAAPI + Finances-consistent count-up)
+    if (animateTab) {
+      const headline = document.getElementById('res-collectible-headline');
+      if (headline) {
+        animatePhpCount(headline, Number(headline.dataset.targetPhp || 0), 620);
+      }
+      root.querySelectorAll('.res-bal-count').forEach((el) => {
+        animatePhpCount(el, Number(el.dataset.targetPhp || 0), 560);
+      });
+      const bookCard = root.querySelector('.res-booker-card');
+      if (bookCard) {
+        animateEl(bookCard, [
+          { opacity: 0, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      }
+      root.querySelectorAll('.res-active-card').forEach((card, i) => {
+        animateEl(card, [
+          { opacity: 0, transform: 'translateY(8px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 230, delay: Math.min(i * 45, 180), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+      });
+      root.querySelectorAll('.res-progress-fill').forEach((bar) => {
+        const w = bar.style.width || '0%';
+        animateEl(bar, [{ width: '0%' }, { width: w }], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      });
+    }
     if (animateDir !== 0) {
       const daysGrid = document.getElementById('bk-cal-days');
       animateEl(daysGrid, [
@@ -735,25 +823,65 @@ export async function renderOwnerReservations({ root, state }) {
       ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
     }
     if (animateSlots) {
+      const selectedDay = root.querySelector('.res-cal-day.selected');
+      if (selectedDay) {
+        animateEl(selectedDay, [
+          { transform: 'scale(0.86)' },
+          { transform: 'scale(1.08)' },
+          { transform: 'scale(1)' }
+        ], { duration: 200, easing: 'ease-out' });
+      }
       const slotsCol = document.getElementById('bk-slots-col');
       animateEl(slotsCol, [
-        { opacity: 0, transform: 'translateX(10px)' },
+        { opacity: 0, transform: 'translateX(8px)' },
         { opacity: 1, transform: 'translateX(0)' }
-      ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      ], { duration: 210, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      root.querySelectorAll('.res-slot-btn').forEach((slotBtn, i) => {
+        animateEl(slotBtn, [
+          { opacity: 0, transform: 'translateY(5px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 190, delay: Math.min(i * 22, 150), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+      });
+    }
+    if (animatePayDrawer) {
+      const drawer = root.querySelector('.res-log-pay-drawer');
+      if (drawer) {
+        animateEl(drawer, [
+          { opacity: 0, transform: 'translateY(-6px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+      }
     }
 
     // Header CTA & Tab Switching
+    root.querySelectorAll('.money-mult-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const input = document.getElementById(btn.dataset.multTarget);
+        if (!input) return;
+        const mult = Number(btn.dataset.mult || 1);
+        const cur = parseFloat(input.value);
+        const nextVal = Number.isFinite(cur) && cur > 0 ? Math.round(cur * mult * 100) / 100 : mult;
+        input.value = String(nextVal);
+        input.focus();
+        animateEl(input, [
+          { transform: 'scale(1)' },
+          { transform: 'scale(1.03)' },
+          { transform: 'scale(1)' }
+        ], { duration: 180, easing: 'ease-out' });
+      });
+    });
+
     document.getElementById('btn-jump-book').addEventListener('click', () => {
       reschedulingResId = null;
       activeTab = 'book';
-      render();
+      render({ animateTab: true });
     });
 
     root.querySelectorAll('.res-subtab-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeTab = btn.dataset.tab;
         if (activeTab !== 'book') reschedulingResId = null;
-        render();
+        render({ animateTab: true });
       });
     });
 
@@ -776,31 +904,94 @@ export async function renderOwnerReservations({ root, state }) {
         if (bVerify) booker.verifyFee = bVerify.checked;
       };
 
-      const catSel = document.getElementById('bk-cat');
-      if (catSel) {
-        catSel.addEventListener('change', () => {
+      const catTrigger = document.getElementById('bk-cat-trigger');
+      if (catTrigger) {
+        catTrigger.addEventListener('click', (e) => {
+          e.stopPropagation();
           syncInputsToState();
-          const chosen = availCats.find((c) => c.id === Number(catSel.value));
-          if (chosen) {
-            booker.catId = chosen.id;
-            booker.agreedPrice = String(chosen.price_php ?? 0);
-            booker.reservationFee = String(Math.min(3000, Number(chosen.price_php ?? 0)));
-            const minIso = getMinEligibleDateForCat(chosen, minDays, strictAge);
-            if (booker.selectedDate && booker.selectedDate < minIso) {
-              booker.selectedDate = '';
-              booker.selectedTime = '';
-            }
-          }
+          kittenPickerOpen = !kittenPickerOpen;
+          if (!kittenPickerOpen) kittenSearch = '';
           render();
+          if (kittenPickerOpen) {
+            const menu = document.getElementById('bk-cat-menu');
+            animateEl(menu, [
+              { opacity: 0, transform: 'translateY(-6px)' },
+              { opacity: 1, transform: 'translateY(0)' }
+            ], { duration: 170, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+            const sInput = document.getElementById('bk-cat-search');
+            if (sInput) sInput.focus();
+          }
         });
       }
 
-      const planSel = document.getElementById('bk-plan');
-      if (planSel) {
-        planSel.addEventListener('change', () => {
-          booker.paymentPlan = planSel.value;
+      const catSearchInput = document.getElementById('bk-cat-search');
+      if (catSearchInput) {
+        catSearchInput.addEventListener('click', (e) => e.stopPropagation());
+        catSearchInput.addEventListener('input', () => {
+          kittenSearch = catSearchInput.value;
+          const listEl = document.getElementById('bk-cat-list');
+          if (!listEl) return;
+          const q = kittenSearch.toLowerCase();
+          const matches = availCats.filter((c) => !q || `${c.name} ${c.cat_code} ${c.breed_name || ''}`.toLowerCase().includes(q));
+          listEl.innerHTML = matches.map((c) => `
+            <button type="button" class="res-picker-option ${c.id === booker.catId ? 'active' : ''}" data-cat-id="${c.id}">
+              <span class="res-picker-thumb">
+                ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : esc(c.name.charAt(0).toUpperCase())}
+              </span>
+              <span class="res-picker-info">
+                <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
+                <div class="res-picker-meta">${esc(c.breed_name || 'Kitten')}</div>
+              </span>
+              <span class="res-picker-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
+            </button>
+          `).join('') || '<div class="muted" style="padding:12px; font-size:12.5px; text-align:center;">No matching kittens found.</div>';
+          bindPickerOptions();
         });
       }
+
+      function bindPickerOptions() {
+        root.querySelectorAll('.res-picker-option').forEach((optBtn) => {
+          optBtn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            syncInputsToState();
+            const chosen = availCats.find((c) => c.id === Number(optBtn.dataset.catId));
+            if (chosen) {
+              booker.catId = chosen.id;
+              booker.agreedPrice = String(chosen.price_php ?? 0);
+              booker.reservationFee = String(Math.min(3000, Number(chosen.price_php ?? 0)));
+              const minIso = getMinEligibleDateForCat(chosen, minDays, strictAge);
+              if (booker.selectedDate && booker.selectedDate < minIso) {
+                booker.selectedDate = '';
+                booker.selectedTime = '';
+              }
+            }
+            kittenPickerOpen = false;
+            kittenSearch = '';
+            render();
+          });
+        });
+      }
+      bindPickerOptions();
+
+      if (kittenPickerOpen) {
+        const closeOnOutside = (ev) => {
+          if (!ev.target.closest('.res-picker-wrap')) {
+            kittenPickerOpen = false;
+            kittenSearch = '';
+            document.removeEventListener('click', closeOnOutside);
+            render();
+          }
+        };
+        window.setTimeout(() => document.addEventListener('click', closeOnOutside), 0);
+      }
+
+      root.querySelectorAll('.res-plan-pill').forEach((pillBtn) => {
+        pillBtn.addEventListener('click', () => {
+          syncInputsToState();
+          booker.paymentPlan = pillBtn.dataset.plan;
+          render();
+        });
+      });
 
       const skipBtn = document.getElementById('bk-skip-date');
       if (skipBtn) {
@@ -928,8 +1119,9 @@ export async function renderOwnerReservations({ root, state }) {
     root.querySelectorAll('.toggle-pay-drawer-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const id = Number(btn.dataset.id);
-        openPayDrawerId = openPayDrawerId === id ? null : id;
-        render();
+        const opening = openPayDrawerId !== id;
+        openPayDrawerId = opening ? id : null;
+        render({ animatePayDrawer: opening });
       });
     });
 
@@ -951,6 +1143,7 @@ export async function renderOwnerReservations({ root, state }) {
     });
 
     root.querySelectorAll('.payment-form').forEach((form) => {
+      mountEditorialCalendar({ id: `pay-date-${form.dataset.id}`, maxIso: todayLocal() });
       form.addEventListener('submit', async (e) => {
         e.preventDefault();
         const fd = new FormData(form);
@@ -1088,7 +1281,7 @@ export async function renderOwnerReservations({ root, state }) {
                 </div>
                 <div class="field">
                   <label>Release Date ${r.status === 'Completed' ? '*' : '(Optional)'}</label>
-                  <input type="date" id="er-release" ${r.status === 'Completed' ? 'required' : ''} value="${esc(r.release_date || '')}" />
+                  ${renderEditorialDateField({ id: 'er-release', value: r.release_date || '', placeholder: 'Optional release date' })}
                 </div>
                 <div class="field">
                   <label>Meetup Time</label>
@@ -1110,6 +1303,13 @@ export async function renderOwnerReservations({ root, state }) {
           </div>
         </div>
       `;
+
+      animateEl(slot.querySelector('.modal-box'), [
+        { opacity: 0, transform: 'translateY(8px) scale(0.98)' },
+        { opacity: 1, transform: 'translateY(0) scale(1)' }
+      ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+
+      mountEditorialCalendar({ id: 'er-release', allowClear: r.status !== 'Completed', placeholder: 'Optional release date' });
 
       document.getElementById('close-edit-res').addEventListener('click', () => {
         editingReservation = null;
@@ -1166,5 +1366,5 @@ export async function renderOwnerReservations({ root, state }) {
   }
 
   await fetchData();
-  render();
+  render({ animateTab: true });
 }

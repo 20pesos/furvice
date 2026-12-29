@@ -4291,14 +4291,14 @@ input[type="checkbox"] {
   border-bottom-color: var(--ink-primary);
 }
 
-/* Main Split Booking Card — Balanced Editorial (Full-Width Forest Pine Header + Warm Cream / Alabaster Body) */
+/* Main Split Booking Layout — Airy Non-Blocky Editorial (Matches Finances Open Canvas) */
 .res-booker-card {
-  margin-top: 24px;
-  background: #FFFDF9;
-  border: 1px solid #E4DDD1;
-  border-radius: 16px;
-  box-shadow: 0 10px 32px rgba(28, 25, 23, 0.05), 0 1px 3px rgba(28, 25, 23, 0.04);
-  overflow: hidden;
+  margin-top: 22px;
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
 }
 
 .res-booker-topbar {
@@ -4307,9 +4307,11 @@ input[type="checkbox"] {
   justify-content: space-between;
   gap: 14px;
   flex-wrap: wrap;
-  padding: 13px 24px;
+  padding: 11px 20px;
   background: #244637;
   color: #FAF9F6;
+  border-radius: 14px;
+  margin-bottom: 20px;
 }
 
 .res-topbar-left {
@@ -4359,14 +4361,16 @@ input[type="checkbox"] {
 
 .res-booker-body {
   display: grid;
-  grid-template-columns: 360px 1fr;
-  min-height: 540px;
+  grid-template-columns: 350px 1fr;
+  gap: 32px;
+  align-items: start;
 }
 
-/* Left Column: Warm Header Cream (Maximum Readability, Balanced Weight) */
+/* Left Column: Soft Rounded Warm Cream Sheet (No Heavy Borders) */
 .res-booker-left {
-  padding: 24px 26px;
-  border-right: 1px solid #E8E0D2;
+  padding: 24px 24px 22px;
+  border: none;
+  border-radius: 20px;
   background: #FAF4E8;
   color: var(--ink-primary);
   display: flex;
@@ -4645,12 +4649,12 @@ select.res-inline-select:focus {
   cursor: not-allowed;
 }
 
-/* Right Area: Warm Alabaster Surface + Serif Heading */
+/* Right Area: Open Editorial Canvas (Matches Finances Charts) */
 .res-booker-right {
-  padding: 24px 28px 26px;
+  padding: 8px 4px 16px;
   display: flex;
   flex-direction: column;
-  background: #FFFDF9;
+  background: transparent;
 }
 
 .res-right-header {
@@ -5063,21 +5067,29 @@ select.res-inline-select:focus {
 }
 
 /* Active Reservation Editorial Card (Calm, Iconized, Progressive Disclosure) */
+/* Active Reservation Open Editorial Row (No Heavy Stacked Boxes) */
 .res-active-card {
-  background: #FFFDF9;
-  border: 1px solid #E4DDD1;
-  border-left: 4px solid #244637;
-  border-radius: 14px;
-  padding: 22px 24px;
-  margin-bottom: 18px;
-  box-shadow: 0 4px 18px rgba(36, 70, 55, 0.04);
-  transition: border-color 0.16s ease, box-shadow 0.16s ease;
+  background: transparent;
+  border: none;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
+  padding: 22px 0 26px;
+  margin-bottom: 0;
+  box-shadow: none;
+  transition: none;
+}
+
+.res-active-card:first-child {
+  padding-top: 8px;
+}
+
+.res-active-card:last-child {
+  border-bottom: none;
 }
 
 .res-active-card:hover {
-  border-color: #D5CCC0;
-  border-left-color: var(--accent);
-  box-shadow: 0 8px 24px rgba(36, 70, 55, 0.07);
+  border-color: var(--border-hairline);
+  box-shadow: none;
 }
 
 .res-card-top {
@@ -5296,6 +5308,857 @@ select.res-inline-select:focus {
   width: 14px;
   height: 14px;
   flex-shrink: 0;
+}
+
+/* ============================================================================
+   UNIFIED CAT CATALOG — COLLECTIBLE LITTER SHELF (BOUTIQUE EDITORIAL)
+   ============================================================================ */
+
+.cat-shelf-controls {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--border-hairline);
+}
+
+.cat-filter-pills {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  flex-wrap: wrap;
+}
+
+.cat-filter-pill {
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid #DFD9CE;
+  background: #FFFDF9;
+  color: var(--ink-muted);
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cat-filter-pill:hover {
+  border-color: #244637;
+  color: #244637;
+}
+
+.cat-filter-pill.active {
+  background: #244637;
+  border-color: #244637;
+  color: #FAF9F6;
+}
+
+.cat-search-wrap {
+  position: relative;
+  display: flex;
+  align-items: center;
+}
+
+.cat-search-wrap svg {
+  position: absolute;
+  left: 11px;
+  width: 14px;
+  height: 14px;
+  color: var(--ink-muted);
+  pointer-events: none;
+}
+
+.cat-search-wrap input {
+  padding: 7px 12px 7px 32px;
+  border: 1px solid #DFD9CE;
+  border-radius: 999px;
+  background: #FFFDF9;
+  font-size: 13px;
+  width: 220px;
+}
+
+.cat-search-wrap input:focus {
+  outline: none;
+  border-color: #244637;
+  box-shadow: 0 0 0 3px rgba(36, 70, 55, 0.1);
+}
+
+/* Open Collapsible Litter Shelf (No Outer Box-in-Box) */
+.litter-shelf-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 28px;
+  padding: 22px 0;
+}
+
+.litter-shelf-card {
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+
+.litter-shelf-card:hover {
+  border-color: transparent;
+}
+
+.litter-shelf-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 13px 20px;
+  background: #244637;
+  color: #FAF9F6;
+  border-radius: 14px;
+  border-bottom: none;
+  cursor: pointer;
+  user-select: none;
+  transition: opacity 0.15s ease;
+}
+
+.litter-shelf-card.is-adults .litter-shelf-header {
+  background: #8B4323;
+}
+
+.litter-shelf-left {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  min-width: 0;
+}
+
+.litter-thumb {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.14);
+  color: #F5C29B;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  border: 1px solid rgba(255, 255, 255, 0.22);
+}
+
+.litter-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.litter-thumb svg {
+  width: 22px;
+  height: 22px;
+}
+
+.litter-shelf-title {
+  font-family: var(--font-serif);
+  font-size: 21px;
+  font-weight: 600;
+  color: #FAF9F6;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.litter-shelf-meta {
+  font-size: 12.5px;
+  color: #C7DFD3;
+  margin-top: 3px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.litter-shelf-card.is-adults .litter-shelf-meta {
+  color: #F6DDD0;
+}
+
+.litter-shelf-right {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex-shrink: 0;
+}
+
+/* Circular Progress Ring (mirrors 1/7 arc from reference) */
+.litter-progress-ring {
+  position: relative;
+  width: 46px;
+  height: 46px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.litter-progress-ring svg {
+  width: 46px;
+  height: 46px;
+  transform: rotate(-90deg);
+}
+
+.litter-progress-label {
+  position: absolute;
+  font-size: 11px;
+  font-weight: 700;
+  color: #FAF9F6;
+  font-variant-numeric: tabular-nums;
+}
+
+.litter-header-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.litter-icon-mini {
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #D1E7DC;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+
+.litter-icon-mini:hover {
+  background: rgba(255, 255, 255, 0.14);
+  color: #FFFFFF;
+}
+
+.litter-icon-mini.danger:hover {
+  background: rgba(254, 202, 202, 0.2);
+  color: #FECACA;
+}
+
+.litter-icon-mini svg {
+  width: 15px;
+  height: 15px;
+}
+
+.litter-chevron {
+  width: 28px;
+  height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: #D1E7DC;
+  transition: transform 0.2s ease;
+}
+
+.litter-shelf-card.is-collapsed .litter-chevron {
+  transform: rotate(180deg);
+}
+
+/* Collectible Cat Tile Grid — Airy Borderless Floating Tiles */
+.litter-shelf-body {
+  padding: 18px 2px 4px;
+}
+
+.litter-shelf-card.is-collapsed .litter-shelf-body {
+  display: none;
+}
+
+.litter-cat-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 20px;
+}
+
+.cat-tile {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  border-radius: 18px;
+  border: none;
+  background: transparent;
+  overflow: visible;
+  transition: transform 0.18s ease;
+}
+
+.cat-tile:hover {
+  transform: translateY(-3px);
+  box-shadow: none;
+}
+
+/* Instant visual status cue: Rehomed kittens softly grayscale/muted until hovered */
+.cat-tile.is-rehomed {
+  background: transparent;
+  border: none;
+}
+
+.cat-tile.is-rehomed .cat-tile-photo {
+  border: 1.5px dashed #CFC8BC;
+}
+
+.cat-tile.is-rehomed .cat-tile-photo img,
+.cat-tile.is-rehomed .cat-tile-photo-placeholder {
+  filter: grayscale(88%);
+  opacity: 0.58;
+  transition: filter 0.2s ease, opacity 0.2s ease;
+}
+
+.cat-tile.is-rehomed:hover .cat-tile-photo img,
+.cat-tile.is-rehomed:hover .cat-tile-photo-placeholder {
+  filter: grayscale(15%);
+  opacity: 0.92;
+}
+
+.cat-tile-photo {
+  position: relative;
+  aspect-ratio: 4 / 3;
+  background: #F4EFE6;
+  border-radius: 18px;
+  overflow: hidden;
+  cursor: pointer;
+  box-shadow: 0 4px 16px rgba(28, 25, 23, 0.05);
+  transition: box-shadow 0.18s ease;
+}
+
+.cat-tile:hover .cat-tile-photo {
+  box-shadow: 0 10px 26px rgba(28, 25, 23, 0.1);
+}
+
+.cat-tile-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.cat-tile-photo-placeholder {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  color: #244637;
+  background: linear-gradient(145deg, #E8F1EC, #DCEAE2);
+}
+
+.cat-tile.is-reserved .cat-tile-photo-placeholder {
+  color: #8B4323;
+  background: linear-gradient(145deg, #F8EBE4, #F1DBD0);
+}
+
+.cat-tile.is-adult .cat-tile-photo-placeholder {
+  color: #6B5B45;
+  background: linear-gradient(145deg, #F5EFE2, #EAE0CD);
+}
+
+.cat-tile-photo-placeholder svg {
+  width: 34px;
+  height: 34px;
+  opacity: 0.72;
+}
+
+.cat-tile-photo-placeholder span {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.05em;
+  text-transform: uppercase;
+}
+
+.cat-tile-status-badge {
+  position: absolute;
+  top: 9px;
+  left: 9px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.02em;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.12);
+}
+
+.cat-tile-status-badge.available {
+  background: #244637;
+  color: #FAF9F6;
+}
+
+.cat-tile-status-badge.reserved {
+  background: var(--accent);
+  color: #FFFDF8;
+}
+
+.cat-tile-status-badge.rehomed {
+  background: rgba(28, 25, 23, 0.72);
+  color: #FAF9F6;
+}
+
+.cat-tile-status-badge.adult {
+  background: #FAF4E8;
+  color: #244637;
+  border: 1px solid #DDD2BE;
+}
+
+.cat-tile-age-badge {
+  position: absolute;
+  top: 9px;
+  right: 9px;
+  padding: 3px 8px;
+  border-radius: 999px;
+  background: rgba(255, 253, 249, 0.92);
+  color: #141413;
+  font-size: 10.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+}
+
+.cat-tile-body {
+  padding: 10px 4px 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+}
+
+.cat-tile-top-line {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cat-tile-name {
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 600;
+  color: #141413;
+  margin: 0;
+  line-height: 1.2;
+}
+
+.cat-tile-price {
+  font-size: 12.5px;
+  font-weight: 700;
+  color: #244637;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.cat-tile-sub {
+  font-size: 12px;
+  color: #6B655D;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.cat-tile-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px;
+  padding: 6px 0 0;
+  border-top: 1px solid rgba(28, 25, 23, 0.08);
+  background: transparent;
+}
+
+.cat-tile-action-btn {
+  flex: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 5px 6px;
+  border-radius: 7px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #57534E;
+  font-family: var(--font-sans);
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+.cat-tile-action-btn:hover {
+  background: #FAF4E8;
+  color: #244637;
+}
+
+.cat-tile-action-btn.primary-action {
+  color: var(--accent);
+}
+
+.cat-tile-action-btn.primary-action:hover {
+  background: #F6ECE5;
+  color: var(--accent);
+}
+
+.cat-tile-action-btn svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+}
+
+/* Ghost "+ Add Kitten" Tile inside each Litter Shelf */
+.cat-add-ghost-tile {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 4 / 3;
+  align-self: start;
+  border-radius: 18px;
+  border: 1.5px dashed #D2C8B8;
+  background: rgba(250, 244, 232, 0.35);
+  color: #6B655D;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: border-color 0.16s ease, background-color 0.16s ease, color 0.16s ease;
+}
+
+.cat-add-ghost-tile:hover {
+  border-color: #244637;
+  background: #EEF5F1;
+  color: #244637;
+}
+
+.cat-add-ghost-tile svg {
+  width: 24px;
+  height: 24px;
+}
+
+/* Breeds Management Panel */
+.breeds-shelf-card {
+  margin-top: 22px;
+  background: #FFFDF9;
+  border: 1px solid #E4DDD1;
+  border-radius: 16px;
+  padding: 22px 24px;
+}
+
+/* Soft Iconized Choice Pills & Circular Options inside Catalog Modals */
+.icon-opt-btn.forest.active .icon-opt-circle {
+  background-color: #244637;
+  border-color: #244637;
+  color: #FAF9F6;
+}
+
+.icon-opt-avatar {
+  font-family: var(--font-serif);
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.cat-modal-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.cat-modal-badge {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: #244637;
+  color: #FAF4E8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.cat-modal-badge svg {
+  width: 18px;
+  height: 18px;
+}
+
+.cat-choice-pills {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding-top: 4px;
+}
+
+.cat-choice-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 7px 12px;
+  border-radius: 999px;
+  border: 1px solid #DFD9CE;
+  background: #F6F3ED;
+  color: #44403C;
+  font-family: var(--font-sans);
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.cat-choice-pill svg {
+  width: 13px;
+  height: 13px;
+  opacity: 0.72;
+}
+
+.cat-choice-pill:hover {
+  border-color: #244637;
+  background: #EEF5F1;
+  color: #244637;
+}
+
+.cat-choice-pill.active {
+  background: #244637;
+  border-color: #244637;
+  color: #FAF9F6;
+}
+
+.cat-choice-pill.active svg {
+  opacity: 1;
+}
+
+/* Compact 00 / 000 Quick-Multiplier Row (Shared across Reservations & Catalog) */
+.money-quick-row {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.money-quick-row input {
+  flex: 1;
+  min-width: 0;
+}
+
+.money-mult-btn {
+  padding: 0 9px;
+  border-radius: 8px;
+  border: 1px solid #DCD2C1;
+  background: #FFFFFF;
+  color: #44403C;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  cursor: pointer;
+  flex-shrink: 0;
+  transition: border-color 0.14s ease, background-color 0.14s ease, color 0.14s ease, transform 0.1s ease;
+}
+
+.money-mult-btn:hover:not(:disabled) {
+  border-color: #244637;
+  background: #EEF5F1;
+  color: #244637;
+}
+
+.money-mult-btn:active:not(:disabled) {
+  transform: scale(0.95);
+}
+
+.money-mult-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Searchable Kitten Picker Popover (Replaces Native OS Select in Reservations) */
+.res-picker-wrap {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+
+.res-picker-trigger {
+  display: inline-flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  max-width: 100%;
+  padding: 5px 10px 5px 8px;
+  margin-left: -8px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: #244637;
+  font-family: var(--font-sans);
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.14s ease, border-color 0.14s ease;
+}
+
+.res-picker-trigger:hover,
+.res-picker-trigger.open {
+  background: #F0E6D4;
+  border-color: #DCD0BC;
+}
+
+.res-picker-trigger svg {
+  width: 13px;
+  height: 13px;
+  flex-shrink: 0;
+  color: #244637;
+  transition: transform 0.16s ease;
+}
+
+.res-picker-trigger.open svg {
+  transform: rotate(180deg);
+}
+
+.res-picker-menu {
+  position: absolute;
+  top: calc(100% + 6px);
+  left: -24px;
+  width: 315px;
+  max-width: calc(100vw - 48px);
+  background: #FFFDF9;
+  border: 1px solid #DDD4C5;
+  border-radius: 14px;
+  box-shadow: 0 14px 36px rgba(28, 25, 23, 0.14);
+  z-index: 60;
+  overflow: hidden;
+}
+
+.res-picker-search {
+  padding: 10px 10px 8px;
+  border-bottom: 1px solid #EFEAE1;
+  background: #FAF4E8;
+}
+
+.res-picker-search .res-input-icon-wrap input {
+  width: 100%;
+  padding: 7px 10px 7px 31px;
+  border: 1px solid #DCD2C1;
+  border-radius: 8px;
+  background: #FFFFFF;
+  font-size: 13px;
+  color: #141413;
+}
+
+.res-picker-search .res-input-icon-wrap input:focus {
+  outline: none;
+  border-color: #244637;
+  box-shadow: 0 0 0 2px rgba(36, 70, 55, 0.12);
+}
+
+.res-picker-list {
+  max-height: 220px;
+  overflow-y: auto;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.res-picker-option {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 9px;
+  background: transparent;
+  color: #141413;
+  font-family: var(--font-sans);
+  cursor: pointer;
+  text-align: left;
+  transition: background-color 0.12s ease;
+}
+
+.res-picker-option:hover {
+  background: #FAF4E8;
+}
+
+.res-picker-option.active {
+  background: #E8F1EC;
+}
+
+.res-picker-thumb {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  background: #244637;
+  color: #FAF4E8;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  flex-shrink: 0;
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.res-picker-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.res-picker-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.res-picker-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: #141413;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.res-picker-meta {
+  font-size: 11.5px;
+  color: #6B655D;
+}
+
+.res-picker-price {
+  font-size: 12px;
+  font-weight: 700;
+  color: #244637;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.res-plan-pills {
+  display: inline-flex;
+  gap: 6px;
+}
+
+.res-plan-pill {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid #DCD2C1;
+  background: #FFFDF9;
+  color: #57534E;
+  font-family: var(--font-sans);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.14s ease;
+}
+
+.res-plan-pill:hover {
+  border-color: #244637;
+  color: #244637;
+}
+
+.res-plan-pill.active {
+  background: #244637;
+  border-color: #244637;
+  color: #FAF9F6;
 }
 
 @media (max-width: 980px) {
