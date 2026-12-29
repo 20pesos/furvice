@@ -2,6 +2,7 @@ import crypto from 'node:crypto';
 import { sendError } from './http.js';
 
 const SESSION_COOKIE_NAME = 'furvice_sid';
+const VISITOR_COOKIE_NAME = 'furvice_vid';
 const SESSION_TTL_MS = 14 * 24 * 60 * 60 * 1000;
 
 export function hashPassword(plain) {
@@ -116,4 +117,48 @@ export function requireSuperuser(ctx) {
     return false;
   }
   return true;
+}
+
+export function createVisitorSession(db, visitorId) {
+  const token = crypto.randomBytes(32).toString('hex');
+  const tokenHash = hashToken(token);
+  const now = new Date();
+  const expiresAt = new Date(now.getTime() + SESSION_TTL_MS).toISOString();
+
+  db.prepare(`
+    INSERT INTO visitor_sessions (token_hash, visitor_id, expires_at, created_at)
+    VALUES (?, ?, ?, ?)
+  `).run(tokenHash, visitorId, expiresAt, now.toISOString());
+
+  const maxAge = Math.floor(SESSION_TTL_MS / 1000);
+  const cookieHeader = `${VISITOR_COOKIE_NAME}=${token}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}`;
+  return { token, cookieHeader };
+}
+
+export function destroyVisitorSession(db, req) {
+  const cookies = parseCookies(req);
+  const token = cookies[VISITOR_COOKIE_NAME];
+  if (token) {
+    db.prepare('DELETE FROM visitor_sessions WHERE token_hash = ?').run(hashToken(token));
+  }
+  return `${VISITOR_COOKIE_NAME}=; Path=/; HttpOnly; SameSite=Lax; Max-Age=0`;
+}
+
+export function getVisitorUser(db, req) {
+  const cookies = parseCookies(req);
+  const token = cookies[VISITOR_COOKIE_NAME];
+  if (!token) return null;
+  const tokenHash = hashToken(token);
+  const row = db.prepare(`
+    SELECT v.id, v.username, v.display_name, v.created_at, s.expires_at
+    FROM visitor_sessions s
+    JOIN visitors v ON v.id = s.visitor_id
+    WHERE s.token_hash = ?
+  `).get(tokenHash);
+  if (!row) return null;
+  if (row.expires_at <= new Date().toISOString()) {
+    db.prepare('DELETE FROM visitor_sessions WHERE token_hash = ?').run(tokenHash);
+    return null;
+  }
+  return { id: row.id, username: row.username, display_name: row.display_name, role: 'visitor', created_at: row.created_at };
 }

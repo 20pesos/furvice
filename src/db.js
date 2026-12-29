@@ -222,6 +222,62 @@ export function createDb(dbPath = ':memory:') {
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cats_share_token
       ON cats(share_token) WHERE share_token IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS visitors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      username TEXT UNIQUE NOT NULL,
+      display_name TEXT NOT NULL,
+      password_hash TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS visitor_sessions (
+      token_hash TEXT PRIMARY KEY,
+      visitor_id INTEGER NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+      expires_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS visitor_saved_cards (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      visitor_id INTEGER NOT NULL REFERENCES visitors(id) ON DELETE CASCADE,
+      cat_id INTEGER NOT NULL REFERENCES cats(id) ON DELETE CASCADE,
+      share_token TEXT NOT NULL,
+      saved_at TEXT NOT NULL,
+      UNIQUE(visitor_id, cat_id)
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_budgets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      categories_json TEXT NOT NULL DEFAULT '["ALL"]',
+      limit_php REAL NOT NULL CHECK(limit_php > 0),
+      period TEXT NOT NULL DEFAULT 'Monthly',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS owner_goals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      target_php REAL NOT NULL CHECK(target_php > 0),
+      target_date TEXT DEFAULT NULL,
+      categories_json TEXT NOT NULL DEFAULT '["ALL"]',
+      manual_saved_php REAL NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS custom_reminders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      reminder_date TEXT NOT NULL,
+      icon_type TEXT NOT NULL DEFAULT 'others',
+      title TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
   `);
 
   return db;

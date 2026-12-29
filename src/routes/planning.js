@@ -1,0 +1,199 @@
+import { requireOwner } from '../auth.js';
+import { readJsonBody, sendError, sendJson } from '../http.js';
+import { cleanText, isValidIsoDate, roundMoney } from '../validators.js';
+
+function parseCategories(raw) {
+  if (!raw) return ['ALL'];
+  if (Array.isArray(raw)) {
+    const cleaned = raw.map((x) => cleanText(x, 60)).filter(Boolean);
+    return cleaned.length > 0 ? cleaned : ['ALL'];
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+  } catch {
+    // ignore
+  }
+  return ['ALL'];
+}
+
+function ensureDemoPlanningSeeds(db, user) {
+  if (!user || user.username !== 'hannah') return;
+  const now = new Date().toISOString();
+
+  const bCount = db.prepare('SELECT COUNT(*) AS c FROM owner_budgets WHERE owner_id = ?').get(user.id).c;
+  if (bCount === 0) {
+    const insB = db.prepare(`
+      INSERT INTO owner_budgets (owner_id, name, categories_json, limit_php, period, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    insB.run(user.id, 'Cat Food', JSON.stringify(['Food - Wet', 'Food - Dry', 'Food - Treats']), 6500, 'Monthly', now);
+    insB.run(user.id, 'Vet Care', JSON.stringify(['Vet Care']), 6000, 'Monthly', now);
+    insB.run(user.id, 'Litter & Cleaning', JSON.stringify(['Potty Litter', 'Cleaning']), 4000, 'Monthly', now);
+  }
+
+  const gCount = db.prepare('SELECT COUNT(*) AS c FROM owner_goals WHERE owner_id = ?').get(user.id).c;
+  if (gCount === 0) {
+    const insG = db.prepare(`
+      INSERT INTO owner_goals (owner_id, name, target_php, target_date, categories_json, manual_saved_php, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `);
+    insG.run(user.id, 'Vet Emergency Fund', 40000, '2027-05-27', JSON.stringify(['Reservation Fee', 'Full Payment']), 5500, 'Reserve buffer for emergency diagnostics & surgery', now);
+    insG.run(user.id, 'Bigger Playpen & Grooming Table', 9000, '2027-03-01', JSON.stringify(['Installment', 'Stud Fee']), 4000, 'Expand nursery enclosure for upcoming litter', now);
+  }
+
+  const rCount = db.prepare('SELECT COUNT(*) AS c FROM custom_reminders WHERE owner_id = ?').get(user.id).c;
+  if (rCount === 0) {
+    const insR = db.prepare(`
+      INSERT INTO custom_reminders (owner_id, reminder_date, icon_type, title, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `);
+    insR.run(user.id, '2026-12-28', 'payment', 'Balance Follow-up — Matcha', 'Remaining reservation balance before handover', now);
+    insR.run(user.id, '2026-12-29', 'vaccine', '4-in-1 Core Vaccine — Bean', 'Dr. Santos Vet Clinic · 2:00 PM', now);
+    insR.run(user.id, '2026-12-30', 'deworming', 'Deworming Dose — Mochi & Matcha', '2nd dose Pyrantel suspension', now);
+    insR.run(user.id, '2026-12-31', 'others', 'Potty Litter & Wet Food Restock', 'Order 3 bags tofu litter + 24 cans wet food', now);
+    insR.run(user.id, '2027-01-02', 'vet', 'Annual Wellness Check — Nori', 'Weight & booster review', now);
+    insR.run(user.id, '2027-01-03', 'meetup', 'Buyer Meet-up — Joana Reyes', 'BGC High Street handover · 3:30 PM', now);
+  }
+}
+
+export function registerPlanningRoutes(router) {
+  // ---- BUDGETS ----
+  router.add('GET', '/api/owner/budgets', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    ensureDemoPlanningSeeds(ctx.db, ctx.user);
+    const rows = ctx.db.prepare(`
+      SELECT * FROM owner_budgets WHERE owner_id = ? ORDER BY id DESC
+    `).all(ctx.user.id);
+    sendJson(ctx.res, 200, {
+      budgets: rows.map((b) => ({ ...b, categories: parseCategories(b.categories_json) }))
+    });
+  });
+
+  router.add('POST', '/api/owner/budgets', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const body = await readJsonBody(ctx.req);
+    const name = cleanText(body.name, 80);
+    const limitPhp = roundMoney(body.limit_php);
+    const period = body.period === 'Weekly' ? 'Weekly' : 'Monthly';
+    const categories = parseCategories(body.categories);
+
+    if (!name || !Number.isFinite(limitPhp) || limitPhp <= 0) {
+      return sendError(ctx.res, 400, 'Budget name and positive limit amount are required.');
+    }
+
+    const res = ctx.db.prepare(`
+      INSERT INTO owner_budgets (owner_id, name, categories_json, limit_php, period, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(ctx.user.id, name, JSON.stringify(categories), limitPhp, period, new Date().toISOString());
+
+    const row = ctx.db.prepare('SELECT * FROM owner_budgets WHERE id = ?').get(res.lastInsertRowid);
+    sendJson(ctx.res, 201, { budget: { ...row, categories: parseCategories(row.categories_json) } });
+  });
+
+  router.add('DELETE', '/api/owner/budgets/:id', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const id = Number(ctx.params.id);
+    ctx.db.prepare('DELETE FROM owner_budgets WHERE id = ? AND owner_id = ?').run(id, ctx.user.id);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // ---- GOALS ----
+  router.add('GET', '/api/owner/goals', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    ensureDemoPlanningSeeds(ctx.db, ctx.user);
+    const rows = ctx.db.prepare(`
+      SELECT * FROM owner_goals WHERE owner_id = ? ORDER BY id DESC
+    `).all(ctx.user.id);
+    sendJson(ctx.res, 200, {
+      goals: rows.map((g) => ({ ...g, categories: parseCategories(g.categories_json) }))
+    });
+  });
+
+  router.add('POST', '/api/owner/goals', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const body = await readJsonBody(ctx.req);
+    const name = cleanText(body.name, 80);
+    const targetPhp = roundMoney(body.target_php);
+    const targetDate = body.target_date ? cleanText(body.target_date, 20) : null;
+    const categories = parseCategories(body.categories);
+    const manualSaved = Number.isFinite(Number(body.manual_saved_php)) ? roundMoney(Math.max(0, Number(body.manual_saved_php))) : 0;
+    const notes = cleanText(body.notes, 240);
+
+    if (!name || !Number.isFinite(targetPhp) || targetPhp <= 0) {
+      return sendError(ctx.res, 400, 'Goal name and positive target amount are required.');
+    }
+    if (targetDate && !isValidIsoDate(targetDate)) {
+      return sendError(ctx.res, 400, 'Invalid target date.');
+    }
+
+    const res = ctx.db.prepare(`
+      INSERT INTO owner_goals (owner_id, name, target_php, target_date, categories_json, manual_saved_php, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(ctx.user.id, name, targetPhp, targetDate, JSON.stringify(categories), manualSaved, notes, new Date().toISOString());
+
+    const row = ctx.db.prepare('SELECT * FROM owner_goals WHERE id = ?').get(res.lastInsertRowid);
+    sendJson(ctx.res, 201, { goal: { ...row, categories: parseCategories(row.categories_json) } });
+  });
+
+  router.add('PATCH', '/api/owner/goals/:id/contribute', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const id = Number(ctx.params.id);
+    const body = await readJsonBody(ctx.req);
+    const addPhp = roundMoney(body.amount_php);
+    if (!Number.isFinite(addPhp) || addPhp <= 0) {
+      return sendError(ctx.res, 400, 'Contribution amount must be positive.');
+    }
+    const existing = ctx.db.prepare('SELECT * FROM owner_goals WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    if (!existing) return sendError(ctx.res, 404, 'Goal not found.');
+    const nextSaved = roundMoney((existing.manual_saved_php || 0) + addPhp);
+    ctx.db.prepare('UPDATE owner_goals SET manual_saved_php = ? WHERE id = ? AND owner_id = ?').run(nextSaved, id, ctx.user.id);
+    const row = ctx.db.prepare('SELECT * FROM owner_goals WHERE id = ?').get(id);
+    sendJson(ctx.res, 200, { goal: { ...row, categories: parseCategories(row.categories_json) } });
+  });
+
+  router.add('DELETE', '/api/owner/goals/:id', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const id = Number(ctx.params.id);
+    ctx.db.prepare('DELETE FROM owner_goals WHERE id = ? AND owner_id = ?').run(id, ctx.user.id);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // ---- CUSTOM CALENDAR REMINDERS ----
+  router.add('GET', '/api/owner/custom-reminders', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    ensureDemoPlanningSeeds(ctx.db, ctx.user);
+    const rows = ctx.db.prepare(`
+      SELECT * FROM custom_reminders WHERE owner_id = ? ORDER BY reminder_date ASC, id ASC
+    `).all(ctx.user.id);
+    sendJson(ctx.res, 200, { reminders: rows });
+  });
+
+  router.add('POST', '/api/owner/custom-reminders', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const body = await readJsonBody(ctx.req);
+    const reminderDate = cleanText(body.reminder_date, 20);
+    const iconType = cleanText(body.icon_type, 32) || 'others';
+    const title = cleanText(body.title, 120);
+    const notes = cleanText(body.notes, 240);
+
+    if (!isValidIsoDate(reminderDate) || !title) {
+      return sendError(ctx.res, 400, 'Valid date and reminder title are required.');
+    }
+
+    const res = ctx.db.prepare(`
+      INSERT INTO custom_reminders (owner_id, reminder_date, icon_type, title, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?)
+    `).run(ctx.user.id, reminderDate, iconType, title, notes, new Date().toISOString());
+
+    const row = ctx.db.prepare('SELECT * FROM custom_reminders WHERE id = ?').get(res.lastInsertRowid);
+    sendJson(ctx.res, 201, { reminder: row });
+  });
+
+  router.add('DELETE', '/api/owner/custom-reminders/:id', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const id = Number(ctx.params.id);
+    ctx.db.prepare('DELETE FROM custom_reminders WHERE id = ? AND owner_id = ?').run(id, ctx.user.id);
+    sendJson(ctx.res, 200, { ok: true });
+  });
+}

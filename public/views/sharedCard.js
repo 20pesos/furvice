@@ -1,6 +1,6 @@
 import { apiFetch, esc, renderPhotoBox } from '../api.js';
 
-export async function renderSharedCatCard({ root }, token) {
+export async function renderSharedCatCard({ root, state, navigate }, token) {
   let data;
   try {
     data = await apiFetch(`/api/shared/card/${encodeURIComponent(token)}`);
@@ -23,6 +23,15 @@ export async function renderSharedCatCard({ root }, token) {
   const statusClass = `status-${c.status.toLowerCase()}`;
   const timeline = (c.public_health_timeline || []).slice(0, 4);
   const contactLine = [c.contact_messenger, c.contact_phone].filter(Boolean).join(' · ') || c.fallback_contact || 'Contact assigned co-owner';
+  let isSaved = false;
+  if (state?.visitor) {
+    try {
+      const savedRes = await apiFetch('/api/visitor/cards');
+      isSaved = (savedRes.cards || []).some((sc) => sc.share_token === token);
+    } catch {
+      isSaved = false;
+    }
+  }
 
   root.innerHTML = `
     <section class="card-stage-section">
@@ -121,11 +130,36 @@ export async function renderSharedCatCard({ root }, token) {
           </div>
         </article>
 
-        <div class="cc-below-actions">
+        <div class="cc-below-actions" style="flex-wrap:wrap; gap:10px;">
           <span class="muted" style="font-size:13px;">Adoption pricing is shared directly in chat with the co-owner.</span>
-          <a href="/terms" data-link="/terms" class="btn btn-outline btn-sm">Meetup &amp; Delivery Terms</a>
+          <div style="display:flex; gap:10px; align-items:center; flex-wrap:wrap;">
+            ${state?.visitor
+              ? `<button type="button" id="btn-save-collectible" class="btn ${isSaved ? 'btn-outline' : 'btn-primary'} btn-sm">${isSaved ? '✓ Saved in My Collection' : '+ Save to My Collection'}</button>
+                 <a href="/visitor" data-link="/visitor" class="btn btn-quiet btn-sm">My Saved Cards</a>`
+              : `<a href="/login?mode=visitor&next=${encodeURIComponent(`/card/${token}`)}" data-link="/login?mode=visitor&next=${encodeURIComponent(`/card/${token}`)}" class="btn btn-primary btn-sm">Visitor Sign-In to Save Card</a>`}
+            <a href="/terms" data-link="/terms" class="btn btn-outline btn-sm">Meetup &amp; Delivery Terms</a>
+          </div>
         </div>
       </div>
     </section>
   `;
+
+  const saveBtn = document.getElementById('btn-save-collectible');
+  if (saveBtn) {
+    saveBtn.addEventListener('click', async () => {
+      try {
+        if (isSaved) {
+          await apiFetch(`/api/visitor/cards/${c.id}`, { method: 'DELETE' });
+          isSaved = false;
+        } else {
+          await apiFetch('/api/visitor/cards', { method: 'POST', body: { share_token: token } });
+          isSaved = true;
+        }
+        saveBtn.textContent = isSaved ? '✓ Saved in My Collection' : '+ Save to My Collection';
+        saveBtn.className = `btn ${isSaved ? 'btn-outline' : 'btn-primary'} btn-sm`;
+      } catch (err) {
+        window.alert(err.message);
+      }
+    });
+  }
 }

@@ -10,6 +10,7 @@ import { registerBreedRoutes } from './src/routes/breeds.js';
 import { registerCatRoutes } from './src/routes/cats.js';
 import { registerFinanceRoutes } from './src/routes/finances.js';
 import { registerLitterRoutes } from './src/routes/litters.js';
+import { registerPlanningRoutes } from './src/routes/planning.js';
 import { registerPublicRoutes } from './src/routes/public.js';
 import { registerReminderRoutes } from './src/routes/reminders.js';
 import { registerReservationRoutes } from './src/routes/reservations.js';
@@ -66,6 +67,7 @@ export function createAppServer({
   registerCatRoutes(router);
   registerReservationRoutes(router);
   registerFinanceRoutes(router);
+  registerPlanningRoutes(router);
   registerReminderRoutes(router);
   registerSettingRoutes(router);
 

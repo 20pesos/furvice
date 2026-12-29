@@ -1,4 +1,13 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import {
+  closeFloatingCalculator,
+  mountFloatingCalculator,
+  openBudgetModal,
+  openGoalModal,
+  renderBudgetsSection,
+  renderGoalsSection,
+  renderReportsSection
+} from './financeModules.js';
 
 const INCOME_CATS = ['Reservation Fee', 'Full Payment', 'Installment', 'Other Income'];
 const EXPENSE_CATS = [
@@ -606,8 +615,8 @@ function renderCategorySvg(items) {
   }
   const top = items.slice(0, 6);
   const totalExp = items.reduce((acc, i) => acc + Number(i.total_php || 0), 0) || 1;
-  const radius = 58;
-  const stroke = 20;
+  const radius = 84;
+  const stroke = 26;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
 
@@ -623,35 +632,38 @@ function renderCategorySvg(items) {
   });
 
   return `
-    <div class="donut-layout">
-      <div class="donut-ring-wrap">
-        <svg viewBox="0 0 160 160" class="donut-svg" role="img" aria-label="Expense breakdown donut chart">
-          <circle cx="80" cy="80" r="${radius}" fill="none" stroke="#EFECE6" stroke-width="${stroke}" />
+    <div class="donut-layout donut-layout-lg">
+      <div class="donut-ring-wrap donut-ring-lg">
+        <svg viewBox="0 0 220 220" class="donut-svg donut-svg-lg" role="img" aria-label="Expense breakdown donut chart">
+          <circle cx="110" cy="110" r="${radius}" fill="none" stroke="#EFECE6" stroke-width="${stroke}" />
           ${slices.map((s) => `
             <circle
               class="chart-cat-row donut-slice"
               data-cat="${esc(s.item.category)}"
-              cx="80" cy="80" r="${radius}"
+              data-val="${esc(formatPhp(s.val))}"
+              data-pct="${s.pct}%"
+              cx="110" cy="110" r="${radius}"
               fill="none"
               stroke="${s.color}"
               stroke-width="${stroke}"
-              stroke-dasharray="${Math.max(1, s.dash - 2).toFixed(2)} ${circumference.toFixed(2)}"
+              stroke-dasharray="${Math.max(1, s.dash - 2.5).toFixed(2)} ${circumference.toFixed(2)}"
               stroke-dashoffset="${(-s.offset).toFixed(2)}"
-              transform="rotate(-90 80 80)"
+              transform="rotate(-90 110 110)"
             >
               <title>${esc(s.item.category)}: ${esc(formatPhp(s.val))} (${s.pct}%) — click to inspect</title>
             </circle>
           `).join('')}
         </svg>
-        <div class="donut-center">
-          <div class="donut-center-label">Total Out</div>
-          <div class="donut-center-val tabular">${esc(formatCompactPhp(totalExp))}</div>
+        <div class="donut-center" data-default-label="Total Out" data-default-val="${esc(formatCompactPhp(totalExp))}">
+          <div class="donut-center-label" id="donut-center-label">Total Out</div>
+          <div class="donut-center-val tabular" id="donut-center-val">${esc(formatCompactPhp(totalExp))}</div>
+          <div class="donut-center-pct tabular" id="donut-center-pct"></div>
         </div>
       </div>
 
       <div class="donut-legend">
         ${slices.map((s) => `
-          <button type="button" class="donut-legend-row chart-cat-row" data-cat="${esc(s.item.category)}">
+          <button type="button" class="donut-legend-row chart-cat-row" data-cat="${esc(s.item.category)}" data-val="${esc(formatPhp(s.val))}" data-pct="${s.pct}%">
             <span class="donut-dot" style="background-color:${s.color};"></span>
             <span class="donut-cat-name">${esc(s.item.category)}</span>
             <span class="donut-cat-val tabular">${esc(formatPhp(s.val))}</span>
@@ -768,18 +780,25 @@ export async function renderOwnerFinances({ root }) {
   let cachedLitters = [];
   let cachedCats = [];
   let cachedTransactions = [];
+  let cachedBudgets = [];
+  let cachedGoals = [];
   let cachedSummary = null;
   let cachedProf = null;
   let currentFilteredRows = [];
   let lastRenderedBalance = null;
+  let donutRange = '30d'; // '30d' | '7d' | '1d'
+  let reportTab = 'cashflow'; // 'cashflow' | 'balances' | 'outlook'
+  let reportRange = '30d';
 
   async function loadAndRender() {
-    const [summary, prof, txData, littersData, catsData] = await Promise.all([
+    const [summary, prof, txData, littersData, catsData, budgetsRes, goalsRes] = await Promise.all([
       apiFetch('/api/owner/finances/summary'),
       apiFetch('/api/owner/finances/profitability'),
       apiFetch(`/api/owner/finances/transactions?include_void=${showVoid ? '1' : '0'}`),
       apiFetch('/api/owner/litters'),
-      apiFetch('/api/owner/cats')
+      apiFetch('/api/owner/cats'),
+      apiFetch('/api/owner/budgets').catch(() => ({ budgets: [] })),
+      apiFetch('/api/owner/goals').catch(() => ({ goals: [] }))
     ]);
 
     cachedSummary = summary;
@@ -787,6 +806,8 @@ export async function renderOwnerFinances({ root }) {
     cachedLitters = littersData.litters || [];
     cachedCats = catsData.cats || [];
     cachedTransactions = txData.transactions || [];
+    cachedBudgets = budgetsRes.budgets || [];
+    cachedGoals = goalsRes.goals || [];
 
     const bal = summary.current_balance_php;
     const totalIncome = Number(summary.total_income_php || 0);
@@ -828,6 +849,24 @@ export async function renderOwnerFinances({ root }) {
 
     const recentThree = cachedTransactions.filter((t) => !t.is_void).slice(0, 3);
 
+    // Filter expenses for the interactive Donut Chart (30 Days | 7 Days | 1 Day)
+    const todayStr = todayLocal();
+    const donutCutoff = donutRange === '1d'
+      ? todayStr
+      : donutRange === '7d'
+        ? shiftDateLocal(todayStr, -6)
+        : shiftDateLocal(todayStr, -29);
+    const donutCatMap = new Map();
+    for (const t of cachedTransactions) {
+      if (t.is_void || t.tx_type !== 'Expense') continue;
+      if (String(t.tx_date || '') < donutCutoff) continue;
+      donutCatMap.set(t.category, (donutCatMap.get(t.category) || 0) + Number(t.amount_php || 0));
+    }
+    const donutCategories = [...donutCatMap.entries()]
+      .map(([category, total_php]) => ({ category, total_php }))
+      .sort((a, b) => b.total_php - a.total_php);
+    const donutTotalExp = donutCategories.reduce((s, c) => s + c.total_php, 0);
+
     root.innerHTML = `
       <div class="container section-compact editorial-finances">
         ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
@@ -852,6 +891,9 @@ export async function renderOwnerFinances({ root }) {
           <div class="finance-view-switcher editorial-tabs">
             <button type="button" class="view-quiet-tab ${activeSubView === 'overview' ? 'active' : ''}" data-view="overview">Overview</button>
             <button type="button" class="view-quiet-tab ${activeSubView === 'litters' ? 'active' : ''}" data-view="litters">Per-Litter Profit (${profLitters.length})</button>
+            <button type="button" class="view-quiet-tab ${activeSubView === 'budgets' ? 'active' : ''}" data-view="budgets">Budgets (${cachedBudgets.length})</button>
+            <button type="button" class="view-quiet-tab ${activeSubView === 'goals' ? 'active' : ''}" data-view="goals">Goals (${cachedGoals.length})</button>
+            <button type="button" class="view-quiet-tab ${activeSubView === 'reports' ? 'active' : ''}" data-view="reports">Reports</button>
             <button type="button" class="view-quiet-tab ${activeSubView === 'transactions' ? 'active' : ''}" data-view="transactions">Transactions (${cachedTransactions.length})</button>
           </div>
           ${activeSubView === 'overview' ? `
@@ -866,11 +908,18 @@ export async function renderOwnerFinances({ root }) {
         ${activeSubView === 'overview' ? `
           <section class="editorial-analytics-split">
             <div class="editorial-col-left">
-              <div class="editorial-col-head">
-                <h2 class="editorial-col-title">Expense Breakdown</h2>
-                <span class="muted tabular" style="font-size:13px;">${esc(formatPhp(totalExpense))} total</span>
+              <div class="editorial-col-head" style="align-items:center;">
+                <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
+                  <div class="donut-range-pills" id="donut-range-pills">
+                    <button type="button" class="donut-range-btn ${donutRange === '30d' ? 'active' : ''}" data-dr="30d">30 Days</button>
+                    <button type="button" class="donut-range-btn ${donutRange === '7d' ? 'active' : ''}" data-dr="7d">7 Days</button>
+                    <button type="button" class="donut-range-btn ${donutRange === '1d' ? 'active' : ''}" data-dr="1d">1 Day</button>
+                  </div>
+                  <h2 class="editorial-col-title" style="margin:0;">Expense Breakdown</h2>
+                </div>
+                <span class="muted tabular" style="font-size:13px;">${esc(formatPhp(donutTotalExp))} total</span>
               </div>
-              ${renderCategorySvg(summary.expense_by_category)}
+              ${renderCategorySvg(donutCategories)}
             </div>
             <div class="editorial-col-right">
               <div class="editorial-col-head">
@@ -1057,6 +1106,10 @@ export async function renderOwnerFinances({ root }) {
           </section>
         ` : ''}
 
+        ${activeSubView === 'budgets' ? renderBudgetsSection({ budgets: cachedBudgets, transactions: cachedTransactions }) : ''}
+        ${activeSubView === 'goals' ? renderGoalsSection({ goals: cachedGoals, transactions: cachedTransactions }) : ''}
+        ${activeSubView === 'reports' ? renderReportsSection({ transactions: cachedTransactions, currentBalance: bal, reportTab, reportRange }) : ''}
+
         <div id="finance-modal-slot"></div>
       </div>
     `;
@@ -1211,6 +1264,7 @@ export async function renderOwnerFinances({ root }) {
       if (!slot) return;
 
       if (!modalMode) {
+        closeFloatingCalculator();
         slot.innerHTML = '';
         return;
       }
@@ -1699,6 +1753,12 @@ export async function renderOwnerFinances({ root }) {
       const mathPreviewEl = document.getElementById('amount-math-preview');
       const balancePreviewEl = document.getElementById('balance-after-preview');
       const dateInput = document.getElementById('tx-date');
+
+      if (amountInput) {
+        mountFloatingCalculator(amountInput, () => {
+          amountInput.dispatchEvent(new Event('input', { bubbles: true }));
+        });
+      }
       const extraEl = document.getElementById('grouping-extra');
 
       const modalBoxEl = slot.querySelector('.modal-box');
@@ -2158,6 +2218,119 @@ export async function renderOwnerFinances({ root }) {
         activeSubView = 'transactions';
         loadAndRender();
       });
+
+      // Donut 30d / 7d / 1d upper-left switcher
+      root.querySelectorAll('#donut-range-pills .donut-range-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          donutRange = btn.dataset.dr;
+          loadAndRender();
+        });
+      });
+
+      // Donut segment & legend hover highlight + center readout sync
+      const donutSlices = [...root.querySelectorAll('.donut-slice')];
+      const donutRows = [...root.querySelectorAll('.donut-legend-row')];
+      const centerWrap = root.querySelector('.donut-center');
+      const centerLabel = document.getElementById('donut-center-label');
+      const centerVal = document.getElementById('donut-center-val');
+      const centerPct = document.getElementById('donut-center-pct');
+
+      const setDonutHighlight = (cat, valText, pctText) => {
+        donutSlices.forEach((sl) => {
+          const match = !cat || sl.dataset.cat === cat;
+          sl.classList.toggle('is-active', Boolean(cat && match));
+          sl.classList.toggle('is-dimmed', Boolean(cat && !match));
+        });
+        donutRows.forEach((rw) => {
+          const match = Boolean(cat && rw.dataset.cat === cat);
+          rw.classList.toggle('is-highlighted', match);
+        });
+        if (centerWrap && centerLabel && centerVal) {
+          if (cat) {
+            centerLabel.textContent = cat;
+            centerVal.textContent = valText || '';
+            if (centerPct) centerPct.textContent = pctText || '';
+          } else {
+            centerLabel.textContent = centerWrap.dataset.defaultLabel || 'Total Out';
+            centerVal.textContent = centerWrap.dataset.defaultVal || '';
+            if (centerPct) centerPct.textContent = '';
+          }
+        }
+      };
+
+      [...donutSlices, ...donutRows].forEach((el) => {
+        el.addEventListener('mouseenter', () => setDonutHighlight(el.dataset.cat, el.dataset.val, el.dataset.pct));
+        el.addEventListener('mouseleave', () => setDonutHighlight(null));
+      });
+    }
+
+    // Budgets view bindings
+    if (activeSubView === 'budgets') {
+      const slot = document.getElementById('finance-modal-slot');
+      const openNewBudget = () => openBudgetModal({
+        slotEl: slot,
+        onSaved: async (msg) => {
+          feedback = { ok: true, msg };
+          await loadAndRender();
+        }
+      });
+      document.getElementById('btn-open-budget-modal')?.addEventListener('click', openNewBudget);
+      document.getElementById('btn-empty-budget')?.addEventListener('click', openNewBudget);
+      root.querySelectorAll('.del-budget-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await apiFetch(`/api/owner/budgets/${btn.dataset.id}`, { method: 'DELETE' });
+          feedback = { ok: true, msg: 'Budget deleted.' };
+          await loadAndRender();
+        });
+      });
+    }
+
+    // Goals view bindings
+    if (activeSubView === 'goals') {
+      const slot = document.getElementById('finance-modal-slot');
+      const openNewGoal = () => openGoalModal({
+        slotEl: slot,
+        onSaved: async (msg) => {
+          feedback = { ok: true, msg };
+          await loadAndRender();
+        }
+      });
+      document.getElementById('btn-open-goal-modal')?.addEventListener('click', openNewGoal);
+      document.getElementById('btn-empty-goal')?.addEventListener('click', openNewGoal);
+      root.querySelectorAll('.add-goal-contrib-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          const raw = window.prompt('Add contribution amount (PHP):', '1000');
+          if (!raw) return;
+          const amt = Number(raw);
+          if (!Number.isFinite(amt) || amt <= 0) return;
+          await apiFetch(`/api/owner/goals/${btn.dataset.id}/contribute`, { method: 'PATCH', body: { amount_php: amt } });
+          feedback = { ok: true, msg: `Added ${formatPhp(amt)} toward goal.` };
+          await loadAndRender();
+        });
+      });
+      root.querySelectorAll('.del-goal-btn').forEach((btn) => {
+        btn.addEventListener('click', async () => {
+          await apiFetch(`/api/owner/goals/${btn.dataset.id}`, { method: 'DELETE' });
+          feedback = { ok: true, msg: 'Goal deleted.' };
+          await loadAndRender();
+        });
+      });
+    }
+
+    // Reports view bindings
+    if (activeSubView === 'reports') {
+      root.querySelectorAll('[data-rep-tab]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          reportTab = btn.dataset.repTab;
+          loadAndRender();
+        });
+      });
+      root.querySelectorAll('[data-rep-range]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          reportRange = btn.dataset.repRange;
+          loadAndRender();
+        });
+      });
     }
 
     // Per-Litter Profit bindings (clickable deep-dive)
@@ -2278,16 +2451,70 @@ export async function renderOwnerFinances({ root }) {
       const cat = row.dataset.cat;
       row.addEventListener('mouseenter', () => {
         donutSlices.forEach((s) => {
-          s.style.opacity = s.dataset.cat === cat ? '1' : '0.35';
-          s.style.strokeWidth = s.dataset.cat === cat ? '24' : '20';
+          s.style.opacity = s.dataset.cat === cat ? '1' : '0.3';
+          s.style.strokeWidth = s.dataset.cat === cat ? '30' : '24';
         });
       });
       row.addEventListener('mouseleave', () => {
         donutSlices.forEach((s) => {
           s.style.opacity = '1';
-          s.style.strokeWidth = '20';
+          s.style.strokeWidth = '24';
         });
       });
+    });
+
+    // Animate Budgets & Goals cards and progress bars
+    root.querySelectorAll('.fin-plan-row').forEach((card, idx) => {
+      if (typeof card.animate === 'function') {
+        card.animate(
+          [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
+          { duration: 320, delay: idx * 55, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+    });
+
+    root.querySelectorAll('.fin-plan-bar-fill').forEach((bar, idx) => {
+      if (typeof bar.animate === 'function') {
+        bar.style.transformOrigin = 'left center';
+        bar.animate(
+          [{ transform: 'scaleX(0)' }, { transform: 'scaleX(1)' }],
+          { duration: 540, delay: 90 + idx * 65, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+    });
+
+    // Animate Reports KPI cards, SVG line draw-in & data point pop-in
+    root.querySelectorAll('.fin-report-kpi, .fin-report-card').forEach((el, idx) => {
+      if (typeof el.animate === 'function') {
+        el.animate(
+          [{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'translateY(0)' }],
+          { duration: 300, delay: idx * 50, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+    });
+
+    root.querySelectorAll('.fin-report-card svg path[fill="none"]').forEach((path, idx) => {
+      if (typeof path.getTotalLength === 'function' && typeof path.animate === 'function') {
+        const len = path.getTotalLength();
+        if (len > 0) {
+          path.style.strokeDasharray = `${len}`;
+          path.animate(
+            [{ strokeDashoffset: len }, { strokeDashoffset: 0 }],
+            { duration: 720, delay: 80 + idx * 90, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+          );
+        }
+      }
+    });
+
+    root.querySelectorAll('.fin-report-card svg circle').forEach((dot, idx) => {
+      if (typeof dot.animate === 'function') {
+        dot.style.transformOrigin = 'center';
+        dot.style.transformBox = 'fill-box';
+        dot.animate(
+          [{ transform: 'scale(0)', opacity: 0 }, { transform: 'scale(1)', opacity: 1 }],
+          { duration: 240, delay: 220 + Math.min(idx * 18, 420), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
     });
 
     // Animate Cash Flow & Litter vertical/horizontal bars springing in

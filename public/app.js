@@ -8,9 +8,11 @@ import { renderOwnerReservations } from './views/ownerReservations.js';
 import { renderPrivateLanding, renderPublicCatalog, renderPublicKittenDetail } from './views/publicCatalog.js';
 import { renderPublicTerms } from './views/publicTerms.js';
 import { renderSharedCatCard } from './views/sharedCard.js';
+import { renderVisitorVault } from './views/visitorVault.js';
 
 const state = {
   user: null,
+  visitor: null,
   reminderCount: 0
 };
 let currentRenderSeq = 0;
@@ -25,6 +27,7 @@ export function navigate(toPath) {
 export async function refreshAuth() {
   const res = await apiFetch('/api/auth/me');
   state.user = res.user || null;
+  state.visitor = res.visitor || null;
   if (state.user && state.user.role === 'owner') {
     try {
       const rem = await apiFetch('/api/owner/reminders');
@@ -64,11 +67,12 @@ function renderShell(pathname, contentHtml) {
           <a href="/terms" data-link="/terms" class="nav-link ${pathname === '/terms' ? 'active' : ''}">Meetup &amp; Delivery Terms</a>
           ${isOwner ? `<a href="/owner/finances" data-link="/owner/finances" class="nav-link ${inOwnerArea && pathname !== '/owner/catalog' ? 'active' : ''}">Owner Workspace</a>` : ''}
           ${isAdmin ? `<a href="/admin" data-link="/admin" class="nav-link ${inAdminArea ? 'active' : ''}">Admin Console</a>` : ''}
-          ${isCardView && !state.user
-            ? ''
-            : state.user
+          ${state.visitor && !state.user ? `<a href="/visitor" data-link="/visitor" class="nav-link ${pathname === '/visitor' ? 'active' : ''}">My Saved Cards</a>` : ''}
+          ${isCardView && !state.user && !state.visitor
+            ? `<a href="/login?mode=visitor" data-link="/login?mode=visitor" class="nav-link">Visitor Sign-In</a>`
+            : (state.user || state.visitor)
               ? `<button type="button" id="btn-logout" class="btn btn-quiet btn-sm">Sign Out</button>`
-              : `<a href="/login" data-link="/login" class="nav-link ${pathname === '/login' ? 'active' : ''}">Owner Sign-In</a>`}
+              : `<a href="/login" data-link="/login" class="nav-link ${pathname === '/login' ? 'active' : ''}">Sign In</a>`}
         </nav>
       </div>
     </header>
@@ -76,7 +80,9 @@ function renderShell(pathname, contentHtml) {
 
   let workspaceBarHtml = '';
   if (isOwner && (inOwnerArea || pathname === '/' || pathname.startsWith('/kitten/'))) {
-    const remSuffix = state.reminderCount > 0 ? ` (${state.reminderCount})` : '';
+    const remBadge = state.reminderCount > 0
+      ? ` <span class="nav-count-badge">${state.reminderCount}</span>`
+      : '';
     workspaceBarHtml = `
       <div class="workspace-bar">
         <div class="container workspace-bar-inner">
@@ -84,10 +90,15 @@ function renderShell(pathname, contentHtml) {
             <button type="button" data-link="/owner/finances" class="workspace-tab ${pathname === '/owner/finances' || pathname === '/owner' ? 'active' : ''}">Finances</button>
             <button type="button" data-link="/owner/catalog" class="workspace-tab ${pathname === '/owner/catalog' || pathname === '/owner/cats' || pathname.startsWith('/kitten/') ? 'active' : ''}">Catalog</button>
             <button type="button" data-link="/owner/reservations" class="workspace-tab ${pathname === '/owner/reservations' ? 'active' : ''}">Reservations</button>
-            <button type="button" data-link="/owner/reminders" class="workspace-tab ${pathname === '/owner/reminders' ? 'active' : ''}">Reminders &amp; Settings${remSuffix}</button>
+            <button type="button" data-link="/owner/reminders" class="workspace-tab ${pathname === '/owner/reminders' ? 'active' : ''}">Reminders${remBadge}</button>
           </div>
-          <div class="owner-identity">
-            ${esc(state.user.display_name)} — ${esc(state.user.cattery_name)}
+          <div class="acct-switch-wrap">
+            <button type="button" id="btn-acct-switcher" class="acct-switch-btn" title="Switch isolated cattery account">
+              <span class="acct-switch-dot"></span>
+              <span>${esc(state.user.display_name)} &mdash; ${esc(state.user.cattery_name)}</span>
+              <span aria-hidden="true">&#9662;</span>
+            </button>
+            <div class="acct-switch-menu" id="acct-switch-menu" hidden></div>
           </div>
         </div>
       </div>
@@ -132,8 +143,96 @@ function bindDelegatedEventsOnce() {
       e.preventDefault();
       await apiFetch('/api/auth/logout', { method: 'POST', body: {} });
       state.user = null;
+      state.visitor = null;
       state.reminderCount = 0;
       navigate('/');
+      return;
+    }
+
+    const acctBtn = e.target.closest('#btn-acct-switcher');
+    if (acctBtn) {
+      e.preventDefault();
+      e.stopPropagation();
+      const menu = document.getElementById('acct-switch-menu');
+      if (!menu) return;
+      if (!menu.hidden) {
+        menu.hidden = true;
+        return;
+      }
+      menu.hidden = false;
+      if (typeof menu.animate === 'function') {
+        menu.animate(
+          [{ opacity: 0, transform: 'translateY(-6px) scale(0.97)' }, { opacity: 1, transform: 'translateY(0) scale(1)' }],
+          { duration: 170, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+      menu.innerHTML = '<div class="muted" style="padding:12px; font-size:12.5px;">Loading accounts...</div>';
+      try {
+        const res = await apiFetch('/api/auth/accounts');
+        const accounts = res.accounts || [];
+        menu.innerHTML = `
+          <div class="acct-menu-head">
+            <span>Switch Isolated Account</span>
+            <small>Cats &amp; finances never mix</small>
+          </div>
+          <div class="acct-menu-list">
+            ${accounts.map((a) => `
+              <button type="button" class="acct-menu-item ${a.is_current ? 'active' : ''}" data-switch-uid="${a.id}">
+                <div>
+                  <strong>${esc(a.display_name)}</strong>
+                  <div class="muted" style="font-size:11.5px;">${esc(a.cattery_name)} &middot; ${a.cat_count} cat${a.cat_count === 1 ? '' : 's'}</div>
+                </div>
+                <span class="acct-menu-tag">${a.is_current ? '✓ Current' : 'Switch'}</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="acct-menu-foot">
+            <button type="button" id="btn-create-isolated-acct" class="btn btn-outline btn-sm" style="width:100%;">+ New Isolated Account</button>
+          </div>
+        `;
+        menu.querySelectorAll('[data-switch-uid]').forEach((btn) => {
+          btn.addEventListener('click', async () => {
+            const uid = Number(btn.dataset.switchUid);
+            if (uid === state.user?.id) {
+              menu.hidden = true;
+              return;
+            }
+            await apiFetch('/api/auth/switch-account', { method: 'POST', body: { user_id: uid } });
+            await refreshAuth();
+            menu.hidden = true;
+            renderApp();
+          });
+        });
+        const createBtn = document.getElementById('btn-create-isolated-acct');
+        if (createBtn) {
+          createBtn.addEventListener('click', async () => {
+            const display_name = window.prompt('New Account Display Name (e.g., Marco):');
+            if (!display_name) return;
+            const username = window.prompt('Username (letters/numbers, e.g., marco):', display_name.toLowerCase().replace(/[^a-z0-9]/g, ''));
+            if (!username) return;
+            const cattery_name = window.prompt('Cattery Name:', `${display_name}'s Cattery`) || 'My Cattery';
+            try {
+              await apiFetch('/api/auth/create-account', {
+                method: 'POST',
+                body: { username, display_name, cattery_name }
+              });
+              await refreshAuth();
+              menu.hidden = true;
+              navigate('/owner/finances');
+            } catch (err) {
+              window.alert(err.message);
+            }
+          });
+        }
+      } catch (err) {
+        menu.innerHTML = `<div class="muted" style="padding:12px; font-size:12.5px;">${esc(err.message)}</div>`;
+      }
+      return;
+    }
+
+    const openMenu = document.getElementById('acct-switch-menu');
+    if (openMenu && !openMenu.hidden && !e.target.closest('.acct-switch-wrap')) {
+      openMenu.hidden = true;
     }
   });
 }
@@ -182,6 +281,8 @@ export async function renderApp() {
     await renderPublicTerms(ctx);
   } else if (pathname === '/login') {
     await renderLoginView(ctx);
+  } else if (pathname === '/visitor') {
+    await renderVisitorVault(ctx);
   } else if (pathname === '/owner' || pathname === '/owner/finances') {
     await renderOwnerFinances(ctx);
   } else if (pathname === '/owner/catalog' || pathname === '/owner/cats') {
