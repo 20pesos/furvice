@@ -10,6 +10,10 @@ const TIME_SLOTS = ['9:00 AM', '10:00 AM', '11:00 AM', '1:00 PM', '2:00 PM', '3:
 
 const ICONS = {
   paw: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><g transform="rotate(30 12 12)"><ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/></g></svg>',
+  pawUpright: '<svg class="res-paw-upright" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/></svg>',
+  whiskers: '<svg class="res-whiskers" viewBox="0 0 372 160" fill="none" stroke="currentColor" stroke-width="6" stroke-linecap="round" aria-hidden="true"><path d="M28 38Q86 35 138 60M6 90Q70 73 140 80M44 136Q80 104 136 99M344 38Q286 35 224 60M366 90Q300 73 224 77M328 140Q280 104 224 99"/></svg>',
+  chevLeft: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="15 5 8 12 15 19"/></svg>',
+  chevRight: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><polyline points="9 5 16 12 9 19"/></svg>',
   arrow: '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M1.5 6h20"/><path d="m16.5 1.5 5 4.5-5 4.5"/></svg>',
   cat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
@@ -201,8 +205,6 @@ export async function renderOwnerReservations({ root, state }) {
 
     const minDateIso = getMinEligibleDateForCat(selectedCat, minDays, strictAge);
     const isAgeReadyToday = !selectedCat || minDateIso <= todayStr;
-    const ownerName = state.user?.display_name || state.user?.username || 'Owner';
-    const ownerInitial = ownerName.charAt(0).toUpperCase();
 
     // Build calendar cells
     const year = booker.viewYear;
@@ -246,6 +248,7 @@ export async function renderOwnerReservations({ root, state }) {
           <div class="res-topbar-left">
             ${ICONS.calendar}
             <span>${reschedulingRes ? `Reschedule Handover &middot; ${esc(reschedulingRes.cat_name)}` : 'Reservation &amp; Handover Scheduler'}</span>
+            ${ICONS.pawUpright}
           </div>
           <div class="res-topbar-right">
             <span class="res-topbar-tz">
@@ -262,26 +265,23 @@ export async function renderOwnerReservations({ root, state }) {
         </div>
 
         <div class="res-booker-body">
-        <!-- LEFT COLUMN: Reservation & Buyer Details -->
-        <div class="res-booker-left">
-          <div>
-            <div class="res-eyebrow">${reschedulingRes ? 'Reschedule Handover' : 'Reservation Details'}</div>
-            <div class="res-left-title-row">
-              <h2 class="res-left-title">
-                ${reschedulingRes
-                  ? `${esc(reschedulingRes.cat_name)}`
-                  : selectedCat
-                    ? `${esc(selectedCat.name)} Reservation`
-                    : 'No Kittens Available'}
-              </h2>
-              ${reschedulingRes ? `<button type="button" id="cancel-reschedule" class="btn btn-quiet btn-sm">Cancel</button>` : ''}
-            </div>
-          </div>
-
-          ${!reschedulingRes && availCats.length > 0 ? `
-            <div class="res-meta-stack">
-              <div class="res-meta-row">
-                ${ICONS.cat}
+        <!-- CARD 1: Reservation & Buyer Details -->
+        <section class="res-booker-left res-book-panel">
+          <div class="res-eyebrow">${reschedulingRes ? 'Reschedule Handover' : 'Reservation Details &amp; Buyer'}</div>
+          <div class="res-book-identity">
+            ${selectedCat ? `<img class="res-book-avatar" src="${esc(selectedCat.photo_path || '/assets/illustrations/cat-portrait-booking.svg')}" alt="" />` : ''}
+            <div class="res-book-identity-text">
+              <div class="res-left-title-row">
+                <h2 class="res-left-title">
+                  ${reschedulingRes
+                    ? `${esc(reschedulingRes.cat_name)}`
+                    : selectedCat
+                      ? `${esc(selectedCat.name)} Reservation`
+                      : 'No Kittens Available'}
+                </h2>
+                ${reschedulingRes ? `<button type="button" id="cancel-reschedule" class="btn btn-quiet btn-sm">Cancel</button>` : ''}
+              </div>
+              ${!reschedulingRes && availCats.length > 0 ? `
                 <div class="res-picker-wrap">
                   <button type="button" id="bk-cat-trigger" class="res-picker-trigger ${kittenPickerOpen ? 'open' : ''}" aria-expanded="${kittenPickerOpen ? 'true' : 'false'}">
                     <span>${selectedCat ? `${esc(selectedCat.name)} (${esc(selectedCat.cat_code)}) — ${selectedCat.price_php !== null ? esc(formatPhp(selectedCat.price_php)) : 'Set price'}` : 'Select kitten'}</span>
@@ -318,16 +318,13 @@ export async function renderOwnerReservations({ root, state }) {
                     </div>
                   ` : ''}
                 </div>
-              </div>
-              <div class="res-meta-row">
-                ${ICONS.card}
                 <div class="res-plan-pills" role="group" aria-label="Payment plan">
                   <button type="button" class="res-plan-pill ${booker.paymentPlan === 'Installment' ? 'active' : ''}" data-plan="Installment">Installment</button>
                   <button type="button" class="res-plan-pill ${booker.paymentPlan === 'Full' ? 'active' : ''}" data-plan="Full">Full Payment</button>
                 </div>
-              </div>
+              ` : ''}
             </div>
-          ` : ''}
+          </div>
 
           ${selectedCat ? `
             <div class="res-callout ${isAgeReadyToday ? 'ready' : ''}">
@@ -345,35 +342,21 @@ export async function renderOwnerReservations({ root, state }) {
             </div>
           `}
 
-          <div class="res-host-section">
-            <span class="res-section-sub">Cattery Host</span>
-            <div class="res-host-pill">
-              <div class="res-host-left">
-                <span class="res-host-avatar">${esc(ownerInitial)}</span>
-                <strong>${esc(ownerName)} (you)</strong>
-              </div>
-              <span class="res-host-tz">
-                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
-                GMT+8
-              </span>
-            </div>
-          </div>
-
-          <div class="res-left-divider"></div>
-
           ${reschedulingRes ? `
-            <div class="res-compact-field">
-              <label>Buyer</label>
-              <div class="res-input-icon-wrap">
-                ${ICONS.user}
-                <input type="text" value="${esc(reschedulingRes.buyer_name)}" disabled />
+            <div class="res-book-fields">
+              <div class="res-compact-field is-wide">
+                <label>Buyer</label>
+                <div class="res-input-icon-wrap">
+                  ${ICONS.user}
+                  <input type="text" value="${esc(reschedulingRes.buyer_name)}" disabled />
+                </div>
               </div>
-            </div>
-            <div class="res-compact-field">
-              <label for="bk-loc">Meetup / Delivery Location</label>
-              <div class="res-input-icon-wrap">
-                ${ICONS.pin}
-                <input type="text" id="bk-loc" value="${esc(booker.meetupLocation)}" placeholder="e.g., Gateway Cubao" />
+              <div class="res-compact-field is-wide">
+                <label for="bk-loc">Meetup / Delivery Location</label>
+                <div class="res-input-icon-wrap">
+                  ${ICONS.pin}
+                  <input type="text" id="bk-loc" value="${esc(booker.meetupLocation)}" placeholder="e.g., Gateway Cubao" />
+                </div>
               </div>
             </div>
             <button type="submit" class="res-book-submit" ${!booker.selectedDate ? 'disabled' : ''}>
@@ -381,41 +364,43 @@ export async function renderOwnerReservations({ root, state }) {
             </button>
           ` : `
             <div class="res-section-sub">Buyer details</div>
-            <div class="res-compact-field">
-              <label for="bk-buyer">Name *</label>
-              <div class="res-input-icon-wrap">
-                ${ICONS.user}
-                <input type="text" id="bk-buyer" required placeholder="Full name or Messenger handle" value="${esc(booker.buyerName)}" ${!selectedCat ? 'disabled' : ''} />
+            <div class="res-book-fields">
+              <div class="res-compact-field">
+                <label for="bk-buyer">Name <span class="res-req">*</span></label>
+                <div class="res-input-icon-wrap">
+                  ${ICONS.user}
+                  <input type="text" id="bk-buyer" required placeholder="Full name or Messenger handle" value="${esc(booker.buyerName)}" ${!selectedCat ? 'disabled' : ''} />
+                </div>
               </div>
-            </div>
-            <div class="res-compact-field">
-              <label for="bk-contact">Contact / Messenger</label>
-              <div class="res-input-icon-wrap">
-                ${ICONS.chat}
-                <input type="text" id="bk-contact" placeholder="Optional phone or m.me/handle" value="${esc(booker.buyerContact)}" ${!selectedCat ? 'disabled' : ''} />
+              <div class="res-compact-field">
+                <label for="bk-contact">Contact / Messenger</label>
+                <div class="res-input-icon-wrap">
+                  ${ICONS.chat}
+                  <input type="text" id="bk-contact" placeholder="Optional phone or m.me/handle" value="${esc(booker.buyerContact)}" ${!selectedCat ? 'disabled' : ''} />
+                </div>
               </div>
-            </div>
-            <div class="res-compact-field">
-              <label for="bk-price">Agreed Price (₱) *</label>
-              <div class="money-quick-row">
-                <input type="number" step="0.01" min="0" id="bk-price" required value="${esc(booker.agreedPrice)}" ${!selectedCat ? 'disabled' : ''} />
-                <button type="button" class="money-mult-btn" data-mult-target="bk-price" data-mult="100" ${!selectedCat ? 'disabled' : ''}>00</button>
-                <button type="button" class="money-mult-btn" data-mult-target="bk-price" data-mult="1000" ${!selectedCat ? 'disabled' : ''}>000</button>
+              <div class="res-compact-field">
+                <label for="bk-price">Agreed Price (₱) <span class="res-req">*</span></label>
+                <div class="money-quick-row">
+                  <input type="number" step="0.01" min="0" id="bk-price" required value="${esc(booker.agreedPrice)}" ${!selectedCat ? 'disabled' : ''} />
+                  <button type="button" class="money-mult-btn" data-mult-target="bk-price" data-mult="100" ${!selectedCat ? 'disabled' : ''}>00</button>
+                  <button type="button" class="money-mult-btn" data-mult-target="bk-price" data-mult="1000" ${!selectedCat ? 'disabled' : ''}>000</button>
+                </div>
               </div>
-            </div>
-            <div class="res-compact-field">
-              <label for="bk-fee">Reservation Fee (₱)</label>
-              <div class="money-quick-row">
-                <input type="number" step="0.01" min="0" id="bk-fee" required value="${esc(booker.reservationFee)}" ${!selectedCat ? 'disabled' : ''} />
-                <button type="button" class="money-mult-btn" data-mult-target="bk-fee" data-mult="100" ${!selectedCat ? 'disabled' : ''}>00</button>
-                <button type="button" class="money-mult-btn" data-mult-target="bk-fee" data-mult="1000" ${!selectedCat ? 'disabled' : ''}>000</button>
+              <div class="res-compact-field">
+                <label for="bk-fee">Reservation Fee (₱)</label>
+                <div class="money-quick-row">
+                  <input type="number" step="0.01" min="0" id="bk-fee" required value="${esc(booker.reservationFee)}" ${!selectedCat ? 'disabled' : ''} />
+                  <button type="button" class="money-mult-btn" data-mult-target="bk-fee" data-mult="100" ${!selectedCat ? 'disabled' : ''}>00</button>
+                  <button type="button" class="money-mult-btn" data-mult-target="bk-fee" data-mult="1000" ${!selectedCat ? 'disabled' : ''}>000</button>
+                </div>
               </div>
-            </div>
-            <div class="res-compact-field">
-              <label for="bk-loc">Meetup / Delivery Location</label>
-              <div class="res-input-icon-wrap">
-                ${ICONS.pin}
-                <input type="text" id="bk-loc" placeholder="e.g., Gateway Cubao" value="${esc(booker.meetupLocation)}" ${!selectedCat ? 'disabled' : ''} />
+              <div class="res-compact-field is-wide">
+                <label for="bk-loc">Meetup / Delivery Location</label>
+                <div class="res-input-icon-wrap">
+                  ${ICONS.pin}
+                  <input type="text" id="bk-loc" placeholder="e.g., Gateway Cubao" value="${esc(booker.meetupLocation)}" ${!selectedCat ? 'disabled' : ''} />
+                </div>
               </div>
             </div>
             <div class="res-check-row">
@@ -429,101 +414,97 @@ export async function renderOwnerReservations({ root, state }) {
               </label>
             </div>
             <button type="submit" class="res-book-submit" ${!selectedCat ? 'disabled' : ''}>
+              ${ICONS.pawUpright}
               Confirm Reservation
             </button>
           `}
-        </div>
+        </section>
 
-        <!-- RIGHT AREA: Calendar + Time Slots -->
-        <div class="res-booker-right">
-          <div class="res-right-header">
-            <h3 class="res-right-title">Select a time to book</h3>
+        <!-- CARD 2: Calendar -->
+        <section class="res-book-panel">
+          <div class="res-eyebrow">Select a date to book</div>
+          <h3 class="res-right-title">Select a time to book</h3>
+          <div class="res-cal-nav">
+            <button type="button" id="bk-prev-month" class="res-cal-nav-btn" aria-label="Previous month">${ICONS.chevLeft}</button>
+            <div class="res-cal-month-label" id="bk-month-label">${MONTH_NAMES[month]} ${year}</div>
+            <button type="button" id="bk-next-month" class="res-cal-nav-btn" aria-label="Next month">${ICONS.chevRight}</button>
           </div>
+          <div class="res-cal-weekdays">
+            ${WEEKDAYS.map((w) => `<span>${w}</span>`).join('')}
+          </div>
+          <div class="res-cal-days" id="bk-cal-days">
+            ${dayCells.join('')}
+          </div>
+          <div class="res-cal-legend">
+            <span class="res-cal-legend-item">
+              <span class="res-legend-swatch is-available"></span>
+              Available
+            </span>
+            <span class="res-cal-legend-item">
+              <span class="res-legend-swatch is-selected"></span>
+              Selected
+            </span>
+            <span class="res-cal-legend-item">
+              <span class="res-legend-dot"></span>
+              Has pickup
+            </span>
+          </div>
+        </section>
 
-          <div class="res-cal-slots-grid">
-            <!-- Calendar -->
-            <div>
-              <div class="res-cal-nav">
-                <button type="button" id="bk-prev-month" class="res-cal-nav-btn" aria-label="Previous month">&lsaquo;</button>
-                <div class="res-cal-month-label" id="bk-month-label">${MONTH_NAMES[month]} ${year}</div>
-                <button type="button" id="bk-next-month" class="res-cal-nav-btn" aria-label="Next month">&rsaquo;</button>
+        <!-- CARD 3: Available Times -->
+        <section class="res-book-panel">
+          <div class="res-eyebrow">Available times</div>
+          <div class="res-slots-col" id="bk-slots-col">
+            ${booker.skipDate ? `
+              <div class="res-slots-empty">
+                <strong>Release date TBD</strong>
+                <p style="margin:6px 0 0; font-size:12px;">You can schedule the meetup date &amp; time later from Active Reservations.</p>
               </div>
-              <div class="res-cal-weekdays">
-                ${WEEKDAYS.map((w) => `<span>${w}</span>`).join('')}
+            ` : !booker.selectedDate ? `
+              <div class="res-slots-empty">
+                Select a date to book
               </div>
-              <div class="res-cal-days" id="bk-cal-days">
-                ${dayCells.join('')}
+            ` : `
+              <div class="res-slots-date-heading">${esc(formatReadableDate(booker.selectedDate))} ${ICONS.whiskers}</div>
+              <div class="res-slots-list">
+                ${TIME_SLOTS.map((slot) => `
+                  <button type="button" class="res-slot-btn ${booker.selectedTime === slot ? 'selected' : ''}" data-slot="${slot}">
+                    <span>${slot}</span>
+                  </button>
+                `).join('')}
               </div>
-              <div class="res-cal-legend">
-                <span class="res-cal-legend-item">
-                  <span class="res-legend-swatch" style="background:#E8F1EC; border:1px solid #A7C7B7;"></span>
-                  Available
-                </span>
-                <span class="res-cal-legend-item">
-                  <span class="res-legend-swatch" style="background:var(--accent);"></span>
-                  Selected
-                </span>
-                <span class="res-cal-legend-item">
-                  <span class="res-legend-dot" style="background:#244637;"></span>
-                  Has pickup
-                </span>
-              </div>
-            </div>
-
-            <!-- Time Slots Column -->
-            <div class="res-slots-col" id="bk-slots-col">
-              ${booker.skipDate ? `
-                <div class="res-slots-empty">
-                  <strong>Release date TBD</strong>
-                  <p style="margin:6px 0 0; font-size:12px;">You can schedule the meetup date &amp; time later from Active Reservations.</p>
+              <div class="res-slot-custom">
+                <div class="res-input-icon-wrap">
+                  ${ICONS.clock}
+                  <input type="text" id="bk-custom-time" placeholder="Custom time (e.g. 1:30 PM)" value="${TIME_SLOTS.includes(booker.selectedTime) ? '' : esc(booker.selectedTime)}" />
                 </div>
-              ` : !booker.selectedDate ? `
-                <div class="res-slots-empty">
-                  Select a date to book
-                </div>
-              ` : `
-                <div class="res-slots-date-heading">${esc(formatReadableDate(booker.selectedDate))}</div>
-                <div class="res-slots-list">
-                  ${TIME_SLOTS.map((slot) => `
-                    <button type="button" class="res-slot-btn ${booker.selectedTime === slot ? 'selected' : ''}" data-slot="${slot}">
-                      ${ICONS.clock}
-                      <span>${slot}</span>
-                    </button>
+              </div>
+              ${dayBookings.length > 0 ? `
+                <div class="res-day-booked-box">
+                  <strong>Scheduled this day</strong>
+                  ${dayBookings.map((b) => `
+                    <div class="res-day-booked-item">
+                      <div class="res-day-booked-line">
+                        ${ICONS.cat}
+                        <span><strong>${esc(b.cat_name)}</strong></span>
+                      </div>
+                      <div class="res-day-booked-line muted-line">
+                        ${ICONS.clock}
+                        <span>${esc(b.release_time || 'Time TBD')}</span>
+                      </div>
+                      ${b.meetup_location ? `
+                        <div class="res-day-booked-line muted-line">
+                          ${ICONS.pin}
+                          <span>${esc(b.meetup_location)}</span>
+                        </div>
+                      ` : ''}
+                    </div>
                   `).join('')}
                 </div>
-                <div class="res-slot-custom">
-                  <div class="res-input-icon-wrap">
-                    ${ICONS.clock}
-                    <input type="text" id="bk-custom-time" placeholder="Custom time (e.g. 1:30 PM)" value="${TIME_SLOTS.includes(booker.selectedTime) ? '' : esc(booker.selectedTime)}" />
-                  </div>
-                </div>
-                ${dayBookings.length > 0 ? `
-                  <div class="res-day-booked-box">
-                    <strong>Scheduled this day</strong>
-                    ${dayBookings.map((b) => `
-                      <div class="res-day-booked-item">
-                        <div class="res-day-booked-line">
-                          ${ICONS.cat}
-                          <span><strong>${esc(b.cat_name)}</strong></span>
-                        </div>
-                        <div class="res-day-booked-line muted-line">
-                          ${ICONS.clock}
-                          <span>${esc(b.release_time || 'Time TBD')}</span>
-                        </div>
-                        ${b.meetup_location ? `
-                          <div class="res-day-booked-line muted-line">
-                            ${ICONS.pin}
-                            <span>${esc(b.meetup_location)}</span>
-                          </div>
-                        ` : ''}
-                      </div>
-                    `).join('')}
-                  </div>
-                ` : ''}
-              `}
-            </div>
+              ` : ''}
+            `}
           </div>
-        </div>
+        </section>
         </div>
       </form>
     `;

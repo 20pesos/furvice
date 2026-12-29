@@ -10450,3 +10450,717 @@ select.res-inline-select:focus {
     transition: none;
   }
 }
+
+
+/* ============================================================
+   BOOK & SCHEDULE TAB (Reservations)
+   Three cream cards: buyer details, calendar, available times.
+   Scoped to .res-booker-card so the other Reservations tabs keep
+   their own fields, picker and buttons.
+   ============================================================ */
+.res-booker-card {
+  --cat-head: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-6 -4 292 310'%3E%3Cdefs%3E%3CradialGradient id='g' cy='.56' r='.6'%3E%3Cstop offset='.45' stop-color='%23CA5428'/%3E%3Cstop offset='1' stop-color='%23E07E55'/%3E%3C/radialGradient%3E%3C/defs%3E%3Cpath d='M12 26C12 8 26 0 42 8L84 40C102 30 120 26 140 26S178 30 196 40L238 8C254 0 268 8 268 26L266 84C274 108 277 134 277 160C277 240 215 299 140 299S3 240 3 160C3 134 6 108 14 84Z' fill='url(%23g)' stroke='%23B34A22' stroke-width='8'/%3E%3C/svg%3E");
+}
+
+.res-page .res-booker-card {
+  margin-top: 22px;
+  box-shadow: none;
+}
+
+/* --- Green bar --- */
+.res-page .res-booker-topbar {
+  min-height: 50px;
+  padding: 8px 18px 8px 20px;
+  border-radius: 13px;
+  background: #172C1E;
+  box-shadow: 0 3px 10px rgba(23, 44, 30, 0.16);
+}
+
+.res-page .res-topbar-left {
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0.025em;
+  color: #F1E9DC;
+}
+
+.res-page .res-topbar-left svg {
+  width: 15px;
+  height: 15px;
+  color: #E3D0BB;
+}
+
+.res-page .res-topbar-left .res-paw-upright {
+  margin-left: -3px;
+  color: #CDB59E;
+  width: 17px;
+  height: 17px;
+}
+
+.res-page .res-topbar-tz {
+  gap: 7px;
+  font-size: 12.5px;
+  color: #E4DED2;
+}
+
+.res-page .res-topbar-tz svg {
+  color: #D9D2C4;
+}
+
+.res-page .res-override-btn {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid #5B7063;
+  border-radius: 7px;
+  background: #30463A;
+  color: #FAF4E8;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.res-page .res-override-btn:hover {
+  background: #3D5548;
+}
+
+.res-page .res-override-btn.active {
+  border-color: #E07A50;
+  background: #C7532B;
+  color: #FFF6EE;
+}
+
+/* --- Card layout --- */
+.res-page .res-booker-body {
+  grid-template-columns: minmax(0, 509fr) minmax(0, 448fr) minmax(0, 281fr);
+  gap: 20px;
+  align-items: stretch;
+}
+
+.res-booker-body > .res-book-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+  min-width: 0;
+  padding: 21px 22px;
+  border: 1.2px solid #EFDCC8;
+  border-radius: 15px;
+  background: #FDF6EB;
+  box-shadow: 0 3px 12px rgba(150, 100, 60, 0.1);
+}
+
+.res-booker-card .res-eyebrow,
+.res-booker-card .res-section-sub {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+  letter-spacing: 0.02em;
+  text-transform: uppercase;
+  color: #5E4A3C;
+}
+
+.res-booker-card .res-left-title,
+.res-booker-card .res-right-title,
+.res-booker-card .res-slots-date-heading {
+  margin: 0;
+  font-family: var(--font-serif);
+  font-size: 22.8px;
+  font-weight: 600;
+  line-height: 29px;
+  letter-spacing: 0;
+  color: #240C04;
+}
+
+/* --- Buyer details card --- */
+.res-book-identity {
+  display: flex;
+  align-items: center;
+  gap: 17px;
+  margin-top: 9px;
+}
+
+.res-book-avatar {
+  flex: 0 0 88px;
+  width: 88px;
+  height: 88px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.res-book-identity-text {
+  flex: 1;
+  min-width: 0;
+}
+
+.res-booker-card .res-picker-trigger {
+  max-width: 100%;
+  margin: 1px 0 0 -6px;
+  padding: 1px 6px;
+  color: #4C4235;
+  font-size: 13.8px;
+  font-weight: 400;
+  text-align: left;
+}
+
+.res-booker-card .res-picker-trigger:hover,
+.res-booker-card .res-picker-trigger.open {
+  border-color: #E9D3BE;
+  background: #F9EBDA;
+}
+
+.res-booker-card .res-picker-trigger svg {
+  color: #4C4235;
+}
+
+.res-booker-card .res-picker-search .res-input-icon-wrap input:focus {
+  border-color: #C7532B;
+  box-shadow: 0 0 0 3px rgba(199, 83, 43, 0.16);
+}
+
+.res-booker-card .res-picker-option:hover {
+  background: #FBF1E4;
+}
+
+.res-booker-card .res-picker-option.active {
+  background: #F9E6D4;
+}
+
+.res-booker-card .res-picker-thumb {
+  background: #C7532B;
+  color: #FFF6EE;
+}
+
+.res-booker-card .res-picker-price {
+  color: #B04A2A;
+}
+
+.res-booker-card .res-plan-pills {
+  gap: 9px;
+  margin-top: 9px;
+}
+
+.res-booker-card .res-plan-pill {
+  height: 26px;
+  padding: 0 12px;
+  border: 1px solid #E8D8C6;
+  border-radius: 999px;
+  background: #FFFAF2;
+  color: #4D4337;
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.res-booker-card .res-plan-pill:hover {
+  border-color: #D9A386;
+  background: #FFF6EA;
+}
+
+.res-booker-card .res-plan-pill.active {
+  border-color: #C04C24;
+  background: linear-gradient(180deg, #D0592F, #C65128);
+  color: #FFF6EE;
+  box-shadow: 0 3px 9px rgba(214, 84, 40, 0.38);
+}
+
+.res-booker-card .res-callout {
+  margin-top: 17px;
+  padding: 9px 15px;
+  font-size: 12.6px;
+  line-height: 17px;
+}
+
+.res-booker-card .res-callout.ready {
+  border-color: #BBDCC8;
+  background: linear-gradient(90deg, #DFF0E4, #E9F2E6);
+  color: #1D3D2E;
+}
+
+.res-booker-card .res-callout.ready .res-callout-icon {
+  background: #3F7D5C;
+}
+
+.res-booker-card .res-section-sub {
+  margin-top: 20px;
+}
+
+.res-book-fields {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 14px;
+  margin-top: 8px;
+}
+
+.res-book-fields .is-wide {
+  grid-column: 1 / -1;
+}
+
+.res-booker-card .res-compact-field {
+  gap: 3px;
+}
+
+.res-booker-card .res-compact-field label {
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 18px;
+  color: #1C110A;
+}
+
+.res-booker-card .res-req {
+  color: #C7452B;
+}
+
+.res-booker-card .res-compact-field input,
+.res-booker-card .res-slot-custom input {
+  width: 100%;
+  min-width: 0;
+  height: 28px;
+  padding-top: 0;
+  padding-bottom: 0;
+  border: 1px solid #E2D2BF;
+  border-radius: 6px;
+  background: #FFFEFC;
+  color: #2B211A;
+  font-size: 12.5px;
+}
+
+.res-booker-card .res-compact-field input:focus,
+.res-booker-card .res-slot-custom input:focus {
+  border-color: #C7532B;
+  outline: none;
+  box-shadow: 0 0 0 3px rgba(199, 83, 43, 0.16);
+}
+
+.res-booker-card .res-input-icon-wrap input {
+  padding-left: 29px;
+}
+
+.res-booker-card input {
+  text-overflow: ellipsis;
+}
+
+.res-booker-card input::placeholder {
+  color: #6B6259;
+  opacity: 1;
+}
+
+.res-booker-card .res-input-icon-wrap svg {
+  width: 13px;
+  height: 13px;
+  color: #5A4A3E;
+}
+
+/* Amount box and its two quick buttons read as one field */
+.res-booker-card .money-quick-row {
+  gap: 0;
+}
+
+.res-booker-card .money-quick-row input {
+  flex: 1;
+  padding-left: 9px;
+  border-radius: 6px 0 0 6px;
+}
+
+.res-booker-card .money-quick-row input:focus {
+  position: relative;
+  z-index: 1;
+}
+
+.res-booker-card .money-mult-btn {
+  height: 28px;
+  min-width: 0;
+  margin-left: -1px;
+  padding: 0 9px;
+  border: 1px solid #E2D2BF;
+  border-radius: 0;
+  background: #F7EBDE;
+  color: #635545;
+  font-size: 12.5px;
+  font-weight: 400;
+}
+
+.res-booker-card .money-mult-btn:last-child {
+  border-radius: 0 6px 6px 0;
+}
+
+.res-booker-card .money-mult-btn:hover:not(:disabled) {
+  border-color: #E2D2BF;
+  background: #F1DDC8;
+  color: #3A2A1E;
+}
+
+.res-booker-card .res-check-row {
+  gap: 4px;
+  margin-top: 9px;
+}
+
+.res-booker-card .res-check-row label {
+  gap: 8px;
+  color: #211A0D;
+  font-size: 12.5px;
+  line-height: 18px;
+  font-weight: 500;
+}
+
+.res-booker-card .res-check-row input[type="checkbox"] {
+  width: 15px;
+  height: 15px;
+  margin: 0;
+  accent-color: #6F4B3C;
+}
+
+.res-booker-card .res-book-submit {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 37px;
+  margin-top: 15px;
+  padding: 0 14px;
+  border: 1px solid #BC4B23;
+  border-radius: 8px;
+  background: linear-gradient(180deg, #CB572B, #C65126);
+  color: #FFEBDD;
+  font-size: 14.3px;
+  font-weight: 600;
+}
+
+.res-booker-card .res-book-submit svg {
+  width: 18px;
+  height: 18px;
+  color: #FFD3B8;
+}
+
+.res-booker-card .res-book-submit:not(:disabled),
+.res-booker-card .res-slot-btn.selected {
+  box-shadow: inset 0 0 0 1px rgba(255, 190, 150, 0.32), 0 4px 13px rgba(222, 92, 48, 0.38);
+  isolation: isolate;
+}
+
+/* Cat ear and lines, as on the active tab */
+.res-booker-card .res-book-submit:not(:disabled)::before,
+.res-booker-card .res-book-submit:not(:disabled)::after,
+.res-booker-card .res-slot-btn.selected::before,
+.res-booker-card .res-slot-btn.selected::after {
+  content: '';
+  position: absolute;
+  width: 20px;
+  pointer-events: none;
+}
+
+.res-booker-card .res-book-submit:not(:disabled)::before,
+.res-booker-card .res-slot-btn.selected::before {
+  left: 6px;
+  top: -9px;
+  z-index: -1;
+  height: 17px;
+  background: var(--cat-ear) center / contain no-repeat;
+  /* Only the part above the button shows, so it does not shade the button */
+  clip-path: inset(0 0 7px);
+}
+
+.res-booker-card .res-book-submit:not(:disabled)::after,
+.res-booker-card .res-slot-btn.selected::after {
+  right: -12px;
+  top: -12px;
+  height: 18px;
+  background: var(--cat-rays) center / contain no-repeat;
+}
+
+/* --- Calendar card --- */
+.res-booker-card .res-right-title {
+  margin-top: 8px;
+}
+
+.res-booker-card .res-cal-nav {
+  justify-content: space-between;
+  margin: 15px 0 0;
+}
+
+.res-booker-card .res-cal-month-label {
+  font-size: 18px;
+  font-weight: 600;
+  color: #120A05;
+}
+
+.res-booker-card .res-cal-nav-btn {
+  width: 30px;
+  height: 30px;
+  border: 1.2px solid #E6CDB8;
+  border-radius: 7px;
+  background: #FEF8EE;
+  color: #3A2A1E;
+}
+
+.res-booker-card .res-cal-nav-btn:hover {
+  border-color: #D9A386;
+  background: #F9EBDA;
+}
+
+.res-booker-card .res-cal-nav-btn svg {
+  width: 15px;
+  height: 15px;
+}
+
+.res-booker-card .res-cal-weekdays {
+  margin: 21px 0 6px;
+}
+
+.res-booker-card .res-cal-weekdays span {
+  font-size: 14px;
+  font-weight: 400;
+  line-height: 18px;
+  color: #5F5347;
+}
+
+.res-booker-card .res-cal-days {
+  grid-auto-rows: 58px;
+  gap: 0;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+/* Six-week months share the height of five */
+.res-booker-card .res-cal-days:has(> :nth-child(36)) {
+  grid-auto-rows: 48.3px;
+}
+
+.res-booker-card .res-cal-day {
+  width: 40px;
+  height: 40px;
+  color: #221B10;
+  font-size: 16px;
+  font-weight: 500;
+}
+
+.res-booker-card .res-cal-day.available {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px #E3CBB4;
+  color: #221B10;
+  font-weight: 500;
+}
+
+.res-booker-card .res-cal-day.available:hover {
+  background: #F9E6D4;
+  transform: none;
+}
+
+.res-booker-card .res-cal-day.today:not(.selected) {
+  box-shadow: inset 0 0 0 1.5px #C7532B;
+}
+
+.res-booker-card .res-cal-day.disabled {
+  color: #A59685;
+}
+
+.res-booker-card .res-cal-day.disabled.today {
+  box-shadow: none;
+}
+
+.res-booker-card .res-cal-day.selected {
+  width: 48px;
+  height: 51px;
+  margin-top: -5px;
+  padding-top: 5px;
+  border-radius: 40%;
+  background: var(--cat-head) center / contain no-repeat;
+  box-shadow: none;
+  color: #FFF1E6;
+  font-weight: 500;
+  filter: drop-shadow(0 3px 6px rgba(222, 92, 48, 0.42));
+}
+
+.res-booker-card .res-cal-day .res-booked-dot {
+  bottom: 4px;
+  width: 6px;
+  height: 6px;
+  background: #6B4A3A;
+}
+
+.res-booker-card .res-cal-day.selected .res-booked-dot {
+  bottom: 6px;
+  background: #FFF1E6;
+  box-shadow: none;
+}
+
+.res-booker-card .res-cal-legend {
+  min-height: 33px;
+  margin-top: auto;
+  padding: 4px 10px;
+  gap: 4px 20px;
+  flex-wrap: wrap;
+  border: 1px solid #EFDFCD;
+  border-radius: 7px;
+  background: #F8ECDE;
+  color: #2E2516;
+  font-size: 12.5px;
+}
+
+.res-booker-card .res-legend-swatch.is-available {
+  width: 11px;
+  height: 11px;
+  border: 1.2px solid #8A7463;
+}
+
+.res-booker-card .res-legend-swatch.is-selected {
+  width: 14px;
+  height: 14px;
+  border-radius: 0;
+  background: var(--cat-head) center / contain no-repeat;
+}
+
+.res-booker-card .res-legend-dot {
+  background: #6B4A3A;
+}
+
+/* --- Available times card --- */
+.res-booker-card .res-slots-col {
+  flex: 1;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+}
+
+.res-booker-card .res-slots-date-heading {
+  display: flex;
+  align-items: center;
+  gap: 15px;
+  margin: 8px 0 16px;
+  white-space: nowrap;
+}
+
+.res-booker-card .res-whiskers {
+  flex: 0 1 64px;
+  min-width: 0;
+  height: 30px;
+  color: #BFB19D;
+}
+
+.res-booker-card .res-slots-list {
+  gap: 11px;
+}
+
+.res-booker-card .res-slot-btn {
+  position: relative;
+  height: 39px;
+  padding: 0 12px;
+  border: 1.2px solid #E9D3BE;
+  border-radius: 9px;
+  background: #FEF8EE;
+  color: #160B05;
+  font-size: 13.8px;
+  font-weight: 600;
+}
+
+.res-booker-card .res-slot-btn:hover {
+  border-color: #D9A386;
+  background: #F9EBDA;
+  color: #160B05;
+}
+
+.res-booker-card .res-slot-btn.selected {
+  border-color: #BC4B23;
+  background: linear-gradient(180deg, #CB572B, #C65126);
+  color: #FFEBDD;
+}
+
+.res-booker-card .res-slot-custom {
+  margin-top: auto;
+  padding-top: 22px;
+  border-top: 0;
+  background: linear-gradient(#EFE0CF, #EFE0CF) top / 100% 1px no-repeat;
+}
+
+.res-booker-card .res-slots-list + .res-slot-custom {
+  margin-top: 36px;
+}
+
+.res-booker-card .res-day-booked-box {
+  border-color: #EFDFCD;
+  background: #F8ECDE;
+}
+
+/* --- Smaller windows --- */
+@media (max-width: 1480px) {
+  .res-page .res-booker-body {
+    gap: 14px;
+  }
+
+  .res-booker-body > .res-book-panel {
+    padding: 21px 17px;
+  }
+
+  .res-book-identity {
+    gap: 12px;
+  }
+
+  .res-book-avatar {
+    flex-basis: 74px;
+    width: 74px;
+    height: 74px;
+  }
+
+  .res-booker-card .res-picker-trigger {
+    font-size: 13px;
+  }
+
+  .res-booker-card .res-whiskers {
+    display: none;
+  }
+}
+
+@media (max-width: 1290px) {
+  .res-booker-card .res-whiskers {
+    display: block;
+  }
+
+  .res-page .res-booker-body {
+    grid-template-columns: minmax(0, 448fr) minmax(0, 281fr);
+  }
+
+  .res-booker-body > .res-booker-left {
+    grid-column: 1 / -1;
+  }
+}
+
+@media (max-width: 760px) {
+  .res-page .res-booker-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 14px;
+  }
+
+  .res-booker-body > .res-book-panel {
+    padding: 18px 16px;
+  }
+
+  .res-book-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  /* Comfortable touch targets */
+  .res-booker-card .res-compact-field input,
+  .res-booker-card .res-slot-custom input,
+  .res-booker-card .money-mult-btn {
+    height: 42px;
+  }
+
+  .res-booker-card .res-input-icon-wrap input,
+  .res-booker-card .money-quick-row input {
+    font-size: 16px;
+  }
+
+  .res-booker-card .money-mult-btn {
+    padding: 0 14px;
+  }
+
+  .res-booker-card .res-plan-pill {
+    height: 34px;
+    padding: 0 15px;
+  }
+
+  .res-booker-card .res-check-row {
+    gap: 12px;
+  }
+
+  .res-booker-card .res-book-submit {
+    min-height: 46px;
+  }
+}
