@@ -761,3 +761,33 @@ test('8. Budgets save a picture and color, can be edited, and stay private to th
   assert.equal((await api('PATCH', url, { cookie: other, body: { name: 'Taken' } })).status, 404);
   assert.equal((await api('DELETE', url, { cookie })).status, 200);
 });
+
+test('9. Goals save a picture and color, can be edited, and stay private to their owner', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const other = await login('claire', 'hannya2026');
+  const base = '/api/owner/goals';
+  const body = { name: 'Test Goal', target_php: 1000, target_date: '2030-01-31', manual_saved_php: 200, categories: ['Stud Fee'] };
+
+  assert.equal((await api('POST', base, { cookie, body: { ...body, image: 'food' } })).status, 400);
+  assert.equal((await api('POST', base, { cookie, body: { ...body, color: 'red' } })).status, 400);
+
+  const made = await api('POST', base, { cookie, body: { ...body, image: 'playpen', color: 'sky' } });
+  assert.equal(made.status, 201);
+  assert.equal(made.data.goal.image, 'playpen');
+  assert.equal(made.data.goal.color, 'sky');
+  const url = `${base}/${made.data.goal.id}`;
+
+  // Only the sent fields change
+  const edited = await api('PATCH', url, { cookie, body: { image: '', target_php: 1500 } });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.goal.image, '');
+  assert.equal(edited.data.goal.target_php, 1500);
+  assert.equal(edited.data.goal.color, 'sky');
+  assert.equal(edited.data.goal.target_date, '2030-01-31');
+  assert.equal(edited.data.goal.manual_saved_php, 200);
+  assert.deepEqual(edited.data.goal.categories, ['Stud Fee']);
+
+  assert.equal((await api('PATCH', url, { cookie, body: { target_php: 0 } })).status, 400);
+  assert.equal((await api('PATCH', url, { cookie: other, body: { name: 'Taken' } })).status, 404);
+  assert.equal((await api('DELETE', url, { cookie })).status, 200);
+});

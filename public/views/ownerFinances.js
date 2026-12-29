@@ -5,7 +5,7 @@ import {
   closeFloatingCalculator,
   mountFloatingCalculator,
   bindBudgetsSection,
-  openGoalModal,
+  bindGoalsSection,
   renderBudgetsSection,
   renderGoalsSection,
   renderReportsSection
@@ -2411,6 +2411,18 @@ export async function renderOwnerFinances({ root }) {
         slotEl: slot,
         budgets: cachedBudgets,
         transactions: cachedTransactions,
+        onAddExpense: (category) => {
+          setActiveEntryBtn('expense');
+          editingTx = null;
+          editingPresetId = null;
+          draftPreset = category
+            ? { category, grouping_mode: SHARED_ACTIVE_CATS.has(category) ? 'Activity' : 'None' }
+            : null;
+          modalSuccessBanner = null;
+          entryType = 'Expense';
+          modalMode = 'entry';
+          renderModal();
+        },
         onChanged: async (result) => {
           feedback = result;
           await loadAndRender();
@@ -2421,32 +2433,15 @@ export async function renderOwnerFinances({ root }) {
     // Goals view bindings
     if (activeSubView === 'goals') {
       const slot = document.getElementById('finance-modal-slot');
-      const openNewGoal = () => openGoalModal({
+      bindGoalsSection({
+        root,
         slotEl: slot,
-        onSaved: async (msg) => {
-          feedback = { ok: true, msg };
+        goals: cachedGoals,
+        transactions: cachedTransactions,
+        onChanged: async (result) => {
+          feedback = result;
           await loadAndRender();
         }
-      });
-      document.getElementById('btn-open-goal-modal')?.addEventListener('click', openNewGoal);
-      document.getElementById('btn-empty-goal')?.addEventListener('click', openNewGoal);
-      root.querySelectorAll('.add-goal-contrib-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          const raw = window.prompt('Add contribution amount (PHP):', '1000');
-          if (!raw) return;
-          const amt = Number(raw);
-          if (!Number.isFinite(amt) || amt <= 0) return;
-          await apiFetch(`/api/owner/goals/${btn.dataset.id}/contribute`, { method: 'PATCH', body: { amount_php: amt } });
-          feedback = { ok: true, msg: `Added ${formatPhp(amt)} toward goal.` };
-          await loadAndRender();
-        });
-      });
-      root.querySelectorAll('.del-goal-btn').forEach((btn) => {
-        btn.addEventListener('click', async () => {
-          await apiFetch(`/api/owner/goals/${btn.dataset.id}`, { method: 'DELETE' });
-          feedback = { ok: true, msg: 'Goal deleted.' };
-          await loadAndRender();
-        });
       });
     }
 
@@ -2602,7 +2597,7 @@ export async function renderOwnerFinances({ root }) {
     });
 
     // Animate Budgets & Goals cards and progress bars
-    root.querySelectorAll('.fin-plan-row, .bud-card').forEach((card, idx) => {
+    root.querySelectorAll('.bud-card').forEach((card, idx) => {
       if (typeof card.animate === 'function') {
         card.animate(
           [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -2611,7 +2606,7 @@ export async function renderOwnerFinances({ root }) {
       }
     });
 
-    root.querySelectorAll('.fin-plan-bar-fill, .bud-bar-fill').forEach((bar, idx) => {
+    root.querySelectorAll('.bud-bar-fill').forEach((bar, idx) => {
       if (typeof bar.animate === 'function') {
         bar.style.transformOrigin = 'left center';
         bar.animate(

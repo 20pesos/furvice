@@ -226,13 +226,14 @@ export function createDb(dbPath = ':memory:') {
   if (!litterCols.has('icon')) {
     db.exec("ALTER TABLE litters ADD COLUMN icon TEXT NOT NULL DEFAULT '';");
   }
-  // Budget picture and card color. NULL = never chosen, '' = no picture.
-  const budgetCols = new Set(db.prepare('PRAGMA table_info(owner_budgets)').all().map((c) => c.name));
-  if (budgetCols.size > 0 && !budgetCols.has('image')) {
-    db.exec('ALTER TABLE owner_budgets ADD COLUMN image TEXT DEFAULT NULL;');
-  }
-  if (budgetCols.size > 0 && !budgetCols.has('color')) {
-    db.exec('ALTER TABLE owner_budgets ADD COLUMN color TEXT DEFAULT NULL;');
+  // Budget and goal picture and card color. NULL = never chosen, '' = no picture.
+  for (const table of ['owner_budgets', 'owner_goals']) {
+    const planCols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
+    for (const col of ['image', 'color']) {
+      if (planCols.size > 0 && !planCols.has(col)) {
+        db.exec(`ALTER TABLE ${table} ADD COLUMN ${col} TEXT DEFAULT NULL;`);
+      }
+    }
   }
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cats_share_token
@@ -283,7 +284,9 @@ export function createDb(dbPath = ':memory:') {
       categories_json TEXT NOT NULL DEFAULT '["ALL"]',
       manual_saved_php REAL NOT NULL DEFAULT 0,
       notes TEXT NOT NULL DEFAULT '',
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      image TEXT DEFAULT NULL,
+      color TEXT DEFAULT NULL
     );
 
     CREATE TABLE IF NOT EXISTS custom_reminders (

@@ -12022,7 +12022,7 @@ select.res-inline-select:focus {
 }
 
 /* ==========================================================================
-   BUDGET CARDS (Finances > Budgets). data-color sets the owner's chosen color.
+   BUDGET AND GOAL CARDS (Finances). data-color sets the owner's chosen color.
    ========================================================================== */
 [data-color="sage"] {
   --bud-top: #BBC6AC;
@@ -12217,7 +12217,7 @@ select.res-inline-select:focus {
 }
 
 .bud-new-btn:focus-visible,
-.bud-more:focus-visible,
+.bud-action-btn:focus-visible,
 .bud-details-btn:focus-visible {
   outline: 2px solid #C5522B;
   outline-offset: 2px;
@@ -12231,6 +12231,8 @@ select.res-inline-select:focus {
 
 .bud-card {
   position: relative;
+  display: flex;
+  flex-direction: column;
   container-type: inline-size;
   min-width: 0;
   padding: 38px 26px 25px;
@@ -12316,68 +12318,6 @@ select.res-inline-select:focus {
   display: flex;
   flex-direction: column;
   align-items: flex-end;
-}
-
-.bud-more {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 32px;
-  height: 26px;
-  margin: -4px -7px 7px 0;
-  padding: 0;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: #6F665C;
-  cursor: pointer;
-}
-
-.bud-more svg {
-  width: 19px;
-}
-
-.bud-more:hover,
-.bud-more[aria-expanded="true"] {
-  background: var(--bud-chip);
-}
-
-.bud-menu {
-  position: absolute;
-  top: 24px;
-  right: -7px;
-  z-index: 3;
-  width: 150px;
-  padding: 5px;
-  border: 1px solid var(--bud-line);
-  border-radius: 12px;
-  background: #FFFDF9;
-  box-shadow: 0 8px 22px rgba(80, 55, 35, 0.2);
-}
-
-.bud-menu button {
-  display: block;
-  width: 100%;
-  padding: 9px 11px;
-  border: none;
-  border-radius: 8px;
-  background: none;
-  color: #3B2C22;
-  font-family: var(--font-sans);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-align: left;
-  cursor: pointer;
-}
-
-.bud-menu button:hover,
-.bud-menu button:focus-visible {
-  outline: none;
-  background: #F8EEDF;
-}
-
-.bud-menu .del-budget-btn {
-  color: #A13A1F;
 }
 
 .bud-pill,
@@ -12554,6 +12494,11 @@ select.res-inline-select:focus {
   color: #3F6B4E;
 }
 
+.bud-status.is-active {
+  background: var(--bud-chip);
+  color: var(--bud-ink);
+}
+
 .bud-status.is-near {
   background: #FBE6C4;
   color: #85560F;
@@ -12562,6 +12507,42 @@ select.res-inline-select:focus {
 .bud-status.is-over {
   background: #F8D9D0;
   color: #A13A1F;
+}
+
+/* + Add and Edit */
+.bud-actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin-top: auto;
+  padding-top: 16px;
+}
+
+.bud-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  height: 38px;
+  border: 1.2px solid var(--bud-paw);
+  border-radius: 999px;
+  background: #FFFDF9;
+  color: var(--bud-ink);
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: background-color 0.15s ease, border-color 0.15s ease;
+}
+
+.bud-action-btn svg {
+  width: 14px;
+  height: 14px;
+}
+
+.bud-action-btn:hover {
+  border-color: var(--bud-fill);
+  background: var(--bud-chip);
 }
 
 /* Narrow cards: move the picture left so it clears the buttons beside it,
@@ -12622,7 +12603,35 @@ select.res-inline-select:focus {
   color: #7A6F64;
 }
 
-/* Picture and color choices in the budget form */
+/* Bottom of the budget and goal forms */
+.bud-form-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 18px;
+}
+
+.bud-form-foot[hidden],
+.bud-form-foot .btn[hidden] {
+  display: none;
+}
+
+.bud-confirm {
+  padding: 12px 14px;
+  border: 1px solid #E9BDB0;
+  border-radius: 12px;
+  background: #FDF1ED;
+  font-size: 14px;
+}
+
+.bud-confirm-btns {
+  display: flex;
+  gap: 8px;
+}
+
+/* Picture and color choices in the budget and goal forms */
 .modal-box.bud-modal {
   max-width: 720px;
 }
