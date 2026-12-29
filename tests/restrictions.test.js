@@ -732,3 +732,32 @@ test('7. Optional cat and litter icons save, clear, and reject unknown values', 
     assert.equal((await api('DELETE', url, { cookie })).status, 200);
   }
 });
+
+test('8. Budgets save a picture and color, can be edited, and stay private to their owner', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const other = await login('claire', 'hannya2026');
+  const base = '/api/owner/budgets';
+  const body = { name: 'Test Budget', limit_php: 1000, period: 'Weekly', categories: ['Vet Care'] };
+
+  assert.equal((await api('POST', base, { cookie, body: { ...body, image: '../logo' } })).status, 400);
+  assert.equal((await api('POST', base, { cookie, body: { ...body, color: 'red' } })).status, 400);
+
+  const made = await api('POST', base, { cookie, body: { ...body, image: 'food', color: 'sky' } });
+  assert.equal(made.status, 201);
+  assert.equal(made.data.budget.image, 'food');
+  assert.equal(made.data.budget.color, 'sky');
+  const url = `${base}/${made.data.budget.id}`;
+
+  // Only the sent fields change
+  const edited = await api('PATCH', url, { cookie, body: { image: '', limit_php: 1500 } });
+  assert.equal(edited.status, 200);
+  assert.equal(edited.data.budget.image, '');
+  assert.equal(edited.data.budget.limit_php, 1500);
+  assert.equal(edited.data.budget.color, 'sky');
+  assert.equal(edited.data.budget.period, 'Weekly');
+  assert.deepEqual(edited.data.budget.categories, ['Vet Care']);
+
+  assert.equal((await api('PATCH', url, { cookie, body: { limit_php: 0 } })).status, 400);
+  assert.equal((await api('PATCH', url, { cookie: other, body: { name: 'Taken' } })).status, 404);
+  assert.equal((await api('DELETE', url, { cookie })).status, 200);
+});
