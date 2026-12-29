@@ -216,7 +216,7 @@ export function registerFinanceRoutes(router) {
     if (!requireOwner(ctx)) return;
 
     const litters = ctx.db.prepare(`
-      SELECT l.id, l.litter_name, l.litter_date, l.parent_breeds,
+      SELECT l.id, l.litter_name, l.litter_date, l.parent_breeds, l.icon,
              (SELECT COUNT(*) FROM cats c WHERE c.litter_id = l.id AND c.owner_id = l.owner_id) AS cat_count
       FROM litters l
       WHERE l.owner_id = ?
@@ -261,6 +261,7 @@ export function registerFinanceRoutes(router) {
         litter_name: l.litter_name,
         litter_date: l.litter_date,
         parent_breeds: l.parent_breeds,
+        icon: l.icon,
         cat_count: l.cat_count,
         earnings_php: earnings,
         direct_costs_php: directCosts,

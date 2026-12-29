@@ -1,6 +1,7 @@
 import { requireOwner } from '../auth.js';
 import { logAudit } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
+import { isCatIcon } from '../../public/catIcons.js';
 import { cleanText, isValidIsoDate, todayIso } from '../validators.js';
 
 export function registerLitterRoutes(router) {
@@ -47,11 +48,15 @@ export function registerLitterRoutes(router) {
     const litterDate = cleanText(body.litter_date, 20);
     const parentBreeds = cleanText(body.parent_breeds, 160);
     const notes = cleanText(body.notes, 500);
+    const icon = cleanText(body.icon, 40);
     const motherId = body.mother_id ? Number(body.mother_id) : null;
     const fatherId = body.father_id ? Number(body.father_id) : null;
 
     if (!litterName || !litterDate || !parentBreeds) {
       return sendError(ctx.res, 400, 'Litter name, litter date, and breed of parents are required.');
+    }
+    if (icon && !isCatIcon(icon)) {
+      return sendError(ctx.res, 400, 'Choose an icon from the list, or no icon.');
     }
     if (!isValidIsoDate(litterDate)) {
       return sendError(ctx.res, 400, 'Invalid litter date (expected YYYY-MM-DD).');
@@ -76,9 +81,9 @@ export function registerLitterRoutes(router) {
 
     const now = new Date().toISOString();
     const res = ctx.db.prepare(`
-      INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(ctx.user.id, litterName, litterDate, parentBreeds, motherId, fatherId, notes, now);
+      INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, icon, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(ctx.user.id, litterName, litterDate, parentBreeds, motherId, fatherId, notes, icon, now);
 
     const created = ctx.db.prepare('SELECT * FROM litters WHERE id = ?').get(res.lastInsertRowid);
     sendJson(ctx.res, 201, { litter: { ...created, cats: [] } });
@@ -97,11 +102,15 @@ export function registerLitterRoutes(router) {
     const litterDate = body.litter_date !== undefined ? cleanText(body.litter_date, 20) : existing.litter_date;
     const parentBreeds = body.parent_breeds !== undefined ? cleanText(body.parent_breeds, 160) : existing.parent_breeds;
     const notes = body.notes !== undefined ? cleanText(body.notes, 500) : existing.notes;
+    const icon = body.icon !== undefined ? cleanText(body.icon, 40) : existing.icon;
     const motherId = body.mother_id !== undefined ? (body.mother_id ? Number(body.mother_id) : null) : existing.mother_id;
     const fatherId = body.father_id !== undefined ? (body.father_id ? Number(body.father_id) : null) : existing.father_id;
 
     if (!litterName || !litterDate || !parentBreeds) {
       return sendError(ctx.res, 400, 'Litter name, litter date, and breed of parents are required.');
+    }
+    if (icon && !isCatIcon(icon)) {
+      return sendError(ctx.res, 400, 'Choose an icon from the list, or no icon.');
     }
     if (!isValidIsoDate(litterDate) || litterDate > todayIso()) {
       return sendError(ctx.res, 400, 'Litter date must be a valid date on or before today.');
@@ -122,9 +131,9 @@ export function registerLitterRoutes(router) {
 
     ctx.db.prepare(`
       UPDATE litters
-      SET litter_name = ?, litter_date = ?, parent_breeds = ?, mother_id = ?, father_id = ?, notes = ?
+      SET litter_name = ?, litter_date = ?, parent_breeds = ?, mother_id = ?, father_id = ?, notes = ?, icon = ?
       WHERE id = ? AND owner_id = ?
-    `).run(litterName, litterDate, parentBreeds, motherId, fatherId, notes, id, ctx.user.id);
+    `).run(litterName, litterDate, parentBreeds, motherId, fatherId, notes, icon, id, ctx.user.id);
 
     const updated = ctx.db.prepare('SELECT * FROM litters WHERE id = ?').get(id);
     logAudit(ctx.db, {

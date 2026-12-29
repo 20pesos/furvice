@@ -1,5 +1,6 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
+import { bindIconPicker, catIconSrc, catThumb, renderIconPicker } from '../catIcons.js';
 import { openPhotoEditorModal } from './photoEditor.js';
 import { openShareCardModal } from './shareModal.js';
 
@@ -115,6 +116,7 @@ export async function renderOwnerCats({ root, state }) {
   function renderCatTile(c, minDays) {
     const statusLower = c.status.toLowerCase();
     const isRehomed = c.status === 'Rehomed';
+    const icon = catIconSrc(c.icon);
     const ageBadge = c.status === 'Adult'
       ? 'Adult'
       : c.release_ready
@@ -126,14 +128,14 @@ export async function renderOwnerCats({ root, state }) {
         <div class="cat-tile-photo edit-cat-btn" data-id="${c.id}" title="Click to edit ${esc(c.name)}">
           ${c.photo_path
             ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" loading="lazy" />`
-            : `<div class="cat-tile-photo-placeholder">${CAT_ICONS.cat}<span>${esc(c.breed_name)}</span></div>`}
+            : `<div class="cat-tile-photo-placeholder ${icon ? 'has-icon' : ''}">${icon ? `<img src="${icon}" alt="" />` : CAT_ICONS.cat}<span>${esc(c.breed_name)}</span></div>`}
           <span class="cat-tile-status-badge ${statusLower}">${isRehomed ? '✓ Rehomed' : esc(c.status)}</span>
           <span class="cat-tile-age-badge">${esc(ageBadge)}</span>
         </div>
 
         <div class="cat-tile-body">
           <div class="cat-tile-top-line">
-            <h3 class="cat-tile-name">${esc(c.name)}</h3>
+            <h3 class="cat-tile-name">${c.photo_path && icon ? `<img class="cat-name-icon" src="${icon}" alt="" />` : ''}${esc(c.name)}</h3>
             <span class="cat-tile-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
           </div>
           <div class="cat-tile-sub">
@@ -180,6 +182,7 @@ export async function renderOwnerCats({ root, state }) {
       const allLitterCats = cachedCats.filter((c) => c.litter_id === l.id);
       const placedCount = allLitterCats.filter((c) => c.status === 'Reserved' || c.status === 'Rehomed').length;
       const thumbCat = allLitterCats.find((c) => c.photo_path);
+      const litterIcon = catIconSrc(l.icon);
       const groupKey = `litter-${l.id}`;
       const isCollapsed = collapsedGroups.has(groupKey);
 
@@ -191,8 +194,8 @@ export async function renderOwnerCats({ root, state }) {
         <section class="litter-shelf-card ${isCollapsed ? 'is-collapsed' : ''}" data-group="${groupKey}">
           <div class="litter-shelf-header" data-toggle-group="${groupKey}">
             <div class="litter-shelf-left">
-              <div class="litter-thumb">
-                ${thumbCat ? `<img src="${esc(thumbCat.photo_path)}" alt="${esc(l.litter_name)}" />` : CAT_ICONS.cat}
+              <div class="litter-thumb ${litterIcon ? 'has-icon' : ''}">
+                ${litterIcon ? `<img src="${litterIcon}" alt="" />` : thumbCat ? `<img src="${esc(thumbCat.photo_path)}" alt="${esc(l.litter_name)}" />` : CAT_ICONS.cat}
               </div>
               <div>
                 <h2 class="litter-shelf-title">${esc(l.litter_name)}</h2>
@@ -634,7 +637,7 @@ export async function renderOwnerCats({ root, state }) {
               <button type="button" class="res-picker-trigger" data-parent-trigger="${role}" style="width:100%; margin-left:0; padding:8px 11px; border:1px solid #DCD2C1; background:#FFFFFF; border-radius:8px;">
                 <span style="display:inline-flex; align-items:center; gap:8px; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap;">
                   ${chosen
-                    ? `<span class="res-picker-thumb" style="width:22px; height:22px; font-size:11px; border-radius:6px;">${chosen.photo_path ? `<img src="${esc(chosen.photo_path)}" alt="${esc(chosen.name)}" />` : esc(chosen.name.charAt(0).toUpperCase())}</span><span>${esc(chosen.name)} <span class="muted" style="font-weight:400;">(${esc(chosen.cat_code)})</span></span>`
+                    ? `<span class="res-picker-thumb" style="width:22px; height:22px; font-size:11px; border-radius:6px;">${catThumb(chosen)}</span><span>${esc(chosen.name)} <span class="muted" style="font-weight:400;">(${esc(chosen.cat_code)})</span></span>`
                     : `<span class="muted" style="font-weight:500;">Unlinked / Unknown</span>`}
                 </span>
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>
@@ -656,7 +659,7 @@ export async function renderOwnerCats({ root, state }) {
                   ${list.map((c) => `
                     <button type="button" class="res-picker-option ${selectedVal === String(c.id) ? 'active' : ''}" data-parent-opt="${role}" data-val="${c.id}" data-search="${esc(`${c.name} ${c.cat_code} ${c.breed_name || ''}`.toLowerCase())}">
                       <span class="res-picker-thumb">
-                        ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : esc(c.name.charAt(0).toUpperCase())}
+                        ${catThumb(c)}
                       </span>
                       <span class="res-picker-info">
                         <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
@@ -704,6 +707,8 @@ export async function renderOwnerCats({ root, state }) {
                   </div>
                 </div>
 
+                ${renderIconPicker('lit-icon', l ? l.icon : '')}
+
                 ${renderParentPicker('mother', 'Mother Cat (Optional)', selectedMother, motherCandidates)}
                 ${renderParentPicker('father', 'Father Cat (Optional)', selectedFather, fatherCandidates)}
 
@@ -728,6 +733,7 @@ export async function renderOwnerCats({ root, state }) {
         { opacity: 1, transform: 'translateY(0) scale(1)' }
       ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
 
+      bindIconPicker(slot);
       mountEditorialCalendar({ id: 'lit-date', maxIso: todayLocal() });
 
       ['mother', 'father'].forEach((role) => {
@@ -780,7 +786,7 @@ export async function renderOwnerCats({ root, state }) {
               } else {
                 const chosen = cachedCats.find((c) => String(c.id) === val);
                 if (chosen) {
-                  labelSpan.innerHTML = `<span class="res-picker-thumb" style="width:22px; height:22px; font-size:11px; border-radius:6px;">${chosen.photo_path ? `<img src="${esc(chosen.photo_path)}" alt="${esc(chosen.name)}" />` : esc(chosen.name.charAt(0).toUpperCase())}</span><span>${esc(chosen.name)} <span class="muted" style="font-weight:400;">(${esc(chosen.cat_code)})</span></span>`;
+                  labelSpan.innerHTML = `<span class="res-picker-thumb" style="width:22px; height:22px; font-size:11px; border-radius:6px;">${catThumb(chosen)}</span><span>${esc(chosen.name)} <span class="muted" style="font-weight:400;">(${esc(chosen.cat_code)})</span></span>`;
                 }
               }
             }
@@ -809,7 +815,8 @@ export async function renderOwnerCats({ root, state }) {
           parent_breeds: document.getElementById('lit-breeds').value.trim(),
           mother_id: document.getElementById('lit-mother').value || null,
           father_id: document.getElementById('lit-father').value || null,
-          notes: document.getElementById('lit-notes').value.trim()
+          notes: document.getElementById('lit-notes').value.trim(),
+          icon: document.getElementById('lit-icon').value
         };
         try {
           if (l) {
@@ -885,6 +892,8 @@ export async function renderOwnerCats({ root, state }) {
                   </div>
                 </div>
 
+                ${renderIconPicker('cat-icon', c ? c.icon : '')}
+
                 <div class="field">
                   <label>Status${isReserved ? ' (Locked)' : ''}</label>
                   <div class="icon-opt-row" ${isReserved ? '' : 'data-radio-target="cat-status"'}>
@@ -923,7 +932,7 @@ export async function renderOwnerCats({ root, state }) {
                     </button>
                     ${cachedLitters.map((l) => `
                       <button type="button" class="cat-choice-pill ${selectedLitter === String(l.id) ? 'active' : ''}" data-val="${l.id}">
-                        ${CAT_ICONS.cat}<span>${esc(l.litter_name)}</span>
+                        ${catIconSrc(l.icon) ? `<img src="${catIconSrc(l.icon)}" alt="" />` : CAT_ICONS.cat}<span>${esc(l.litter_name)}</span>
                       </button>
                     `).join('')}
                   </div>
@@ -1067,6 +1076,7 @@ export async function renderOwnerCats({ root, state }) {
         });
       });
 
+      bindIconPicker(slot);
       mountEditorialCalendar({ id: 'cat-dob', maxIso: todayLocal() });
 
       document.getElementById('close-cat-modal').addEventListener('click', () => {
@@ -1127,6 +1137,7 @@ export async function renderOwnerCats({ root, state }) {
           breed_id: Number(document.getElementById('cat-breed').value),
           birth_date: document.getElementById('cat-dob').value,
           litter_id: document.getElementById('cat-litter').value ? Number(document.getElementById('cat-litter').value) : null,
+          icon: document.getElementById('cat-icon').value,
           color: document.getElementById('cat-color').value.trim(),
           sex: document.getElementById('cat-sex').value,
           mother_label: document.getElementById('cat-mother-label').value.trim() || 'Unknown',
