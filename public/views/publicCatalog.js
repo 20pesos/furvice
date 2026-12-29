@@ -54,7 +54,11 @@ const HERO_FEATURES = [
 let activeWallRaf = null;
 let activeWallCleanup = null;
 
-export function renderPrivateLanding({ root }) {
+export function renderPrivateLanding({ root, state }) {
+  const isOwner = state?.user?.role === 'owner';
+  const isAdmin = state?.user?.role === 'superuser';
+  const primaryHref = isOwner ? '/owner/finances' : isAdmin ? '/admin' : '/login';
+  const primaryLabel = isOwner ? 'Open Workspace' : isAdmin ? 'Admin Console' : 'Owner Sign-In';
   if (activeWallRaf) {
     window.cancelAnimationFrame(activeWallRaf);
     activeWallRaf = null;
@@ -102,7 +106,8 @@ export function renderPrivateLanding({ root }) {
           </a>
           <nav class="cat-wall-header-nav">
             <a href="/terms" data-link="/terms" class="nav-link">Meetup &amp; Delivery Terms</a>
-            <a href="/login" data-link="/login" class="btn btn-primary btn-sm">Owner Sign-In</a>
+            <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary btn-sm">${primaryLabel}</a>
+            ${state?.user ? `<button type="button" id="btn-logout" class="btn btn-quiet btn-sm">Sign Out</button>` : ''}
           </nav>
         </div>
       </header>
@@ -121,7 +126,7 @@ export function renderPrivateLanding({ root }) {
           </p>
 
           <div class="cat-hero-cta-row">
-            <a href="/login" data-link="/login" class="btn btn-primary cat-hero-btn-primary">Owner Sign-In &rarr;</a>
+            <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary cat-hero-btn-primary">${primaryLabel} &rarr;</a>
             <a href="/terms" data-link="/terms" class="btn btn-outline cat-hero-btn-secondary">Meetup &amp; Delivery Terms</a>
           </div>
 

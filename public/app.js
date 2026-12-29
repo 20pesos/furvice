@@ -43,7 +43,7 @@ function renderShell(pathname, contentHtml) {
   const inOwnerArea = pathname.startsWith('/owner');
   const inAdminArea = pathname.startsWith('/admin');
   const isCardView = pathname.startsWith('/card/');
-  const isFullbleedLanding = !state.user && (pathname === '/' || pathname === '');
+  const isFullbleedLanding = pathname === '/' || pathname === '';
 
   if (isFullbleedLanding) {
     return `<main id="view-root" class="landing-root">${contentHtml}</main>`;
@@ -52,7 +52,7 @@ function renderShell(pathname, contentHtml) {
   const headerHtml = `
     <header class="site-header">
       <div class="container header-inner">
-        <a href="${isOwner ? '/owner/catalog' : '/'}" data-link="${isOwner ? '/owner/catalog' : '/'}" class="brand-link">
+        <a href="/" data-link="/" class="brand-link">
           <img src="/assets/logo.jpg" alt="Furvice Hannya Cattery logo" class="brand-logo" />
           <span class="brand-wordmark">
             <span class="brand-title">Furvice</span>
@@ -172,11 +172,7 @@ export async function renderApp() {
   const ctx = { root, state, navigate, refreshAuth, isStale: () => seq !== currentRenderSeq };
 
   if (pathname === '/' || pathname === '') {
-    if (state.user && state.user.role === 'owner') {
-      await renderPublicCatalog(ctx);
-    } else {
-      renderPrivateLanding(ctx);
-    }
+    renderPrivateLanding(ctx);
   } else if (pathname.startsWith('/card/')) {
     const token = pathname.slice('/card/'.length);
     await renderSharedCatCard(ctx, token);

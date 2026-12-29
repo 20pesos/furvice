@@ -209,6 +209,27 @@ export async function renderOwnerReservations({ root, state }) {
 
     return `
       <form id="res-booker-form" class="res-booker-card">
+        <!-- FULL-WIDTH DEEP FOREST PINE TOP BAR (Balances Both Columns) -->
+        <div class="res-booker-topbar">
+          <div class="res-topbar-left">
+            ${ICONS.calendar}
+            <span>${reschedulingRes ? `Reschedule Handover &middot; ${esc(reschedulingRes.cat_name)}` : 'Reservation &amp; Handover Scheduler'}</span>
+          </div>
+          <div class="res-topbar-right">
+            <span class="res-topbar-tz">
+              ${ICONS.clock}
+              <span>Handover window: <strong>Manila Time (9:00 AM – 4:00 PM)</strong></span>
+            </span>
+            ${!reschedulingRes ? `
+              <button type="button" id="bk-skip-date" class="res-override-btn ${booker.skipDate ? 'active' : ''}">
+                ${ICONS.calendar}
+                ${booker.skipDate ? 'Date skipped (TBD)' : 'Skip date (TBD)'}
+              </button>
+            ` : ''}
+          </div>
+        </div>
+
+        <div class="res-booker-body">
         <!-- LEFT COLUMN: Reservation & Buyer Details -->
         <div class="res-booker-left">
           <div>
@@ -349,19 +370,7 @@ export async function renderOwnerReservations({ root, state }) {
         <!-- RIGHT AREA: Calendar + Time Slots -->
         <div class="res-booker-right">
           <div class="res-right-header">
-            <div>
-              <h3 class="res-right-title">Select a time to book</h3>
-              <div class="res-right-sub">
-                ${ICONS.clock}
-                Handover window: <strong>Manila Time (9:00 AM – 4:00 PM)</strong>
-              </div>
-            </div>
-            ${!reschedulingRes ? `
-              <button type="button" id="bk-skip-date" class="res-override-btn ${booker.skipDate ? 'active' : ''}">
-                ${ICONS.calendar}
-                ${booker.skipDate ? 'Date skipped (TBD)' : 'Skip date (TBD)'}
-              </button>
-            ` : ''}
+            <h3 class="res-right-title">Select a time to book</h3>
           </div>
 
           <div class="res-cal-slots-grid">
@@ -380,11 +389,11 @@ export async function renderOwnerReservations({ root, state }) {
               </div>
               <div class="res-cal-legend">
                 <span class="res-cal-legend-item">
-                  <span class="res-legend-dot" style="background:#F6ECE5; border:1px solid #D9B39E;"></span>
+                  <span class="res-legend-swatch" style="background:#E8F1EC; border:1px solid #A7C7B7;"></span>
                   Available
                 </span>
                 <span class="res-cal-legend-item">
-                  <span class="res-legend-dot" style="background:var(--accent);"></span>
+                  <span class="res-legend-swatch" style="background:var(--accent);"></span>
                   Selected
                 </span>
                 <span class="res-cal-legend-item">
@@ -447,6 +456,7 @@ export async function renderOwnerReservations({ root, state }) {
               `}
             </div>
           </div>
+        </div>
         </div>
       </form>
     `;
@@ -679,13 +689,14 @@ export async function renderOwnerReservations({ root, state }) {
 
         <div class="res-verdict-row">
           <div>
-            <h1 style="font-size:32px; margin:0;">Reservations</h1>
+            <div class="spec-label" style="margin-bottom:4px;">Collectible Balance</div>
+            <h1 class="tabular" style="font-size:38px; line-height:1.1; margin:0;">${esc(formatPhp(totalCollectible))}</h1>
             <div class="res-verdict-stats">
-              <span>Active: <strong>${activeReservations.length}</strong></span>
+              <span>Active <strong style="color:var(--accent);">${activeReservations.length}</strong></span>
               <span>&middot;</span>
-              <span>Collectible Balance: <strong class="tabular">${esc(formatPhp(totalCollectible))}</strong></span>
+              <span>Available Kittens <strong style="color:#244637;">${availCats.length}</strong></span>
               <span>&middot;</span>
-              <span>Available Kittens: <strong>${availCats.length}</strong></span>
+              <span>Completed &amp; Past <strong>${pastReservations.length}</strong></span>
             </div>
           </div>
           <button type="button" id="btn-jump-book" class="btn btn-primary">+ New Reservation</button>
