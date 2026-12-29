@@ -13,7 +13,8 @@ import { renderVisitorVault } from './views/visitorVault.js';
 const state = {
   user: null,
   visitor: null,
-  reminderCount: 0
+  reminderCount: 0,
+  sidebarCollapsed: window.localStorage.getItem('furvice_sb_collapsed') === '1'
 };
 let currentRenderSeq = 0;
 
@@ -52,6 +53,126 @@ function renderShell(pathname, contentHtml) {
     return `<main id="view-root" class="landing-root">${contentHtml}</main>`;
   }
 
+  const useSidebar = (isOwner && (inOwnerArea || pathname.startsWith('/kitten/') || pathname === '/terms'))
+    || (isAdmin && inAdminArea);
+
+  if (useSidebar) {
+    const remBadge = state.reminderCount > 0
+      ? `<span class="nav-count-badge">${state.reminderCount}</span>`
+      : '';
+
+    const ownerNavItems = `
+      <div class="sb-section-label">Workspace</div>
+      <button type="button" data-link="/owner/finances" class="sb-nav-item ${pathname === '/owner/finances' || pathname === '/owner' ? 'active' : ''}">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M3 3v18h18"/><path d="m19 9-5 5-4-4-3 3"/></svg></span>
+        <span class="sb-nav-txt">Finances</span>
+      </button>
+      <button type="button" data-link="/owner/catalog" class="sb-nav-item ${pathname === '/owner/catalog' || pathname === '/owner/cats' || pathname.startsWith('/kitten/') ? 'active' : ''}">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="7" height="7" x="3" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="3" rx="1.5"/><rect width="7" height="7" x="14" y="14" rx="1.5"/><rect width="7" height="7" x="3" y="14" rx="1.5"/></svg></span>
+        <span class="sb-nav-txt">Catalog</span>
+      </button>
+      <button type="button" data-link="/owner/reservations" class="sb-nav-item ${pathname === '/owner/reservations' ? 'active' : ''}">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="4" rx="2"/><path d="M16 2v4"/><path d="M8 2v4"/><path d="M3 10h18"/><path d="m9 16 2 2 4-4"/></svg></span>
+        <span class="sb-nav-txt">Reservations</span>
+      </button>
+      <button type="button" data-link="/owner/reminders" class="sb-nav-item ${pathname === '/owner/reminders' ? 'active' : ''}">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
+        <span class="sb-nav-txt">Reminders</span>
+        ${remBadge}
+      </button>
+
+      <div class="sb-section-label" style="margin-top:18px;">Cattery &amp; Public</div>
+      <button type="button" data-link="/terms" class="sb-nav-item ${pathname === '/terms' ? 'active' : ''}">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" x2="8" y1="13" y2="13"/><line x1="16" x2="8" y1="17" y2="17"/></svg></span>
+        <span class="sb-nav-txt">Meetup Terms</span>
+      </button>
+      <button type="button" data-link="/" class="sb-nav-item">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="m3 9 9-7 9 7v11a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"/><polyline points="9 22 9 12 15 12 15 22"/></svg></span>
+        <span class="sb-nav-txt">Home Showcase</span>
+      </button>
+    `;
+
+    const adminNavItems = `
+      <div class="sb-section-label">Administration</div>
+      <button type="button" data-link="/admin" class="sb-nav-item active">
+        <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg></span>
+        <span class="sb-nav-txt">Co-Owner Provisioning</span>
+      </button>
+    `;
+
+    const accountFooter = isOwner ? `
+      <div class="acct-switch-wrap sb-acct-wrap">
+        <button type="button" id="btn-acct-switcher" class="sb-acct-btn" title="Switch isolated cattery account">
+          <span class="acct-switch-dot"></span>
+          <span class="sb-acct-info">
+            <strong class="sb-acct-name">${esc(state.user.display_name)}</strong>
+            <span class="sb-acct-cattery">${esc(state.user.cattery_name)}</span>
+          </span>
+          <span class="sb-acct-chev" aria-hidden="true">&#9652;</span>
+        </button>
+        <div class="acct-switch-menu sb-acct-menu" id="acct-switch-menu" hidden></div>
+      </div>
+    ` : `
+      <div class="sb-admin-id">
+        <strong>${esc(state.user.display_name)}</strong>
+        <span>Superuser · Zero Financial Access</span>
+      </div>
+    `;
+
+    return `
+      <div class="app-sidebar-layout ${state.sidebarCollapsed ? 'is-sb-collapsed' : ''}" id="app-sidebar-layout">
+        <button type="button" id="btn-sb-reopen" class="sb-reopen-btn" title="Open sidebar" aria-label="Open sidebar">
+          <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m14 9 3 3-3 3"/></svg>
+        </button>
+        <header class="sb-mobile-bar">
+          <button type="button" id="btn-sb-toggle" class="sb-mobile-toggle" aria-label="Toggle navigation">
+            <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><line x1="3" y1="6" x2="21" y2="6"/><line x1="3" y1="12" x2="21" y2="12"/><line x1="3" y1="18" x2="21" y2="18"/></svg>
+          </button>
+          <a href="/" data-link="/" class="brand-link">
+            <img src="/assets/logo.jpg" alt="Furvice logo" class="brand-logo" style="width:28px; height:28px;" />
+            <span class="brand-title" style="font-size:18px;">Furvice</span>
+          </a>
+        </header>
+        <div class="sb-backdrop" id="sb-backdrop"></div>
+        <aside class="app-sidebar" id="app-sidebar" aria-label="Workspace Navigation">
+          <div class="sb-top">
+            <a href="/" data-link="/" class="brand-link sb-brand">
+              <img src="/assets/logo.jpg" alt="Furvice Hannya Cattery logo" class="brand-logo" />
+              <span class="brand-wordmark">
+                <span class="brand-title">Furvice</span>
+                <span class="brand-sub">${esc(state.user.cattery_name || 'Hannya Cattery')}</span>
+              </span>
+            </a>
+            <button type="button" id="btn-sb-collapse" class="sb-collapse-btn" title="Close sidebar" aria-label="Close sidebar">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2"/><path d="M9 3v18"/><path d="m16 15-3-3 3-3"/></svg>
+            </button>
+          </div>
+
+          <nav class="sb-nav">
+            ${isOwner ? ownerNavItems : adminNavItems}
+          </nav>
+
+          <div class="sb-bottom">
+            ${accountFooter}
+            <button type="button" id="btn-logout" class="sb-logout-btn">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" x2="9" y1="12" y2="12"/></svg>
+              <span>Sign Out</span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="app-main-col">
+          <main id="view-root">${contentHtml}</main>
+          <footer class="site-footer">
+            <div class="container footer-inner">
+              <span>Furvice Platform — Hosting ${esc(state.user.cattery_name || 'Hannya Cattery')}</span>
+            </div>
+          </footer>
+        </div>
+      </div>
+    `;
+  }
+
   const headerHtml = `
     <header class="site-header">
       <div class="container header-inner">
@@ -63,10 +184,7 @@ function renderShell(pathname, contentHtml) {
           </span>
         </a>
         <nav class="main-nav">
-          ${isOwner ? `<a href="/owner/catalog" data-link="/owner/catalog" class="nav-link ${pathname === '/' || pathname === '/owner/catalog' || pathname.startsWith('/kitten/') ? 'active' : ''}">Cat Catalog</a>` : ''}
           <a href="/terms" data-link="/terms" class="nav-link ${pathname === '/terms' ? 'active' : ''}">Meetup &amp; Delivery Terms</a>
-          ${isOwner ? `<a href="/owner/finances" data-link="/owner/finances" class="nav-link ${inOwnerArea && pathname !== '/owner/catalog' ? 'active' : ''}">Owner Workspace</a>` : ''}
-          ${isAdmin ? `<a href="/admin" data-link="/admin" class="nav-link ${inAdminArea ? 'active' : ''}">Admin Console</a>` : ''}
           ${state.visitor && !state.user ? `<a href="/visitor" data-link="/visitor" class="nav-link ${pathname === '/visitor' ? 'active' : ''}">My Saved Cards</a>` : ''}
           ${isCardView && !state.user && !state.visitor
             ? `<a href="/login?mode=visitor" data-link="/login?mode=visitor" class="nav-link">Visitor Sign-In</a>`
@@ -78,46 +196,6 @@ function renderShell(pathname, contentHtml) {
     </header>
   `;
 
-  let workspaceBarHtml = '';
-  if (isOwner && (inOwnerArea || pathname === '/' || pathname.startsWith('/kitten/'))) {
-    const remBadge = state.reminderCount > 0
-      ? ` <span class="nav-count-badge">${state.reminderCount}</span>`
-      : '';
-    workspaceBarHtml = `
-      <div class="workspace-bar">
-        <div class="container workspace-bar-inner">
-          <div class="workspace-tabs">
-            <button type="button" data-link="/owner/finances" class="workspace-tab ${pathname === '/owner/finances' || pathname === '/owner' ? 'active' : ''}">Finances</button>
-            <button type="button" data-link="/owner/catalog" class="workspace-tab ${pathname === '/owner/catalog' || pathname === '/owner/cats' || pathname.startsWith('/kitten/') ? 'active' : ''}">Catalog</button>
-            <button type="button" data-link="/owner/reservations" class="workspace-tab ${pathname === '/owner/reservations' ? 'active' : ''}">Reservations</button>
-            <button type="button" data-link="/owner/reminders" class="workspace-tab ${pathname === '/owner/reminders' ? 'active' : ''}">Reminders${remBadge}</button>
-          </div>
-          <div class="acct-switch-wrap">
-            <button type="button" id="btn-acct-switcher" class="acct-switch-btn" title="Switch isolated cattery account">
-              <span class="acct-switch-dot"></span>
-              <span>${esc(state.user.display_name)} &mdash; ${esc(state.user.cattery_name)}</span>
-              <span aria-hidden="true">&#9662;</span>
-            </button>
-            <div class="acct-switch-menu" id="acct-switch-menu" hidden></div>
-          </div>
-        </div>
-      </div>
-    `;
-  } else if (isAdmin && inAdminArea) {
-    workspaceBarHtml = `
-      <div class="workspace-bar">
-        <div class="container workspace-bar-inner">
-          <div class="workspace-tabs">
-            <button type="button" data-link="/admin" class="workspace-tab active">Co-Owner Provisioning &amp; Terms</button>
-          </div>
-          <div class="owner-identity">
-            ${esc(state.user.display_name)} (Superuser — Zero Financial Access)
-          </div>
-        </div>
-      </div>
-    `;
-  }
-
   const footerHtml = `
     <footer class="site-footer">
       <div class="container footer-inner">
@@ -126,14 +204,46 @@ function renderShell(pathname, contentHtml) {
     </footer>
   `;
 
-  return `${headerHtml}${workspaceBarHtml}<main id="view-root">${contentHtml}</main>${footerHtml}`;
+  return `${headerHtml}<main id="view-root">${contentHtml}</main>${footerHtml}`;
 }
 
 function bindDelegatedEventsOnce() {
   document.addEventListener('click', async (e) => {
+    if (e.target.closest('#btn-sb-collapse')) {
+      e.preventDefault();
+      state.sidebarCollapsed = true;
+      window.localStorage.setItem('furvice_sb_collapsed', '1');
+      document.getElementById('app-sidebar-layout')?.classList.add('is-sb-collapsed');
+      return;
+    }
+
+    if (e.target.closest('#btn-sb-reopen')) {
+      e.preventDefault();
+      state.sidebarCollapsed = false;
+      window.localStorage.setItem('furvice_sb_collapsed', '0');
+      document.getElementById('app-sidebar-layout')?.classList.remove('is-sb-collapsed');
+      return;
+    }
+
+    const sbToggle = e.target.closest('#btn-sb-toggle');
+    if (sbToggle) {
+      e.preventDefault();
+      document.getElementById('app-sidebar')?.classList.toggle('is-open');
+      document.getElementById('sb-backdrop')?.classList.toggle('is-open');
+      return;
+    }
+
+    if (e.target.closest('#sb-backdrop')) {
+      document.getElementById('app-sidebar')?.classList.remove('is-open');
+      document.getElementById('sb-backdrop')?.classList.remove('is-open');
+      return;
+    }
+
     const linkEl = e.target.closest('[data-link]');
     if (linkEl) {
       e.preventDefault();
+      document.getElementById('app-sidebar')?.classList.remove('is-open');
+      document.getElementById('sb-backdrop')?.classList.remove('is-open');
       navigate(linkEl.getAttribute('data-link'));
       return;
     }

@@ -525,9 +525,13 @@ export async function renderOwnerReservations({ root, state }) {
       return `<p class="muted" style="padding:28px 0;">No active confirmed reservations yet. Use <strong>Book &amp; Schedule</strong> to reserve a kitten.</p>`;
     }
 
+    const pawSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="11" cy="4" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="20" cy="16" r="2.2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>`;
+
     return `
-      <section style="padding:24px 0;">
+      <section class="res-active-stack">
         ${activeReservations.map((r) => {
+          const catObj = cachedCats.find((c) => c.id === r.cat_id);
+          const photoSrc = catObj?.photo_path || r.photo_path || '';
           const pctPaid = r.agreed_price_php > 0
             ? Math.min(100, Math.round((Number(r.verified_paid_php || 0) / Number(r.agreed_price_php)) * 100))
             : 100;
@@ -535,100 +539,111 @@ export async function renderOwnerReservations({ root, state }) {
           const payments = r.payments || [];
 
           return `
-            <article class="res-active-card">
-              <!-- Top Identity + Balance -->
-              <div class="res-card-top">
-                <div class="res-card-identity">
-                  <div class="res-cat-badge">${ICONS.cat}</div>
-                  <div>
-                    <div class="catalog-row-meta" style="margin-bottom:5px;">
-                      <span class="status-label status-reserved">Confirmed</span>
-                      <span class="flair-tag">${esc(r.breed_name)}</span>
-                      <span class="muted tabular" style="font-size:12px;">${esc(r.cat_code)}</span>
-                      ${!r.release_ready
-                        ? `<span class="flair-tag negative">Under ${minDays}d (${r.cat_age_days}d)</span>`
-                        : `<span class="flair-tag positive">Age Ready</span>`}
+            <div class="res-active-bundle">
+              <!-- Main Floating Showcase Card -->
+              <article class="res-showcase-card">
+                <div class="res-showcase-top">
+                  <div class="res-showcase-identity">
+                    <div class="res-cat-avatar-lg">
+                      ${photoSrc
+                        ? `<img src="${esc(photoSrc)}" alt="${esc(r.cat_name)}" />`
+                        : `<span class="res-cat-avatar-fallback">${ICONS.cat}</span>`}
                     </div>
-                    <h3 style="font-size:23px; margin:0; line-height:1.25;">${esc(r.cat_name)} <span class="muted" style="font-weight:400;">&rarr;</span> ${esc(r.buyer_name)}</h3>
+                    <div class="res-showcase-titles">
+                      <div class="res-showcase-badges">
+                        <span class="res-badge-confirmed">${pawSvg} Confirmed</span>
+                        <span class="res-badge-pill">${esc(r.breed_name)}</span>
+                        <span class="res-badge-pill tabular">${esc(r.cat_code)}</span>
+                        ${!r.release_ready
+                          ? `<span class="res-badge-pill is-warn">Under ${minDays}d (${r.cat_age_days}d)</span>`
+                          : `<span class="res-badge-pill">Age Ready</span>`}
+                      </div>
+                      <h3 class="res-showcase-heading">${esc(r.cat_name)} <span class="res-arrow">&rarr;</span> ${esc(r.buyer_name)}</h3>
+                    </div>
+                  </div>
+
+                  <div class="res-showcase-balance">
+                    <div class="res-bal-kicker">REMAINING BALANCE</div>
+                    <div class="res-bal-amount res-bal-count tabular ${r.remaining_balance_php === 0 ? 'positive' : ''}" data-target-php="${Number(r.remaining_balance_php || 0)}">
+                      ${esc(formatPhp(r.remaining_balance_php))}
+                    </div>
+                    <div class="res-paw-progress" title="${pctPaid}% verified">
+                      <div class="res-paw-track">
+                        <div class="res-progress-fill res-paw-fill" style="width:${pctPaid}%;"></div>
+                      </div>
+                      <span class="res-paw-dot" style="left:${pctPaid}%;">${pawSvg}</span>
+                    </div>
+                    <div class="res-bal-sub tabular">
+                      ${esc(formatPhp(r.verified_paid_php))} / ${esc(formatPhp(r.agreed_price_php))} verified${r.pending_paid_php > 0 ? ` &middot; ${esc(formatPhp(r.pending_paid_php))} pending` : ''}
+                    </div>
                   </div>
                 </div>
 
-                <div class="res-card-balance">
-                  <div class="spec-label">Remaining Balance</div>
-                  <div class="period-net res-bal-count ${r.remaining_balance_php === 0 ? 'positive' : ''}" data-target-php="${Number(r.remaining_balance_php || 0)}" style="font-size:26px; line-height:1.15;">
-                    ${esc(formatPhp(r.remaining_balance_php))}
-                  </div>
-                  <div class="res-progress-track" title="${pctPaid}% verified">
-                    <div class="res-progress-fill" style="width:${pctPaid}%;"></div>
-                  </div>
-                  <div class="muted tabular" style="font-size:11.5px; margin-top:4px;">
-                    ${esc(formatPhp(r.verified_paid_php))} / ${esc(formatPhp(r.agreed_price_php))} verified${r.pending_paid_php > 0 ? ` &middot; ${esc(formatPhp(r.pending_paid_php))} pending` : ''}
-                  </div>
+                <!-- Warm Cream Rounded Info Strip -->
+                <div class="res-info-band">
+                  <span class="res-band-chip ${r.release_date ? '' : 'is-muted'}">
+                    ${ICONS.calendar}
+                    <span>${esc(formatLongDate(r.release_date))}</span>
+                  </span>
+                  <span class="res-band-chip ${r.release_time ? '' : 'is-muted'}">
+                    ${ICONS.clock}
+                    <span>${esc(r.release_time || 'Time TBD')}</span>
+                  </span>
+                  <span class="res-band-chip ${r.meetup_location ? '' : 'is-muted'}">
+                    ${ICONS.pin}
+                    <span>${esc(r.meetup_location || 'Location TBD')}</span>
+                  </span>
+                  <span class="res-band-chip ${r.buyer_contact ? '' : 'is-muted'}">
+                    ${ICONS.chat}
+                    <span>${esc(r.buyer_contact || 'No contact')}</span>
+                  </span>
+                  <span class="res-band-chip">
+                    ${ICONS.card}
+                    <span>${esc(r.payment_plan)}</span>
+                  </span>
                 </div>
-              </div>
+              </article>
 
-              <!-- Clean Scannable Iconized Info Strip -->
-              <div class="res-info-strip">
-                <span class="res-info-chip ${r.release_date ? '' : 'muted-chip'}">
-                  ${ICONS.calendar}
-                  <span>${esc(formatLongDate(r.release_date))}</span>
-                </span>
-                <span class="res-info-chip ${r.release_time ? '' : 'muted-chip'}">
-                  ${ICONS.clock}
-                  <span>${esc(r.release_time || 'Time TBD')}</span>
-                </span>
-                <span class="res-info-chip ${r.meetup_location ? '' : 'muted-chip'}">
-                  ${ICONS.pin}
-                  <span>${esc(r.meetup_location || 'Location TBD')}</span>
-                </span>
-                <span class="res-info-chip ${r.buyer_contact ? '' : 'muted-chip'}">
-                  ${ICONS.chat}
-                  <span>${esc(r.buyer_contact || 'No contact')}</span>
-                </span>
-                <span class="res-info-chip muted-chip">
-                  ${ICONS.card}
-                  <span>${esc(r.payment_plan)}</span>
-                </span>
-              </div>
-
-              <!-- Compact Payments List -->
-              <div class="res-payments-strip">
-                <div class="res-payments-header">
-                  <span class="spec-label">Payments (${payments.filter((p) => !p.is_void).length})</span>
+              <!-- Un-boxed Payments Section -->
+              <div class="res-payments-outer">
+                <div class="res-payments-outer-head">
+                  <span class="res-payments-kicker">PAYMENTS (${payments.filter((p) => !p.is_void).length})</span>
                   ${r.remaining_balance_php > 0 ? `
-                    <button type="button" class="btn btn-quiet btn-sm res-icon-btn toggle-pay-drawer-btn" data-id="${r.id}">
+                    <button type="button" class="res-outline-chip-btn toggle-pay-drawer-btn" data-id="${r.id}">
                       ${ICONS.plus}
                       <span>${isPayDrawerOpen ? 'Close Payment Form' : 'Log Payment'}</span>
                     </button>
-                  ` : '<span class="flair-tag positive">Paid in Full</span>'}
+                  ` : '<span class="res-badge-confirmed">Paid in Full</span>'}
                 </div>
 
-                ${payments.length > 0 ? payments.map((p) => `
-                  <div class="res-pay-row ${p.is_void ? 'voided' : ''}">
-                    <div class="res-pay-left">
-                      <span class="res-pay-method-pill">
-                        ${methodIcon(p.payment_method)}
-                        <span>${esc(p.payment_method)}</span>
-                      </span>
-                      <strong>${esc(p.payment_kind)}</strong>
-                      <span class="muted tabular" style="font-size:12px;">${esc(p.paid_date)}</span>
-                      ${p.is_void
-                        ? '<span class="muted" style="font-size:11.5px;">Voided</span>'
-                        : p.verified
-                          ? '<span class="res-pay-status verified">✓ Verified</span>'
-                          : '<span class="res-pay-status pending">Pending</span>'}
+                <div class="res-pay-cards">
+                  ${payments.length > 0 ? payments.map((p) => `
+                    <div class="res-pay-card-row ${p.is_void ? 'voided' : ''}">
+                      <div class="res-pay-left">
+                        <span class="res-pay-method-chip">
+                          ${methodIcon(p.payment_method)}
+                          <span>${esc(p.payment_method)}</span>
+                        </span>
+                        <strong class="res-pay-kind">${esc(p.payment_kind)}</strong>
+                        <span class="muted tabular" style="font-size:13px;">${esc(p.paid_date)}</span>
+                        ${p.is_void
+                          ? '<span class="res-badge-pill">Voided</span>'
+                          : p.verified
+                            ? '<span class="res-pay-verified-pill">✓ Verified</span>'
+                            : '<span class="res-pay-status pending">Pending</span>'}
+                      </div>
+                      <div class="res-pay-right">
+                        <strong class="tabular res-pay-amt">${esc(formatPhp(p.amount_php))}</strong>
+                        ${!p.is_void ? `
+                          <div style="display:flex; gap:6px;">
+                            ${!p.verified ? `<button type="button" class="btn btn-primary btn-sm verify-pay-btn" data-res="${r.id}" data-pid="${p.id}">Verify</button>` : ''}
+                            <button type="button" class="res-outline-chip-btn res-void-chip void-pay-btn" data-res="${r.id}" data-pid="${p.id}">Void</button>
+                          </div>
+                        ` : ''}
+                      </div>
                     </div>
-                    <div class="res-pay-right">
-                      <strong class="tabular">${esc(formatPhp(p.amount_php))}</strong>
-                      ${!p.is_void ? `
-                        <div style="display:flex; gap:6px;">
-                          ${!p.verified ? `<button type="button" class="btn btn-primary btn-sm verify-pay-btn" data-res="${r.id}" data-pid="${p.id}">Verify</button>` : ''}
-                          <button type="button" class="btn btn-quiet btn-sm void-pay-btn" data-res="${r.id}" data-pid="${p.id}" style="color:var(--danger);">Void</button>
-                        </div>
-                      ` : ''}
-                    </div>
-                  </div>
-                `).join('') : '<div class="muted" style="font-size:13px;">No payments logged yet.</div>'}
+                  `).join('') : '<div class="muted" style="font-size:13px; padding:8px 2px;">No payments logged yet.</div>'}
+                </div>
 
                 ${isPayDrawerOpen ? `
                   <form class="payment-form res-log-pay-drawer" data-id="${r.id}">
@@ -670,28 +685,28 @@ export async function renderOwnerReservations({ root, state }) {
                 ` : ''}
               </div>
 
-              <!-- Clean Iconized Action Bar -->
-              <div class="res-card-actions">
-                <div class="res-card-actions-group">
-                  <button type="button" class="btn btn-primary btn-sm res-icon-btn complete-res-btn" data-id="${r.id}">
+              <!-- Un-boxed Bottom Action Bar -->
+              <div class="res-actions-outer">
+                <div class="res-actions-left">
+                  <button type="button" class="btn btn-primary res-action-main complete-res-btn" data-id="${r.id}">
                     ${ICONS.check}
                     <span>Complete Handover</span>
                   </button>
-                  <button type="button" class="btn btn-outline btn-sm res-icon-btn reschedule-cal-btn" data-id="${r.id}">
+                  <button type="button" class="res-outline-chip-btn res-action-btn reschedule-cal-btn" data-id="${r.id}">
                     ${ICONS.calendar}
                     <span>Reschedule</span>
                   </button>
-                  <button type="button" class="btn btn-quiet btn-sm res-icon-btn edit-res-btn" data-id="${r.id}">
+                  <button type="button" class="res-outline-chip-btn res-action-btn edit-res-btn" data-id="${r.id}">
                     ${ICONS.edit}
                     <span>Edit Details</span>
                   </button>
                 </div>
-                <button type="button" class="btn btn-quiet btn-sm res-icon-btn refund-cancel-btn" data-id="${r.id}" data-verified="${r.verified_paid_php}" style="color:var(--danger);">
+                <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}" data-verified="${r.verified_paid_php}">
                   ${ICONS.undo}
                   <span>Refund &amp; Cancel</span>
                 </button>
               </div>
-            </article>
+            </div>
           `;
         }).join('')}
       </section>
@@ -751,14 +766,15 @@ export async function renderOwnerReservations({ root, state }) {
 
         <div class="res-verdict-row">
           <div>
-            <div class="spec-label" style="margin-bottom:4px;">Collectible Balance</div>
-            <h1 id="res-collectible-headline" class="tabular" data-target-php="${totalCollectible}" style="font-size:38px; line-height:1.1; margin:0;">${esc(formatPhp(totalCollectible))}</h1>
-            <div class="res-verdict-stats">
-              <span>Active <strong style="color:var(--accent);">${activeReservations.length}</strong></span>
-              <span>&middot;</span>
-              <span>Available Kittens <strong style="color:#244637;">${availCats.length}</strong></span>
-              <span>&middot;</span>
-              <span>Completed &amp; Past <strong>${pastReservations.length}</strong></span>
+            <div class="res-collectible-kicker">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="11" cy="4" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="20" cy="16" r="2.2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>
+              <span>Collectible Balance</span>
+            </div>
+            <h1 id="res-collectible-headline" class="tabular" data-target-php="${totalCollectible}" style="font-size:40px; line-height:1.08; margin:0;">${esc(formatPhp(totalCollectible))}</h1>
+            <div class="res-verdict-pill-row">
+              <span class="res-stat-pill">${ICONS.cat} Active <strong>${activeReservations.length}</strong></span>
+              <span class="res-stat-pill">${ICONS.check} Available Kittens <strong>${availCats.length}</strong></span>
+              <span class="res-stat-pill">${ICONS.calendar} Completed &amp; Past <strong>${pastReservations.length}</strong></span>
             </div>
           </div>
           <button type="button" id="btn-jump-book" class="btn btn-primary">+ New Reservation</button>
@@ -804,15 +820,31 @@ export async function renderOwnerReservations({ root, state }) {
           { opacity: 1, transform: 'translateY(0)' }
         ], { duration: 240, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
       }
-      root.querySelectorAll('.res-active-card').forEach((card, i) => {
+      root.querySelectorAll('.res-showcase-card, .res-active-card').forEach((card, i) => {
         animateEl(card, [
+          { opacity: 0, transform: 'translateY(12px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 300, delay: Math.min(i * 60, 200), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+      });
+      root.querySelectorAll('.res-pay-card-row').forEach((row, i) => {
+        animateEl(row, [
           { opacity: 0, transform: 'translateY(8px)' },
           { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: 230, delay: Math.min(i * 45, 180), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+        ], { duration: 260, delay: 90 + Math.min(i * 50, 220), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+      });
+      root.querySelectorAll('.res-actions-outer').forEach((bar, i) => {
+        animateEl(bar, [
+          { opacity: 0, transform: 'translateY(6px)' },
+          { opacity: 1, transform: 'translateY(0)' }
+        ], { duration: 260, delay: 140 + Math.min(i * 50, 200), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
       });
       root.querySelectorAll('.res-progress-fill').forEach((bar) => {
         const w = bar.style.width || '0%';
-        animateEl(bar, [{ width: '0%' }, { width: w }], { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+        animateEl(bar, [{ width: '0%' }, { width: w }], { duration: 540, delay: 100, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
+      });
+      root.querySelectorAll('.res-paw-dot').forEach((dot) => {
+        const l = dot.style.left || '0%';
+        animateEl(dot, [{ left: '0%', opacity: 0.4 }, { left: l, opacity: 1 }], { duration: 540, delay: 100, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
       });
     }
     if (animateDir !== 0) {
