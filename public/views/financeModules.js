@@ -14,6 +14,7 @@ const INCOME_CATEGORIES = [
 // 1. FLOATING CALCULATOR POP-UP (Appears on top of screen when typing amount)
 // ============================================================================
 let activeCalcEl = null;
+let activeCalcInput = null;
 let activeCalcCleanup = null;
 
 export function closeFloatingCalculator() {
@@ -24,6 +25,7 @@ export function closeFloatingCalculator() {
   if (activeCalcEl) {
     const el = activeCalcEl;
     activeCalcEl = null;
+    activeCalcInput = null;
     if (typeof el.animate === 'function') {
       const anim = el.animate(
         [{ opacity: 1, transform: 'translateY(0) scale(1)' }, { opacity: 0, transform: 'translateY(-8px) scale(0.96)' }],
@@ -55,7 +57,7 @@ export function mountFloatingCalculator(inputEl, onValueChanged) {
   if (!inputEl) return;
 
   function openCalc() {
-    if (activeCalcEl && activeCalcEl.dataset.forInput === inputEl.id) return;
+    if (activeCalcEl && activeCalcInput === inputEl) return;
     closeFloatingCalculator();
 
     const wrap = document.createElement('div');
@@ -101,6 +103,35 @@ export function mountFloatingCalculator(inputEl, onValueChanged) {
 
     document.body.appendChild(wrap);
     activeCalcEl = wrap;
+    activeCalcInput = inputEl;
+
+    // Sit beside the form: center the pair in the space next to the sidebar, both the same size
+    const box = inputEl.closest('.modal-box');
+    const backdrop = inputEl.closest('.modal-backdrop');
+    let sizeWatcher = null;
+    const placePair = () => {
+      const gap = 24;
+      const edge = 16;
+      const sidebar = document.querySelector('.app-sidebar');
+      const left = sidebar ? Math.max(0, sidebar.getBoundingClientRect().right) : 0;
+      const space = backdrop.clientWidth - left;
+      const width = Math.min(700, Math.floor((space - gap - edge * 2) / 2));
+      const fits = width >= 480;
+      wrap.classList.toggle('is-beside-form', fits);
+      backdrop.classList.toggle('has-calc', fits);
+      const formLeft = left + (space - width * 2 - gap) / 2;
+      backdrop.style.setProperty('--pair-w', `${width}px`);
+      backdrop.style.setProperty('--form-shift', `${formLeft + width / 2 - backdrop.clientWidth / 2}px`);
+      wrap.style.setProperty('--pair-w', `${width}px`);
+      wrap.style.setProperty('--calc-left', `${formLeft + width + gap}px`);
+      wrap.style.setProperty('--form-h', `${box.offsetHeight}px`);
+    };
+    if (box && backdrop) {
+      placePair();
+      sizeWatcher = new ResizeObserver(placePair);
+      sizeWatcher.observe(box);
+      sizeWatcher.observe(backdrop);
+    }
 
     if (typeof wrap.animate === 'function') {
       wrap.animate(
@@ -144,12 +175,15 @@ export function mountFloatingCalculator(inputEl, onValueChanged) {
     const onInputSync = () => syncDisplay();
     inputEl.addEventListener('input', onInputSync);
 
+    let slideBackOnRelease = false;
     const onOutside = (ev) => {
       if (!document.body.contains(inputEl)) {
         closeFloatingCalculator();
         return;
       }
       if (!wrap.contains(ev.target) && ev.target !== inputEl && !ev.target.closest('.input-with-addons')) {
+        // Slide the form back only after the click lands, so its buttons do not move away mid-click
+        slideBackOnRelease = true;
         closeFloatingCalculator();
       }
     };
@@ -158,6 +192,13 @@ export function mountFloatingCalculator(inputEl, onValueChanged) {
     activeCalcCleanup = () => {
       inputEl.removeEventListener('input', onInputSync);
       document.removeEventListener('mousedown', onOutside);
+      if (sizeWatcher) sizeWatcher.disconnect();
+      if (!backdrop) return;
+      const slideBack = () => {
+        if (activeCalcInput !== inputEl) backdrop.classList.remove('has-calc');
+      };
+      if (slideBackOnRelease) document.addEventListener('mouseup', () => window.setTimeout(slideBack, 0), { once: true });
+      else window.setTimeout(slideBack, 0);
     };
   }
 

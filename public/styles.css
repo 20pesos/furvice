@@ -10217,15 +10217,11 @@ select.res-inline-select:focus {
   filter: drop-shadow(0 3px 6px rgba(203, 82, 41, 0.22));
 }
 
-/* Recent activity */
+/* Recent activity (the green comes from the .recent-activity-band rules above) */
 .fin-page .recent-activity-band {
   margin-top: 24px;
   padding: 13px 20px;
-  border: 1.2px solid #F1DDC8;
   border-radius: 14px;
-  background: #FEF7EC;
-  color: #2A1C12;
-  box-shadow: 0 3px 10px rgba(150, 100, 60, 0.09);
 }
 
 .fin-recent-head {
@@ -10244,21 +10240,20 @@ select.res-inline-select:focus {
   font-size: 13.5px;
   font-weight: 600;
   letter-spacing: 0.06em;
-  color: #54463B;
 }
 
 .fin-recent-head .fin-paw {
-  color: #C9A78A;
+  color: #A7C7B7;
 }
 
 .fin-recent-chip {
   padding: 4px 10px;
-  border: 1px solid #EAD6C1;
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 999px;
-  background: #F5E7D7;
+  background: rgba(255, 255, 255, 0.1);
   font-size: 13px;
   line-height: 18px;
-  color: #4B3D32;
+  color: #FAF4E8;
 }
 
 .fin-page .recent-activity-band .btn-text-link {
@@ -10268,41 +10263,6 @@ select.res-inline-select:focus {
   margin-left: auto;
   font-size: 13.5px;
   font-weight: 600;
-  color: #A8401F;
-}
-
-.fin-page .recent-activity-band .btn-text-link:hover {
-  color: #7F2C12;
-}
-
-.fin-page .recent-activity-band td,
-.fin-page .recent-activity-band strong {
-  color: #2A1C12;
-}
-
-.fin-page .recent-activity-band .muted {
-  color: #75675A;
-}
-
-.fin-page .recent-activity-band td {
-  border-bottom-color: #F0E0CE;
-}
-
-.fin-page .recent-activity-band tbody tr:hover {
-  background: #FAEEDF;
-}
-
-.fin-page .recent-activity-band .pm-badge,
-.fin-page .recent-activity-band .pm-svg {
-  color: #6B4F3C;
-}
-
-.fin-page .recent-activity-band .positive strong {
-  color: #3F7A5B;
-}
-
-.fin-page .recent-activity-band .negative strong {
-  color: #B8452A;
 }
 
 @media (max-width: 1440px) {
@@ -10420,5 +10380,73 @@ select.res-inline-select:focus {
 
   .fin-page .recent-activity-band .btn-text-link {
     margin-left: 0;
+  }
+}
+
+
+/* ============================================================
+   CALCULATOR BESIDE THE RECORD FORM
+   ============================================================ */
+.fin-page .modal-box {
+  transition: translate 260ms cubic-bezier(0.22, 1, 0.36, 1), max-width 260ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.modal-backdrop.has-calc .modal-box {
+  max-width: var(--pair-w) !important;
+  translate: var(--form-shift) 0;
+}
+
+.fcalc-popup.is-beside-form {
+  display: flex;
+  flex-direction: column;
+  top: 50%;
+  right: auto;
+  left: var(--calc-left);
+  width: var(--pair-w);
+  height: var(--form-h);
+  translate: 0 -50%;
+}
+
+.is-beside-form .fcalc-head {
+  padding: 18px 26px;
+  font-size: 16px;
+}
+
+.is-beside-form .fcalc-close {
+  font-size: 28px;
+}
+
+.is-beside-form .fcalc-display {
+  align-items: center;
+  min-height: 118px;
+  padding: 20px 28px;
+  font-size: 44px;
+}
+
+.is-beside-form .fcalc-currency {
+  font-size: 32px;
+}
+
+.is-beside-form .fcalc-grid {
+  flex: 1;
+  min-height: 0;
+  grid-template-rows: repeat(5, minmax(0, 1fr));
+  gap: 12px;
+  padding: 22px;
+}
+
+.is-beside-form .fcalc-key {
+  height: auto;
+  border-radius: 14px;
+  font-size: 26px;
+}
+
+.is-beside-form .fcalc-key.muted-k {
+  font-size: 22px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .fin-page .modal-box {
+    transition: none;
   }
 }
