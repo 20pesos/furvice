@@ -1,6 +1,7 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { catIconSrc, catThumb } from '../catIcons.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
+import { bindNotice, renderNotice } from '../notice.js';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -754,7 +755,7 @@ export async function renderOwnerReservations({ root, state }) {
 
     root.innerHTML = `
       <div class="container section-compact res-page">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+        ${renderNotice(feedback)}
 
         <div class="res-verdict-row">
           <div>
@@ -795,6 +796,7 @@ export async function renderOwnerReservations({ root, state }) {
         <div id="res-modal-slot"></div>
       </div>
     `;
+    bindNotice(root, () => { feedback = null; });
 
     // Micro-animations (non-distracting WAAPI + Finances-consistent count-up)
     if (animateTab) {

@@ -1,4 +1,5 @@
 import { esc } from '../api.js';
+import { showErrorNotice } from '../notice.js';
 
 function loadImageElement(srcUrl) {
   return new Promise((resolve, reject) => {
@@ -248,6 +249,6 @@ export function openPhotoEditorModal({ slotEl, source, filename, catName, onConf
       redraw();
     })
     .catch((err) => {
-      errEl.innerHTML = `<div class="notice notice-error">${esc(err.message)}</div>`;
+      showErrorNotice(errEl, err.message);
     });
 }

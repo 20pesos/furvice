@@ -1,4 +1,5 @@
 import { apiFetch, esc, formatPhp } from '../api.js';
+import { bindNotice, renderNotice } from '../notice.js';
 
 const REMINDER_TYPES = [
   {
@@ -138,7 +139,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
 
     root.innerHTML = `
       <div class="container section-compact">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+        ${renderNotice(feedback)}
 
         <div class="rem-page-head">
           <div>
@@ -159,6 +160,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
         ${activeSubtab === 'settings' ? renderSettingsView(s, t) : ''}
       </div>
     `;
+    bindNotice(root, () => { feedback = null; });
 
     // Bind subtabs
     root.querySelectorAll('[data-rem-tab]').forEach((btn) => {
