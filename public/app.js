@@ -43,6 +43,11 @@ function renderShell(pathname, contentHtml) {
   const inOwnerArea = pathname.startsWith('/owner');
   const inAdminArea = pathname.startsWith('/admin');
   const isCardView = pathname.startsWith('/card/');
+  const isFullbleedLanding = !state.user && (pathname === '/' || pathname === '');
+
+  if (isFullbleedLanding) {
+    return `<main id="view-root" class="landing-root">${contentHtml}</main>`;
+  }
 
   const headerHtml = `
     <header class="site-header">

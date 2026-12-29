@@ -1,160 +1,570 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December'
+];
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const TIME_SLOTS = ['9:00 AM', '10:00 AM', '11:00 AM', '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM'];
+
+const ICONS = {
+  cat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/></svg>',
+  clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
+  calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
+  pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
+  user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
+  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
+  bank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
+  cash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>',
+  check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
+  edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
+  plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>'
+};
+
+function methodIcon(method) {
+  if (method === 'GCash') return ICONS.phone;
+  if (method === 'Bank Transfer') return ICONS.bank;
+  return ICONS.cash;
+}
+
+function parseIso(iso) {
+  if (!iso) return null;
+  const [y, m, d] = iso.split('-').map(Number);
+  if (!y || !m || !d) return null;
+  return new Date(y, m - 1, d);
+}
+
+function toIso(date) {
+  const y = date.getFullYear();
+  const m = String(date.getMonth() + 1).padStart(2, '0');
+  const d = String(date.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function addDaysIso(iso, days) {
+  const dt = parseIso(iso);
+  if (!dt) return null;
+  dt.setDate(dt.getDate() + days);
+  return toIso(dt);
+}
+
+function formatReadableDate(iso) {
+  const dt = parseIso(iso);
+  if (!dt) return '';
+  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' });
+}
+
+function formatLongDate(iso) {
+  const dt = parseIso(iso);
+  if (!dt) return 'Date TBD';
+  return dt.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+}
+
+function animateEl(el, keyframes, opts) {
+  if (!el || typeof el.animate !== 'function') return;
+  try {
+    el.animate(keyframes, opts);
+  } catch {
+    // ignore animation errors in unsupported environments
+  }
+}
+
 export async function renderOwnerReservations({ root, state }) {
   let feedback = null;
-  let showCreate = false;
+  let activeTab = 'book'; // 'book' | 'active' | 'history'
   let editingReservation = null;
+  let reschedulingResId = null;
+  let openPayDrawerId = null;
 
-  async function loadAndRender() {
+  const todayStr = todayLocal();
+  const todayDate = parseIso(todayStr) || new Date();
+
+  // Booking workbench persistent state
+  const booker = {
+    catId: null,
+    buyerName: '',
+    buyerContact: '',
+    agreedPrice: '',
+    reservationFee: '3000',
+    paymentPlan: 'Installment',
+    meetupLocation: 'Gateway Cubao',
+    logFee: true,
+    verifyFee: false,
+    skipDate: false,
+    selectedDate: '',
+    selectedTime: '',
+    viewYear: todayDate.getFullYear(),
+    viewMonth: todayDate.getMonth()
+  };
+
+  let cachedReservations = [];
+  let cachedCats = [];
+
+  async function fetchData() {
     const [resData, catsData] = await Promise.all([
       apiFetch('/api/owner/reservations'),
       apiFetch('/api/owner/cats')
     ]);
+    cachedReservations = resData.reservations || [];
+    cachedCats = catsData.cats || [];
+  }
 
-    const reservations = resData.reservations || [];
-    const availableCats = (catsData.cats || []).filter((c) => c.status === 'Available');
-    const activeReservations = reservations.filter((r) => r.status === 'Confirmed');
-    const pastReservations = reservations.filter((r) => r.status !== 'Confirmed');
-    const minDays = state.user.rehoming_min_days || 90;
+  function getAvailableCats() {
+    return cachedCats.filter((c) => c.status === 'Available');
+  }
 
-    root.innerHTML = `
-      <div class="container section-compact">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+  function syncDefaultCat() {
+    if (reschedulingResId) return;
+    const avail = getAvailableCats();
+    if (avail.length === 0) {
+      booker.catId = null;
+      return;
+    }
+    const existing = avail.find((c) => c.id === booker.catId);
+    if (!existing) {
+      const first = avail[0];
+      booker.catId = first.id;
+      booker.agreedPrice = String(first.price_php ?? 0);
+      booker.reservationFee = String(Math.min(3000, Number(first.price_php ?? 0)));
+    }
+  }
 
-        <div style="display:flex; justify-content:space-between; align-items:flex-end; gap:16px; flex-wrap:wrap; padding-bottom:24px; border-bottom:1px solid var(--border-hairline);">
+  function getMinEligibleDateForCat(cat, minDays, strictAge) {
+    if (!cat) return todayStr;
+    if (!strictAge || !cat.birth_date) return todayStr;
+    const readyDate = addDaysIso(cat.birth_date, minDays);
+    if (!readyDate) return todayStr;
+    return readyDate > todayStr ? readyDate : todayStr;
+  }
+
+  function getBookingsByDate() {
+    const map = new Map();
+    for (const r of cachedReservations) {
+      if (r.status === 'Confirmed' && r.release_date) {
+        if (!map.has(r.release_date)) map.set(r.release_date, []);
+        map.get(r.release_date).push(r);
+      }
+    }
+    return map;
+  }
+
+  function renderBookerWorkbench(minDays, strictAge) {
+    const availCats = getAvailableCats();
+    const reschedulingRes = reschedulingResId
+      ? cachedReservations.find((r) => r.id === reschedulingResId)
+      : null;
+
+    const selectedCat = reschedulingRes
+      ? cachedCats.find((c) => c.id === reschedulingRes.cat_id) || {
+          id: reschedulingRes.cat_id,
+          name: reschedulingRes.cat_name,
+          cat_code: reschedulingRes.cat_code,
+          birth_date: reschedulingRes.cat_birth_date,
+          price_php: reschedulingRes.agreed_price_php
+        }
+      : availCats.find((c) => c.id === booker.catId) || null;
+
+    const minDateIso = getMinEligibleDateForCat(selectedCat, minDays, strictAge);
+    const isAgeReadyToday = !selectedCat || minDateIso <= todayStr;
+    const ownerName = state.user?.display_name || state.user?.username || 'Owner';
+    const ownerInitial = ownerName.charAt(0).toUpperCase();
+
+    // Build calendar cells
+    const year = booker.viewYear;
+    const month = booker.viewMonth;
+    const firstDayIdx = new Date(year, month, 1).getDay();
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    const bookingsByDate = getBookingsByDate();
+
+    const dayCells = [];
+    for (let i = 0; i < firstDayIdx; i++) {
+      dayCells.push('<span></span>');
+    }
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
+      const isDisabled = booker.skipDate || iso < minDateIso;
+      const isSelected = !booker.skipDate && booker.selectedDate === iso;
+      const isToday = iso === todayStr;
+      const hasBooking = bookingsByDate.has(iso);
+
+      const classes = [
+        'res-cal-day',
+        isDisabled ? 'disabled' : 'available',
+        isSelected ? 'selected' : '',
+        isToday ? 'today' : ''
+      ].filter(Boolean).join(' ');
+
+      dayCells.push(`
+        <button type="button" class="${classes}" data-iso="${iso}" ${isDisabled ? 'disabled' : ''} title="${hasBooking ? 'Existing pickup scheduled' : iso}">
+          ${d}
+          ${hasBooking ? '<span class="res-booked-dot"></span>' : ''}
+        </button>
+      `);
+    }
+
+    const dayBookings = booker.selectedDate ? (bookingsByDate.get(booker.selectedDate) || []) : [];
+
+    return `
+      <form id="res-booker-form" class="res-booker-card">
+        <!-- LEFT COLUMN: Reservation & Buyer Details -->
+        <div class="res-booker-left">
           <div>
-            <h1 style="font-size:32px;">Reservations &amp; Buyer CRM</h1>
-            <p class="muted" style="margin:4px 0 0 0;">
-              Owner-managed reservations, editable reservation fees, automatic balance deduction, payment verification, and one-click Refund &amp; Cancel.
-            </p>
+            <div class="res-eyebrow">${reschedulingRes ? 'Reschedule Handover' : 'Reservation Details'}</div>
+            <div class="res-left-title-row">
+              <h2 class="res-left-title">
+                ${reschedulingRes
+                  ? `${esc(reschedulingRes.cat_name)}`
+                  : selectedCat
+                    ? `${esc(selectedCat.name)} Reservation`
+                    : 'No Kittens Available'}
+              </h2>
+              ${reschedulingRes ? `<button type="button" id="cancel-reschedule" class="btn btn-quiet btn-sm">Cancel</button>` : ''}
+            </div>
           </div>
-          <button type="button" id="toggle-new-res" class="btn btn-primary">New Reservation</button>
+
+          ${!reschedulingRes && availCats.length > 0 ? `
+            <div class="res-meta-stack">
+              <div class="res-meta-row">
+                ${ICONS.cat}
+                <select id="bk-cat" class="res-inline-select" aria-label="Select available kitten">
+                  ${availCats.map((c) => `
+                    <option value="${c.id}" ${c.id === booker.catId ? 'selected' : ''}>
+                      ${esc(c.name)} (${esc(c.cat_code)}) — ${c.price_php !== null ? esc(formatPhp(c.price_php)) : 'Set price'}
+                    </option>
+                  `).join('')}
+                </select>
+              </div>
+              <div class="res-meta-row">
+                ${ICONS.card}
+                <select id="bk-plan" class="res-inline-select" aria-label="Payment plan">
+                  <option value="Installment" ${booker.paymentPlan === 'Installment' ? 'selected' : ''}>Installment Plan</option>
+                  <option value="Full" ${booker.paymentPlan === 'Full' ? 'selected' : ''}>Full Payment</option>
+                </select>
+              </div>
+            </div>
+          ` : ''}
+
+          ${selectedCat ? `
+            <div class="res-callout ${isAgeReadyToday ? 'ready' : ''}">
+              <span class="res-callout-icon">${isAgeReadyToday ? '✓' : '!'}</span>
+              <div>
+                ${isAgeReadyToday
+                  ? `<strong>Age-ready for handover.</strong> Pick any highlighted date and time slot on the calendar.`
+                  : `<strong>Under ${minDays}-day rehoming age.</strong> Earliest release date is <strong>${esc(minDateIso)}</strong>, or toggle <em>Skip date (TBD)</em>.`}
+              </div>
+            </div>
+          ` : `
+            <div class="res-callout">
+              <span class="res-callout-icon">!</span>
+              <div>No kittens are currently marked <strong>Available</strong>. Add or update a kitten in Cats &amp; Litters first.</div>
+            </div>
+          `}
+
+          <div class="res-host-section">
+            <span class="res-section-sub">Cattery Host</span>
+            <div class="res-host-pill">
+              <div class="res-host-left">
+                <span class="res-host-avatar">${esc(ownerInitial)}</span>
+                <strong>${esc(ownerName)} (you)</strong>
+              </div>
+              <span class="res-host-tz">
+                <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
+                GMT+8
+              </span>
+            </div>
+          </div>
+
+          <div class="res-left-divider"></div>
+
+          ${reschedulingRes ? `
+            <div class="res-compact-field">
+              <label>Buyer</label>
+              <div class="res-input-icon-wrap">
+                ${ICONS.user}
+                <input type="text" value="${esc(reschedulingRes.buyer_name)}" disabled />
+              </div>
+            </div>
+            <div class="res-compact-field">
+              <label for="bk-loc">Meetup / Delivery Location</label>
+              <div class="res-input-icon-wrap">
+                ${ICONS.pin}
+                <input type="text" id="bk-loc" value="${esc(booker.meetupLocation)}" placeholder="e.g., Gateway Cubao" />
+              </div>
+            </div>
+            <button type="submit" class="res-book-submit" ${!booker.selectedDate ? 'disabled' : ''}>
+              ${booker.selectedDate ? `Save Handover (${esc(formatReadableDate(booker.selectedDate))})` : 'Select a date to save'}
+            </button>
+          ` : `
+            <div class="res-section-sub">Buyer details</div>
+            <div class="res-compact-field">
+              <label for="bk-buyer">Name *</label>
+              <div class="res-input-icon-wrap">
+                ${ICONS.user}
+                <input type="text" id="bk-buyer" required placeholder="Full name or Messenger handle" value="${esc(booker.buyerName)}" ${!selectedCat ? 'disabled' : ''} />
+              </div>
+            </div>
+            <div class="res-compact-field">
+              <label for="bk-contact">Contact / Messenger</label>
+              <div class="res-input-icon-wrap">
+                ${ICONS.chat}
+                <input type="text" id="bk-contact" placeholder="Optional phone or m.me/handle" value="${esc(booker.buyerContact)}" ${!selectedCat ? 'disabled' : ''} />
+              </div>
+            </div>
+            <div class="res-compact-grid-2">
+              <div class="res-compact-field">
+                <label for="bk-price">Agreed Price (₱) *</label>
+                <input type="number" step="0.01" min="0" id="bk-price" required value="${esc(booker.agreedPrice)}" ${!selectedCat ? 'disabled' : ''} />
+              </div>
+              <div class="res-compact-field">
+                <label for="bk-fee">Reservation Fee (₱)</label>
+                <input type="number" step="0.01" min="0" id="bk-fee" required value="${esc(booker.reservationFee)}" ${!selectedCat ? 'disabled' : ''} />
+              </div>
+            </div>
+            <div class="res-compact-field">
+              <label for="bk-loc">Meetup / Delivery Location</label>
+              <div class="res-input-icon-wrap">
+                ${ICONS.pin}
+                <input type="text" id="bk-loc" placeholder="e.g., Gateway Cubao" value="${esc(booker.meetupLocation)}" ${!selectedCat ? 'disabled' : ''} />
+              </div>
+            </div>
+            <div class="res-check-row">
+              <label>
+                <input type="checkbox" id="bk-log-fee" ${booker.logFee ? 'checked' : ''} ${!selectedCat ? 'disabled' : ''} />
+                Log reservation fee as paid now
+              </label>
+              <label>
+                <input type="checkbox" id="bk-verify-fee" ${booker.verifyFee ? 'checked' : ''} ${!selectedCat ? 'disabled' : ''} />
+                Verify &amp; auto-record income immediately
+              </label>
+            </div>
+            <button type="submit" class="res-book-submit" ${!selectedCat ? 'disabled' : ''}>
+              Confirm Reservation
+            </button>
+          `}
         </div>
 
-        ${showCreate ? `
-          <form id="new-res-form" class="form-panel" style="margin-top:24px;">
-            <div style="display:flex; justify-content:space-between; align-items:center; margin-bottom:14px;">
-              <h3 style="font-size:20px;">Approve &amp; Create Reservation</h3>
-              <button type="button" id="cancel-new-res" class="btn btn-quiet btn-sm">Cancel</button>
+        <!-- RIGHT AREA: Calendar + Time Slots -->
+        <div class="res-booker-right">
+          <div class="res-right-header">
+            <div>
+              <h3 class="res-right-title">Select a time to book</h3>
+              <div class="res-right-sub">
+                ${ICONS.clock}
+                Handover window: <strong>Manila Time (9:00 AM – 4:00 PM)</strong>
+              </div>
             </div>
-            ${availableCats.length === 0
-              ? '<p class="muted">No kittens are currently Available to reserve.</p>'
-              : `<div class="form-grid-3">
-                  <div class="field">
-                    <label for="res-cat">Available Kitten *</label>
-                    <select id="res-cat" required>
-                      ${availableCats.map((c) => `<option value="${c.id}" data-price="${c.price_php ?? 0}">${esc(c.name)} (${esc(c.cat_code)}) — ${c.price_php !== null ? esc(formatPhp(c.price_php)) : 'Set price'}</option>`).join('')}
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="res-buyer">Buyer Name *</label>
-                    <input type="text" id="res-buyer" required placeholder="Full name or handle" />
-                  </div>
-                  <div class="field">
-                    <label for="res-contact">Buyer Contact / Messenger (Optional)</label>
-                    <input type="text" id="res-contact" placeholder="Optional phone or m.me handle" />
-                  </div>
-                  <div class="field">
-                    <label for="res-price">Agreed Price (PHP, Locked After Approval) *</label>
-                    <input type="number" step="0.01" min="0" id="res-price" required value="${availableCats[0]?.price_php ?? 0}" />
-                  </div>
-                  <div class="field">
-                    <label for="res-fee">Editable Reservation Fee (PHP)</label>
-                    <input type="number" step="0.01" min="0" id="res-fee" required value="3000" />
-                  </div>
-                  <div class="field">
-                    <label for="res-plan">Payment Plan</label>
-                    <select id="res-plan">
-                      <option value="Installment">Installment</option>
-                      <option value="Full">Full Payment</option>
-                    </select>
-                  </div>
-                  <div class="field">
-                    <label for="res-release">Target Release Date (Optional if Underage)</label>
-                    <input type="date" id="res-release" />
-                  </div>
-                  <div class="field">
-                    <label for="res-time">Meetup Time</label>
-                    <input type="text" id="res-time" placeholder="e.g., 1:30 PM" />
-                  </div>
-                  <div class="field">
-                    <label for="res-loc">Meetup / Delivery Location</label>
-                    <input type="text" id="res-loc" placeholder="e.g., Gateway Cubao" />
-                  </div>
-                </div>
-                <div style="margin-top:14px; display:flex; gap:18px; align-items:center; flex-wrap:wrap;">
-                  <label style="display:inline-flex; align-items:center; gap:8px; font-weight:500;">
-                    <input type="checkbox" id="res-log-fee" style="width:auto;" />
-                    Also log reservation fee as paid now
-                  </label>
-                  <label style="display:inline-flex; align-items:center; gap:8px; font-weight:500;">
-                    <input type="checkbox" id="res-verify-fee" style="width:auto;" />
-                    Verify &amp; auto-record income immediately
-                  </label>
-                </div>
-                <button type="submit" class="btn btn-primary" style="margin-top:16px;">Confirm Reservation</button>`}
-          </form>
-        ` : ''}
+            ${!reschedulingRes ? `
+              <button type="button" id="bk-skip-date" class="res-override-btn ${booker.skipDate ? 'active' : ''}">
+                ${ICONS.calendar}
+                ${booker.skipDate ? 'Date skipped (TBD)' : 'Skip date (TBD)'}
+              </button>
+            ` : ''}
+          </div>
 
-        <section style="padding:28px 0; border-bottom:1px solid var(--border-hairline);">
-          <h2 style="font-size:24px; margin-bottom:16px;">Active Confirmed Reservations (${activeReservations.length})</h2>
-          ${activeReservations.map((r) => `
-            <div class="form-panel" style="margin-bottom:24px;">
-              <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:16px; flex-wrap:wrap; padding-bottom:14px; border-bottom:1px solid var(--border-hairline);">
-                <div>
-                  <div class="catalog-row-meta" style="margin-bottom:6px;">
-                    <span class="status-label status-reserved">Confirmed</span>
-                    <span class="flair-tag">${esc(r.breed_name)}</span>
-                    <span class="muted tabular">${esc(r.cat_code)}</span>
-                    ${!r.release_ready ? `<span class="flair-tag negative">Under ${minDays}d (${r.cat_age_days}d old)</span>` : `<span class="flair-tag positive">Age Ready</span>`}
-                  </div>
-                  <h3 style="font-size:26px;">${esc(r.cat_name)} &rarr; ${esc(r.buyer_name)}</h3>
-                  <div class="muted" style="font-size:13px;">
-                    Contact: ${esc(r.buyer_contact || 'Not provided')} &middot; Reserved: <span class="tabular">${esc(r.reserved_at)}</span> (${r.days_since_reserved}d ago) &middot; Plan: ${esc(r.payment_plan)}
+          <div class="res-cal-slots-grid">
+            <!-- Calendar -->
+            <div>
+              <div class="res-cal-nav">
+                <button type="button" id="bk-prev-month" class="res-cal-nav-btn" aria-label="Previous month">&lsaquo;</button>
+                <div class="res-cal-month-label" id="bk-month-label">${MONTH_NAMES[month]} ${year}</div>
+                <button type="button" id="bk-next-month" class="res-cal-nav-btn" aria-label="Next month">&rsaquo;</button>
+              </div>
+              <div class="res-cal-weekdays">
+                ${WEEKDAYS.map((w) => `<span>${w}</span>`).join('')}
+              </div>
+              <div class="res-cal-days" id="bk-cal-days">
+                ${dayCells.join('')}
+              </div>
+              <div class="res-cal-legend">
+                <span class="res-cal-legend-item">
+                  <span class="res-legend-dot" style="background:#F6ECE5; border:1px solid #D9B39E;"></span>
+                  Available
+                </span>
+                <span class="res-cal-legend-item">
+                  <span class="res-legend-dot" style="background:var(--accent);"></span>
+                  Selected
+                </span>
+                <span class="res-cal-legend-item">
+                  <span class="res-legend-dot" style="background:#244637;"></span>
+                  Has pickup
+                </span>
+              </div>
+            </div>
+
+            <!-- Time Slots Column -->
+            <div class="res-slots-col" id="bk-slots-col">
+              ${booker.skipDate ? `
+                <div class="res-slots-empty">
+                  <strong>Release date TBD</strong>
+                  <p style="margin:6px 0 0; font-size:12px;">You can schedule the meetup date &amp; time later from Active Reservations.</p>
+                </div>
+              ` : !booker.selectedDate ? `
+                <div class="res-slots-empty">
+                  Select a date to book
+                </div>
+              ` : `
+                <div class="res-slots-date-heading">${esc(formatReadableDate(booker.selectedDate))}</div>
+                <div class="res-slots-list">
+                  ${TIME_SLOTS.map((slot) => `
+                    <button type="button" class="res-slot-btn ${booker.selectedTime === slot ? 'selected' : ''}" data-slot="${slot}">
+                      ${ICONS.clock}
+                      <span>${slot}</span>
+                    </button>
+                  `).join('')}
+                </div>
+                <div class="res-slot-custom">
+                  <div class="res-input-icon-wrap">
+                    ${ICONS.clock}
+                    <input type="text" id="bk-custom-time" placeholder="Custom time (e.g. 1:30 PM)" value="${TIME_SLOTS.includes(booker.selectedTime) ? '' : esc(booker.selectedTime)}" />
                   </div>
                 </div>
-                <div style="text-align:right;">
+                ${dayBookings.length > 0 ? `
+                  <div class="res-day-booked-box">
+                    <strong>Scheduled this day</strong>
+                    ${dayBookings.map((b) => `
+                      <div class="res-day-booked-item">
+                        <div class="res-day-booked-line">
+                          ${ICONS.cat}
+                          <span><strong>${esc(b.cat_name)}</strong></span>
+                        </div>
+                        <div class="res-day-booked-line muted-line">
+                          ${ICONS.clock}
+                          <span>${esc(b.release_time || 'Time TBD')}</span>
+                        </div>
+                        ${b.meetup_location ? `
+                          <div class="res-day-booked-line muted-line">
+                            ${ICONS.pin}
+                            <span>${esc(b.meetup_location)}</span>
+                          </div>
+                        ` : ''}
+                      </div>
+                    `).join('')}
+                  </div>
+                ` : ''}
+              `}
+            </div>
+          </div>
+        </div>
+      </form>
+    `;
+  }
+
+  function renderActiveList(activeReservations, minDays) {
+    if (activeReservations.length === 0) {
+      return `<p class="muted" style="padding:28px 0;">No active confirmed reservations yet. Use <strong>Book &amp; Schedule</strong> to reserve a kitten.</p>`;
+    }
+
+    return `
+      <section style="padding:24px 0;">
+        ${activeReservations.map((r) => {
+          const pctPaid = r.agreed_price_php > 0
+            ? Math.min(100, Math.round((Number(r.verified_paid_php || 0) / Number(r.agreed_price_php)) * 100))
+            : 100;
+          const isPayDrawerOpen = openPayDrawerId === r.id;
+          const payments = r.payments || [];
+
+          return `
+            <article class="res-active-card">
+              <!-- Top Identity + Balance -->
+              <div class="res-card-top">
+                <div class="res-card-identity">
+                  <div class="res-cat-badge">${ICONS.cat}</div>
+                  <div>
+                    <div class="catalog-row-meta" style="margin-bottom:5px;">
+                      <span class="status-label status-reserved">Confirmed</span>
+                      <span class="flair-tag">${esc(r.breed_name)}</span>
+                      <span class="muted tabular" style="font-size:12px;">${esc(r.cat_code)}</span>
+                      ${!r.release_ready
+                        ? `<span class="flair-tag negative">Under ${minDays}d (${r.cat_age_days}d)</span>`
+                        : `<span class="flair-tag positive">Age Ready</span>`}
+                    </div>
+                    <h3 style="font-size:23px; margin:0; line-height:1.25;">${esc(r.cat_name)} <span class="muted" style="font-weight:400;">&rarr;</span> ${esc(r.buyer_name)}</h3>
+                  </div>
+                </div>
+
+                <div class="res-card-balance">
                   <div class="spec-label">Remaining Balance</div>
-                  <div class="period-net ${r.remaining_balance_php === 0 ? 'positive' : ''}" style="font-size:30px;">
+                  <div class="period-net ${r.remaining_balance_php === 0 ? 'positive' : ''}" style="font-size:26px; line-height:1.15;">
                     ${esc(formatPhp(r.remaining_balance_php))}
                   </div>
-                  <div class="muted tabular" style="font-size:12px;">
-                    Agreed: ${esc(formatPhp(r.agreed_price_php))} &middot; Verified: ${esc(formatPhp(r.verified_paid_php))} &middot; Pending: ${esc(formatPhp(r.pending_paid_php))}
+                  <div class="res-progress-track" title="${pctPaid}% verified">
+                    <div class="res-progress-fill" style="width:${pctPaid}%;"></div>
+                  </div>
+                  <div class="muted tabular" style="font-size:11.5px; margin-top:4px;">
+                    ${esc(formatPhp(r.verified_paid_php))} / ${esc(formatPhp(r.agreed_price_php))} verified${r.pending_paid_php > 0 ? ` &middot; ${esc(formatPhp(r.pending_paid_php))} pending` : ''}
                   </div>
                 </div>
               </div>
 
-              <div class="split-50-50" style="margin-top:18px; gap:28px;">
-                <div>
-                  <h4 style="font-size:16px; margin-bottom:10px;">Meetup / Handover Schedule</h4>
-                  <form class="schedule-form" data-id="${r.id}">
-                    <div class="form-grid">
-                      <div class="field">
-                        <label>Release Date</label>
-                        <input type="date" name="release_date" value="${esc(r.release_date || '')}" required />
-                      </div>
-                      <div class="field">
-                        <label>Time (9AM–4PM)</label>
-                        <input type="text" name="release_time" value="${esc(r.release_time || '')}" placeholder="e.g., 2:00 PM" />
-                      </div>
-                      <div class="field full">
-                        <label>Location / Delivery Details</label>
-                        <input type="text" name="meetup_location" value="${esc(r.meetup_location || '')}" placeholder="Meetup point or courier address" />
-                      </div>
-                    </div>
-                    <div style="margin-top:12px; display:flex; gap:10px; flex-wrap:wrap;">
-                      <button type="submit" class="btn btn-outline btn-sm">Save Schedule</button>
-                      <button type="button" class="btn btn-quiet btn-sm edit-res-btn" data-id="${r.id}">Edit Details</button>
-                      <button type="button" class="btn btn-primary btn-sm complete-res-btn" data-id="${r.id}">Complete Handover</button>
-                      <button type="button" class="btn btn-danger btn-sm refund-cancel-btn" data-id="${r.id}" data-verified="${r.verified_paid_php}">Refund &amp; Cancel</button>
-                    </div>
-                  </form>
+              <!-- Clean Scannable Iconized Info Strip -->
+              <div class="res-info-strip">
+                <span class="res-info-chip ${r.release_date ? '' : 'muted-chip'}">
+                  ${ICONS.calendar}
+                  <span>${esc(formatLongDate(r.release_date))}</span>
+                </span>
+                <span class="res-info-chip ${r.release_time ? '' : 'muted-chip'}">
+                  ${ICONS.clock}
+                  <span>${esc(r.release_time || 'Time TBD')}</span>
+                </span>
+                <span class="res-info-chip ${r.meetup_location ? '' : 'muted-chip'}">
+                  ${ICONS.pin}
+                  <span>${esc(r.meetup_location || 'Location TBD')}</span>
+                </span>
+                <span class="res-info-chip ${r.buyer_contact ? '' : 'muted-chip'}">
+                  ${ICONS.chat}
+                  <span>${esc(r.buyer_contact || 'No contact')}</span>
+                </span>
+                <span class="res-info-chip muted-chip">
+                  ${ICONS.card}
+                  <span>${esc(r.payment_plan)}</span>
+                </span>
+              </div>
+
+              <!-- Compact Payments List -->
+              <div class="res-payments-strip">
+                <div class="res-payments-header">
+                  <span class="spec-label">Payments (${payments.filter((p) => !p.is_void).length})</span>
+                  ${r.remaining_balance_php > 0 ? `
+                    <button type="button" class="btn btn-quiet btn-sm res-icon-btn toggle-pay-drawer-btn" data-id="${r.id}">
+                      ${ICONS.plus}
+                      <span>${isPayDrawerOpen ? 'Close Payment Form' : 'Log Payment'}</span>
+                    </button>
+                  ` : '<span class="flair-tag positive">Paid in Full</span>'}
                 </div>
 
-                <div>
-                  <h4 style="font-size:16px; margin-bottom:10px;">Payments &amp; Verification</h4>
-                  <form class="payment-form" data-id="${r.id}" style="margin-bottom:14px;">
-                    <div class="form-grid">
+                ${payments.length > 0 ? payments.map((p) => `
+                  <div class="res-pay-row ${p.is_void ? 'voided' : ''}">
+                    <div class="res-pay-left">
+                      <span class="res-pay-method-pill">
+                        ${methodIcon(p.payment_method)}
+                        <span>${esc(p.payment_method)}</span>
+                      </span>
+                      <strong>${esc(p.payment_kind)}</strong>
+                      <span class="muted tabular" style="font-size:12px;">${esc(p.paid_date)}</span>
+                      ${p.is_void
+                        ? '<span class="muted" style="font-size:11.5px;">Voided</span>'
+                        : p.verified
+                          ? '<span class="res-pay-status verified">✓ Verified</span>'
+                          : '<span class="res-pay-status pending">Pending</span>'}
+                    </div>
+                    <div class="res-pay-right">
+                      <strong class="tabular">${esc(formatPhp(p.amount_php))}</strong>
+                      ${!p.is_void ? `
+                        <div style="display:flex; gap:6px;">
+                          ${!p.verified ? `<button type="button" class="btn btn-primary btn-sm verify-pay-btn" data-res="${r.id}" data-pid="${p.id}">Verify</button>` : ''}
+                          <button type="button" class="btn btn-quiet btn-sm void-pay-btn" data-res="${r.id}" data-pid="${p.id}" style="color:var(--danger);">Void</button>
+                        </div>
+                      ` : ''}
+                    </div>
+                  </div>
+                `).join('') : '<div class="muted" style="font-size:13px;">No payments logged yet.</div>'}
+
+                ${isPayDrawerOpen ? `
+                  <form class="payment-form res-log-pay-drawer" data-id="${r.id}">
+                    <div class="form-grid" style="grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;">
                       <div class="field">
                         <label>Kind</label>
                         <select name="payment_kind">
@@ -180,139 +590,352 @@ export async function renderOwnerReservations({ root, state }) {
                         <input type="date" name="paid_date" max="${todayLocal()}" value="${todayLocal()}" required />
                       </div>
                     </div>
-                    <button type="submit" class="btn btn-outline btn-sm" style="margin-top:10px;" ${r.remaining_balance_php <= 0 ? 'disabled' : ''}>Log Payment</button>
+                    <div style="margin-top:10px; display:flex; gap:8px;">
+                      <button type="submit" class="btn btn-primary btn-sm">Save Payment</button>
+                      <button type="button" class="btn btn-quiet btn-sm toggle-pay-drawer-btn" data-id="${r.id}">Cancel</button>
+                    </div>
                   </form>
-
-                  <div class="table-wrap">
-                    <table style="font-size:13px;">
-                      <thead><tr><th>Date</th><th>Kind</th><th class="num-col">Amount</th><th>Status</th><th>Action</th></tr></thead>
-                      <tbody>
-                        ${(r.payments || []).map((p) => `
-                          <tr style="${p.is_void ? 'opacity:0.5;' : ''}">
-                            <td class="tabular">${esc(p.paid_date)}</td>
-                            <td>${esc(p.payment_kind)} (${esc(p.payment_method)})</td>
-                            <td class="num-col">${esc(formatPhp(p.amount_php))}</td>
-                            <td>${p.is_void ? 'Voided' : p.verified ? '<span class="positive">Verified</span>' : 'Pending'}</td>
-                            <td>
-                              ${p.is_void
-                                ? '—'
-                                : `<div style="display:flex; gap:6px;">
-                                     ${!p.verified ? `<button type="button" class="btn btn-primary btn-sm verify-pay-btn" data-res="${r.id}" data-pid="${p.id}">Verify</button>` : ''}
-                                     <button type="button" class="btn btn-danger btn-sm void-pay-btn" data-res="${r.id}" data-pid="${p.id}">Void</button>
-                                   </div>`}
-                            </td>
-                          </tr>
-                        `).join('') || '<tr><td colspan="5" class="muted">No payments logged yet.</td></tr>'}
-                      </tbody>
-                    </table>
-                  </div>
-                </div>
+                ` : ''}
               </div>
-            </div>
-          `).join('') || '<p class="muted">No active confirmed reservations.</p>'}
-        </section>
 
-        <section style="padding:28px 0;">
-          <h2 style="font-size:22px; margin-bottom:14px;">Completed &amp; Cancellation History</h2>
-          <div class="mobile-scroll-hint">Swipe horizontally to view all columns.</div>
-          <div class="table-wrap">
-            <table>
-              <thead>
-                <tr><th>Kitten</th><th>Buyer</th><th>Status</th><th class="num-col">Agreed Price</th><th class="num-col">Verified Collected</th><th class="num-col">Refunded</th><th>Notes / Dates</th><th>Actions</th></tr>
-              </thead>
-              <tbody>
-                ${pastReservations.map((r) => `
-                  <tr>
-                    <td><strong>${esc(r.cat_name)}</strong> (${esc(r.cat_code)})</td>
-                    <td>${esc(r.buyer_name)}</td>
-                    <td><strong>${esc(r.status)}</strong></td>
-                    <td class="num-col">${esc(formatPhp(r.agreed_price_php))}</td>
-                    <td class="num-col">${esc(formatPhp(r.verified_paid_php))}</td>
-                    <td class="num-col ${r.refunded_amount_php > 0 ? 'negative' : ''}">${esc(formatPhp(r.refunded_amount_php))}</td>
-                    <td class="muted" style="font-size:13px;">
-                      ${r.status === 'Completed' ? `Released ${esc(r.release_date || '—')}` : `${esc(r.cancellation_reason || 'Cancelled')}`}
-                    </td>
-                    <td>
-                      ${r.status === 'Completed'
-                        ? `<div class="tx-actions">
-                             <button type="button" class="btn btn-quiet btn-sm edit-res-btn" data-id="${r.id}">Edit</button>
-                             <button type="button" class="btn btn-outline btn-sm reopen-res-btn" data-id="${r.id}">Undo Handover</button>
-                           </div>`
-                        : '<span class="muted" style="font-size:12px;">—</span>'}
-                    </td>
-                  </tr>
-                `).join('') || '<tr><td colspan="8" class="muted">No completed or cancelled reservations yet.</td></tr>'}
-              </tbody>
-            </table>
+              <!-- Clean Iconized Action Bar -->
+              <div class="res-card-actions">
+                <div class="res-card-actions-group">
+                  <button type="button" class="btn btn-primary btn-sm res-icon-btn complete-res-btn" data-id="${r.id}">
+                    ${ICONS.check}
+                    <span>Complete Handover</span>
+                  </button>
+                  <button type="button" class="btn btn-outline btn-sm res-icon-btn reschedule-cal-btn" data-id="${r.id}">
+                    ${ICONS.calendar}
+                    <span>Reschedule</span>
+                  </button>
+                  <button type="button" class="btn btn-quiet btn-sm res-icon-btn edit-res-btn" data-id="${r.id}">
+                    ${ICONS.edit}
+                    <span>Edit Details</span>
+                  </button>
+                </div>
+                <button type="button" class="btn btn-quiet btn-sm res-icon-btn refund-cancel-btn" data-id="${r.id}" data-verified="${r.verified_paid_php}" style="color:var(--danger);">
+                  ${ICONS.undo}
+                  <span>Refund &amp; Cancel</span>
+                </button>
+              </div>
+            </article>
+          `;
+        }).join('')}
+      </section>
+    `;
+  }
+
+  function renderHistoryTable(pastReservations) {
+    return `
+      <section style="padding:24px 0;">
+        <div class="mobile-scroll-hint">Swipe horizontally to view all columns.</div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr><th>Kitten</th><th>Buyer</th><th>Status</th><th class="num-col">Agreed Price</th><th class="num-col">Verified Collected</th><th class="num-col">Refunded</th><th>Notes / Dates</th><th>Actions</th></tr>
+            </thead>
+            <tbody>
+              ${pastReservations.map((r) => `
+                <tr>
+                  <td><strong>${esc(r.cat_name)}</strong> (${esc(r.cat_code)})</td>
+                  <td>${esc(r.buyer_name)}</td>
+                  <td><strong>${esc(r.status)}</strong></td>
+                  <td class="num-col">${esc(formatPhp(r.agreed_price_php))}</td>
+                  <td class="num-col">${esc(formatPhp(r.verified_paid_php))}</td>
+                  <td class="num-col ${r.refunded_amount_php > 0 ? 'negative' : ''}">${esc(formatPhp(r.refunded_amount_php))}</td>
+                  <td class="muted" style="font-size:13px;">
+                    ${r.status === 'Completed' ? `Released ${esc(r.release_date || '—')}` : `${esc(r.cancellation_reason || 'Cancelled')}`}
+                  </td>
+                  <td>
+                    ${r.status === 'Completed'
+                      ? `<div class="tx-actions">
+                           <button type="button" class="btn btn-quiet btn-sm edit-res-btn" data-id="${r.id}">Edit</button>
+                           <button type="button" class="btn btn-outline btn-sm reopen-res-btn" data-id="${r.id}">Undo Handover</button>
+                         </div>`
+                      : '<span class="muted" style="font-size:12px;">—</span>'}
+                  </td>
+                </tr>
+              `).join('') || '<tr><td colspan="8" class="muted">No completed or cancelled reservations yet.</td></tr>'}
+            </tbody>
+          </table>
+        </div>
+      </section>
+    `;
+  }
+
+  function render({ animateDir = 0, animateSlots = false } = {}) {
+    syncDefaultCat();
+    const availCats = getAvailableCats();
+    const activeReservations = cachedReservations.filter((r) => r.status === 'Confirmed');
+    const pastReservations = cachedReservations.filter((r) => r.status !== 'Confirmed');
+    const minDays = state.user.rehoming_min_days || 90;
+    const strictAge = state.user.strict_rehoming_age === 1;
+    const totalCollectible = activeReservations.reduce((acc, r) => acc + Number(r.remaining_balance_php || 0), 0);
+
+    root.innerHTML = `
+      <div class="container section-compact">
+        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+
+        <div class="res-verdict-row">
+          <div>
+            <h1 style="font-size:32px; margin:0;">Reservations</h1>
+            <div class="res-verdict-stats">
+              <span>Active: <strong>${activeReservations.length}</strong></span>
+              <span>&middot;</span>
+              <span>Collectible Balance: <strong class="tabular">${esc(formatPhp(totalCollectible))}</strong></span>
+              <span>&middot;</span>
+              <span>Available Kittens: <strong>${availCats.length}</strong></span>
+            </div>
           </div>
-        </section>
+          <button type="button" id="btn-jump-book" class="btn btn-primary">+ New Reservation</button>
+        </div>
+
+        <div class="res-subtabs">
+          <div class="res-subtab-list">
+            <button type="button" class="res-subtab-btn ${activeTab === 'book' ? 'active' : ''}" data-tab="book">
+              ${reschedulingResId ? 'Reschedule Handover' : 'Book & Schedule'}
+            </button>
+            <button type="button" class="res-subtab-btn ${activeTab === 'active' ? 'active' : ''}" data-tab="active">
+              Active Reservations (${activeReservations.length})
+            </button>
+            <button type="button" class="res-subtab-btn ${activeTab === 'history' ? 'active' : ''}" data-tab="history">
+              History (${pastReservations.length})
+            </button>
+          </div>
+        </div>
+
+        ${activeTab === 'book'
+          ? renderBookerWorkbench(minDays, strictAge)
+          : activeTab === 'active'
+            ? renderActiveList(activeReservations, minDays)
+            : renderHistoryTable(pastReservations)}
 
         <div id="res-modal-slot"></div>
       </div>
     `;
 
-    document.getElementById('toggle-new-res').addEventListener('click', async () => {
-      showCreate = !showCreate;
-      await loadAndRender();
+    // Micro-animations
+    if (animateDir !== 0) {
+      const daysGrid = document.getElementById('bk-cal-days');
+      animateEl(daysGrid, [
+        { opacity: 0, transform: `translateX(${animateDir > 0 ? 18 : -18}px)` },
+        { opacity: 1, transform: 'translateX(0)' }
+      ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+    if (animateSlots) {
+      const slotsCol = document.getElementById('bk-slots-col');
+      animateEl(slotsCol, [
+        { opacity: 0, transform: 'translateX(10px)' },
+        { opacity: 1, transform: 'translateX(0)' }
+      ], { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+
+    // Header CTA & Tab Switching
+    document.getElementById('btn-jump-book').addEventListener('click', () => {
+      reschedulingResId = null;
+      activeTab = 'book';
+      render();
     });
 
-    if (showCreate && availableCats.length > 0) {
-      document.getElementById('cancel-new-res').addEventListener('click', async () => {
-        showCreate = false;
-        await loadAndRender();
+    root.querySelectorAll('.res-subtab-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        activeTab = btn.dataset.tab;
+        if (activeTab !== 'book') reschedulingResId = null;
+        render();
       });
-      const catSel = document.getElementById('res-cat');
-      const priceInput = document.getElementById('res-price');
-      catSel.addEventListener('change', () => {
-        const opt = catSel.options[catSel.selectedIndex];
-        priceInput.value = opt.dataset.price || 0;
-      });
-      document.getElementById('new-res-form').addEventListener('submit', async (e) => {
-        e.preventDefault();
-        try {
-          await apiFetch('/api/owner/reservations', {
-            method: 'POST',
-            body: {
-              cat_id: Number(catSel.value),
-              buyer_name: document.getElementById('res-buyer').value.trim(),
-              buyer_contact: document.getElementById('res-contact').value.trim(),
-              agreed_price_php: Number(priceInput.value),
-              reservation_fee_php: Number(document.getElementById('res-fee').value),
-              payment_plan: document.getElementById('res-plan').value,
-              release_date: document.getElementById('res-release').value || null,
-              release_time: document.getElementById('res-time').value.trim(),
-              meetup_location: document.getElementById('res-loc').value.trim(),
-              log_initial_fee_paid: document.getElementById('res-log-fee').checked,
-              verify_initial_fee: document.getElementById('res-verify-fee').checked
+    });
+
+    // Bind Booker Events
+    if (activeTab === 'book') {
+      const syncInputsToState = () => {
+        const bBuyer = document.getElementById('bk-buyer');
+        const bContact = document.getElementById('bk-contact');
+        const bPrice = document.getElementById('bk-price');
+        const bFee = document.getElementById('bk-fee');
+        const bLoc = document.getElementById('bk-loc');
+        const bLog = document.getElementById('bk-log-fee');
+        const bVerify = document.getElementById('bk-verify-fee');
+        if (bBuyer) booker.buyerName = bBuyer.value;
+        if (bContact) booker.buyerContact = bContact.value;
+        if (bPrice) booker.agreedPrice = bPrice.value;
+        if (bFee) booker.reservationFee = bFee.value;
+        if (bLoc) booker.meetupLocation = bLoc.value;
+        if (bLog) booker.logFee = bLog.checked;
+        if (bVerify) booker.verifyFee = bVerify.checked;
+      };
+
+      const catSel = document.getElementById('bk-cat');
+      if (catSel) {
+        catSel.addEventListener('change', () => {
+          syncInputsToState();
+          const chosen = availCats.find((c) => c.id === Number(catSel.value));
+          if (chosen) {
+            booker.catId = chosen.id;
+            booker.agreedPrice = String(chosen.price_php ?? 0);
+            booker.reservationFee = String(Math.min(3000, Number(chosen.price_php ?? 0)));
+            const minIso = getMinEligibleDateForCat(chosen, minDays, strictAge);
+            if (booker.selectedDate && booker.selectedDate < minIso) {
+              booker.selectedDate = '';
+              booker.selectedTime = '';
             }
-          });
-          showCreate = false;
-          feedback = { ok: true, msg: 'Reservation confirmed.' };
+          }
+          render();
+        });
+      }
+
+      const planSel = document.getElementById('bk-plan');
+      if (planSel) {
+        planSel.addEventListener('change', () => {
+          booker.paymentPlan = planSel.value;
+        });
+      }
+
+      const skipBtn = document.getElementById('bk-skip-date');
+      if (skipBtn) {
+        skipBtn.addEventListener('click', () => {
+          syncInputsToState();
+          booker.skipDate = !booker.skipDate;
+          if (booker.skipDate) {
+            booker.selectedDate = '';
+            booker.selectedTime = '';
+          }
+          render({ animateSlots: true });
+        });
+      }
+
+      const cancelRescheduleBtn = document.getElementById('cancel-reschedule');
+      if (cancelRescheduleBtn) {
+        cancelRescheduleBtn.addEventListener('click', () => {
+          reschedulingResId = null;
+          activeTab = 'active';
+          render();
+        });
+      }
+
+      document.getElementById('bk-prev-month').addEventListener('click', () => {
+        syncInputsToState();
+        booker.viewMonth -= 1;
+        if (booker.viewMonth < 0) {
+          booker.viewMonth = 11;
+          booker.viewYear -= 1;
+        }
+        render({ animateDir: -1 });
+      });
+
+      document.getElementById('bk-next-month').addEventListener('click', () => {
+        syncInputsToState();
+        booker.viewMonth += 1;
+        if (booker.viewMonth > 11) {
+          booker.viewMonth = 0;
+          booker.viewYear += 1;
+        }
+        render({ animateDir: 1 });
+      });
+
+      root.querySelectorAll('.res-cal-day:not(.disabled)').forEach((dayBtn) => {
+        dayBtn.addEventListener('click', () => {
+          syncInputsToState();
+          booker.selectedDate = dayBtn.dataset.iso;
+          if (!booker.selectedTime) booker.selectedTime = '2:00 PM';
+          render({ animateSlots: true });
+        });
+      });
+
+      root.querySelectorAll('.res-slot-btn').forEach((slotBtn) => {
+        slotBtn.addEventListener('click', () => {
+          syncInputsToState();
+          booker.selectedTime = slotBtn.dataset.slot;
+          render();
+        });
+      });
+
+      const customTimeInput = document.getElementById('bk-custom-time');
+      if (customTimeInput) {
+        customTimeInput.addEventListener('input', () => {
+          booker.selectedTime = customTimeInput.value.trim();
+          root.querySelectorAll('.res-slot-btn.selected').forEach((b) => b.classList.remove('selected'));
+        });
+      }
+
+      document.getElementById('res-booker-form').addEventListener('submit', async (e) => {
+        e.preventDefault();
+        syncInputsToState();
+        try {
+          if (reschedulingResId) {
+            if (!booker.selectedDate) {
+              feedback = { ok: false, msg: 'Please select a release date on the calendar.' };
+              render();
+              return;
+            }
+            await apiFetch(`/api/owner/reservations/${reschedulingResId}/schedule`, {
+              method: 'PATCH',
+              body: {
+                release_date: booker.selectedDate,
+                release_time: booker.selectedTime,
+                meetup_location: booker.meetupLocation.trim()
+              }
+            });
+            feedback = { ok: true, msg: 'Handover date & time updated.' };
+            reschedulingResId = null;
+            activeTab = 'active';
+          } else {
+            await apiFetch('/api/owner/reservations', {
+              method: 'POST',
+              body: {
+                cat_id: Number(booker.catId),
+                buyer_name: booker.buyerName.trim(),
+                buyer_contact: booker.buyerContact.trim(),
+                agreed_price_php: Number(booker.agreedPrice),
+                reservation_fee_php: Number(booker.reservationFee),
+                payment_plan: booker.paymentPlan,
+                release_date: booker.skipDate ? null : (booker.selectedDate || null),
+                release_time: booker.skipDate ? '' : (booker.selectedTime || ''),
+                meetup_location: booker.meetupLocation.trim(),
+                log_initial_fee_paid: booker.logFee,
+                verify_initial_fee: booker.verifyFee
+              }
+            });
+            feedback = { ok: true, msg: 'Reservation confirmed!' };
+            booker.buyerName = '';
+            booker.buyerContact = '';
+            booker.selectedDate = '';
+            booker.selectedTime = '';
+            booker.skipDate = false;
+            booker.catId = null;
+            activeTab = 'active';
+          }
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     }
 
-    root.querySelectorAll('.schedule-form').forEach((form) => {
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const fd = new FormData(form);
-        try {
-          await apiFetch(`/api/owner/reservations/${form.dataset.id}/schedule`, {
-            method: 'PATCH',
-            body: {
-              release_date: fd.get('release_date'),
-              release_time: fd.get('release_time'),
-              meetup_location: fd.get('meetup_location')
-            }
-          });
-          feedback = { ok: true, msg: 'Handover schedule updated.' };
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        await loadAndRender();
+    // Bind Active & History Events
+    root.querySelectorAll('.toggle-pay-drawer-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const id = Number(btn.dataset.id);
+        openPayDrawerId = openPayDrawerId === id ? null : id;
+        render();
+      });
+    });
+
+    root.querySelectorAll('.reschedule-cal-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const target = cachedReservations.find((r) => r.id === Number(btn.dataset.id));
+        if (!target) return;
+        reschedulingResId = target.id;
+        booker.skipDate = false;
+        booker.selectedDate = target.release_date || '';
+        booker.selectedTime = target.release_time || '2:00 PM';
+        booker.meetupLocation = target.meetup_location || '';
+        const dt = parseIso(target.release_date) || todayDate;
+        booker.viewYear = dt.getFullYear();
+        booker.viewMonth = dt.getMonth();
+        activeTab = 'book';
+        render({ animateSlots: Boolean(booker.selectedDate) });
       });
     });
 
@@ -330,11 +953,13 @@ export async function renderOwnerReservations({ root, state }) {
               paid_date: fd.get('paid_date')
             }
           });
+          openPayDrawerId = null;
           feedback = { ok: true, msg: 'Payment logged. Click Verify to record it into Cash Flow.' };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
 
@@ -346,10 +971,11 @@ export async function renderOwnerReservations({ root, state }) {
             body: {}
           });
           feedback = { ok: true, msg: 'Payment verified and automatically logged as Income.' };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
 
@@ -363,10 +989,11 @@ export async function renderOwnerReservations({ root, state }) {
             body: { reason }
           });
           feedback = { ok: true, msg: 'Payment voided and balance recalculated.' };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
 
@@ -378,10 +1005,11 @@ export async function renderOwnerReservations({ root, state }) {
             body: {}
           });
           feedback = { ok: true, msg: 'Handover completed and kitten marked Rehomed.' };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
 
@@ -399,10 +1027,11 @@ export async function renderOwnerReservations({ root, state }) {
             body: { reason, payment_method: 'GCash' }
           });
           feedback = { ok: true, msg: `Reservation cancelled. Refunded ${formatPhp(r.refunded_amount_php)} and restored kitten to Available.` };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
 
@@ -495,17 +1124,18 @@ export async function renderOwnerReservations({ root, state }) {
           });
           editingReservation = null;
           feedback = { ok: true, msg: `Updated reservation for ${r.cat_name}.` };
+          await fetchData();
         } catch (err) {
           editingReservation = null;
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     }
 
     root.querySelectorAll('.edit-res-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
-        editingReservation = reservations.find((r) => r.id === Number(btn.dataset.id)) || null;
+        editingReservation = cachedReservations.find((r) => r.id === Number(btn.dataset.id)) || null;
         renderEditReservationModal();
       });
     });
@@ -515,13 +1145,15 @@ export async function renderOwnerReservations({ root, state }) {
         try {
           await apiFetch(`/api/owner/reservations/${btn.dataset.id}/reopen`, { method: 'POST', body: {} });
           feedback = { ok: true, msg: 'Handover undone. Reservation reopened as Confirmed and kitten marked Reserved.' };
+          await fetchData();
         } catch (err) {
           feedback = { ok: false, msg: err.message };
         }
-        await loadAndRender();
+        render();
       });
     });
   }
 
-  await loadAndRender();
+  await fetchData();
+  render();
 }

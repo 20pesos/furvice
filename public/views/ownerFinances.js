@@ -17,7 +17,344 @@ const VOID_REASONS = ['Entered in error', 'Duplicate entry', 'Wrong amount', 'Ca
 const CUSTOM_PRESETS_KEY = 'furvice_expense_presets_v2';
 
 const SHORT_MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const FULL_MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 const SHORT_DAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
+const CAL_DAYS = ['Su', 'Mo', 'Tu', 'We', 'Th', 'Fr', 'Sa'];
+
+function formatDisplayDate(iso) {
+  if (!iso || !/^\d{4}-\d{2}-\d{2}$/.test(iso)) return iso || '';
+  const [y, m, d] = iso.split('-').map(Number);
+  return `${SHORT_MONTHS[m - 1]} ${d}, ${y}`;
+}
+
+function animateNumber(el, fromVal, toVal, durationMs = 440) {
+  if (!el || !Number.isFinite(toVal)) return;
+  if (!Number.isFinite(fromVal) || fromVal === toVal) {
+    el.textContent = formatPhp(toVal);
+    return;
+  }
+  const start = performance.now();
+  function tick(now) {
+    const p = Math.min(1, (now - start) / durationMs);
+    const eased = 1 - Math.pow(1 - p, 3);
+    const cur = fromVal + (toVal - fromVal) * eased;
+    el.textContent = formatPhp(cur);
+    if (p < 1) window.requestAnimationFrame(tick);
+    else el.textContent = formatPhp(toVal);
+  }
+  window.requestAnimationFrame(tick);
+}
+
+function animateEntrance(el, { y = 10, scale = 1, duration = 240, delay = 0 } = {}) {
+  if (!el || typeof el.animate !== 'function') return;
+  el.animate(
+    [
+      { opacity: 0, transform: `translateY(${y}px) scale(${scale})` },
+      { opacity: 1, transform: 'translateY(0px) scale(1)' }
+    ],
+    { duration, delay, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+  );
+}
+
+let activeReceiptTimer = null;
+
+function showReceiptAnimation({ txType, category, amountPhp, description, txDate, paymentMethod, splitText, newBalance }) {
+  const existing = document.getElementById('furvice-receipt-slot');
+  if (existing) existing.remove();
+  if (activeReceiptTimer) {
+    window.clearTimeout(activeReceiptTimer);
+    activeReceiptTimer = null;
+  }
+
+  const slot = document.createElement('div');
+  slot.id = 'furvice-receipt-slot';
+  slot.className = 'receipt-printer-slot';
+  const isIncome = txType === 'Income';
+  slot.innerHTML = `
+    <div class="receipt-printer-lip" aria-hidden="true"></div>
+    <div class="receipt-paper-mask">
+      <div class="receipt-paper" id="furvice-receipt-paper" role="status" aria-live="polite">
+        <div class="receipt-top-row">
+          <span class="receipt-brand">FURVICE &middot; RECEIPT</span>
+          <button type="button" class="receipt-close-btn" id="receipt-dismiss" aria-label="Dismiss receipt">&times;</button>
+        </div>
+        <div class="receipt-divider"></div>
+        <div class="receipt-main-row">
+          <div>
+            <div class="receipt-cat">${esc(category)}</div>
+            <div class="receipt-desc">${esc(description || (isIncome ? 'Income recorded' : 'Expense recorded'))}</div>
+          </div>
+          <div class="receipt-amt tabular ${isIncome ? 'positive' : 'negative'}">
+            ${isIncome ? '+' : '-'}${esc(formatPhp(amountPhp))}
+          </div>
+        </div>
+        ${splitText ? `<div class="receipt-split">${esc(splitText)}</div>` : ''}
+        <div class="receipt-divider"></div>
+        <div class="receipt-meta-row tabular">
+          <span>${esc(formatDisplayDate(txDate))} &middot; ${esc(paymentMethod || 'Cash')}</span>
+          <span class="receipt-stamp">&#10003; SAVED</span>
+        </div>
+        ${Number.isFinite(newBalance) ? `
+          <div class="receipt-bal-row tabular">
+            <span>New Balance</span>
+            <strong>${esc(formatPhp(newBalance))}</strong>
+          </div>
+        ` : ''}
+      </div>
+    </div>
+  `;
+  document.body.appendChild(slot);
+
+  const paper = document.getElementById('furvice-receipt-paper');
+  const dismiss = () => {
+    if (activeReceiptTimer) {
+      window.clearTimeout(activeReceiptTimer);
+      activeReceiptTimer = null;
+    }
+    if (paper && typeof paper.animate === 'function') {
+      const anim = paper.animate(
+        [
+          { transform: 'translateY(0%)', opacity: 1 },
+          { transform: 'translateY(-105%)', opacity: 0.2 }
+        ],
+        { duration: 280, easing: 'cubic-bezier(0.4, 0, 1, 1)', fill: 'forwards' }
+      );
+      anim.onfinish = () => slot.remove();
+    } else {
+      slot.remove();
+    }
+  };
+
+  if (paper && typeof paper.animate === 'function') {
+    paper.animate(
+      [
+        { transform: 'translateY(-102%)', opacity: 0.6 },
+        { transform: 'translateY(3%)', opacity: 1, offset: 0.82 },
+        { transform: 'translateY(0%)', opacity: 1 }
+      ],
+      { duration: 480, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+    );
+  }
+
+  document.getElementById('receipt-dismiss').addEventListener('click', dismiss);
+  activeReceiptTimer = window.setTimeout(dismiss, 4200);
+}
+
+function mountAnimatedCalendar({ triggerBtn, displayEl, hiddenInput, popoverEl, maxIso }) {
+  if (!triggerBtn || !hiddenInput || !popoverEl) return;
+  let open = false;
+  let pickerView = 'days'; // 'days' | 'months'
+  const maxDate = maxIso || todayLocal();
+  const maxYear = Number(maxDate.slice(0, 4));
+  const maxMonth = Number(maxDate.slice(5, 7));
+  const initialIso = hiddenInput.value || todayLocal();
+  let [viewYear, viewMonth] = initialIso.split('-').map(Number);
+
+  function renderCalendar(slideDir = 0) {
+    const selectedIso = hiddenInput.value || todayLocal();
+    const today = todayLocal();
+
+    if (pickerView === 'months') {
+      const years = [];
+      for (let y = maxYear; y >= maxYear - 5; y--) years.push(y);
+
+      popoverEl.innerHTML = `
+        <div class="fcal-head">
+          <button type="button" class="fcal-nav" id="fcal-back-days" aria-label="Back to days">&lsaquo;</button>
+          <div class="fcal-month-label">Jump to Month / Year</div>
+          <span style="width:30px;"></span>
+        </div>
+        <div class="fcal-year-pills">
+          ${years.map((y) => `
+            <button type="button" class="fcal-year-pill ${y === viewYear ? 'is-selected' : ''}" data-yr="${y}">${y}</button>
+          `).join('')}
+        </div>
+        <div class="fcal-month-grid" id="fcal-grid-body">
+          ${SHORT_MONTHS.map((mName, idx) => {
+            const mNum = idx + 1;
+            const disabled = viewYear > maxYear || (viewYear === maxYear && mNum > maxMonth);
+            return `
+              <button type="button" class="fcal-month-btn ${mNum === viewMonth ? 'is-selected' : ''}" data-mo="${mNum}" ${disabled ? 'disabled' : ''}>${mName}</button>
+            `;
+          }).join('')}
+        </div>
+        <div class="fcal-foot">
+          <button type="button" class="fcal-today-btn" id="fcal-jump-today">Jump to Today</button>
+        </div>
+      `;
+
+      const gridBody = popoverEl.querySelector('#fcal-grid-body');
+      animateEntrance(gridBody, { y: 6, duration: 180 });
+
+      popoverEl.querySelector('#fcal-back-days').addEventListener('click', (e) => {
+        e.stopPropagation();
+        pickerView = 'days';
+        renderCalendar(0);
+      });
+      popoverEl.querySelectorAll('.fcal-year-pill').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          viewYear = Number(btn.dataset.yr);
+          if (viewYear === maxYear && viewMonth > maxMonth) viewMonth = maxMonth;
+          renderCalendar(0);
+        });
+      });
+      popoverEl.querySelectorAll('.fcal-month-btn:not(:disabled)').forEach((btn) => {
+        btn.addEventListener('click', (e) => {
+          e.stopPropagation();
+          viewMonth = Number(btn.dataset.mo);
+          pickerView = 'days';
+          renderCalendar(1);
+        });
+      });
+      popoverEl.querySelector('#fcal-jump-today').addEventListener('click', (e) => {
+        e.stopPropagation();
+        const t = todayLocal();
+        hiddenInput.value = t;
+        if (displayEl) displayEl.textContent = formatDisplayDate(t);
+        closeCal();
+      });
+      return;
+    }
+
+    const firstDow = new Date(viewYear, viewMonth - 1, 1).getDay();
+    const daysInMonth = new Date(viewYear, viewMonth, 0).getDate();
+
+    const cells = [];
+    for (let i = 0; i < firstDow; i++) {
+      cells.push('<span class="fcal-empty"></span>');
+    }
+    for (let day = 1; day <= daysInMonth; day++) {
+      const iso = `${viewYear}-${String(viewMonth).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+      const isFuture = iso > maxDate;
+      const isSelected = iso === selectedIso;
+      const isToday = iso === today;
+      cells.push(`
+        <button
+          type="button"
+          class="fcal-day ${isSelected ? 'is-selected' : ''} ${isToday ? 'is-today' : ''}"
+          data-iso="${iso}"
+          ${isFuture ? 'disabled' : ''}
+        >${day}</button>
+      `);
+    }
+
+    const canGoNext = `${viewYear}-${String(viewMonth).padStart(2, '0')}` < maxDate.slice(0, 7);
+
+    popoverEl.innerHTML = `
+      <div class="fcal-head">
+        <button type="button" class="fcal-nav" id="fcal-prev" aria-label="Previous month">&lsaquo;</button>
+        <button type="button" class="fcal-month-switch" id="fcal-open-months" title="Jump to any month or year">
+          <span>${FULL_MONTHS[viewMonth - 1]} ${viewYear}</span>
+          <span class="fcal-caret">&#9662;</span>
+        </button>
+        <button type="button" class="fcal-nav" id="fcal-next" aria-label="Next month" ${canGoNext ? '' : 'disabled'}>&rsaquo;</button>
+      </div>
+      <div class="fcal-weekdays">
+        ${CAL_DAYS.map((d) => `<span>${d}</span>`).join('')}
+      </div>
+      <div class="fcal-grid" id="fcal-grid-body">
+        ${cells.join('')}
+      </div>
+      <div class="fcal-foot">
+        <button type="button" class="fcal-today-btn" id="fcal-jump-today">Jump to Today</button>
+      </div>
+    `;
+
+    const gridBody = popoverEl.querySelector('#fcal-grid-body');
+    if (gridBody && slideDir !== 0 && typeof gridBody.animate === 'function') {
+      gridBody.animate(
+        [
+          { opacity: 0, transform: `translateX(${slideDir * 22}px)` },
+          { opacity: 1, transform: 'translateX(0px)' }
+        ],
+        { duration: 220, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' }
+      );
+    }
+
+    popoverEl.querySelector('#fcal-open-months').addEventListener('click', (e) => {
+      e.stopPropagation();
+      pickerView = 'months';
+      renderCalendar(0);
+    });
+    popoverEl.querySelector('#fcal-prev').addEventListener('click', (e) => {
+      e.stopPropagation();
+      viewMonth -= 1;
+      if (viewMonth < 1) { viewMonth = 12; viewYear -= 1; }
+      renderCalendar(-1);
+    });
+    const nextBtn = popoverEl.querySelector('#fcal-next');
+    if (nextBtn) {
+      nextBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        if (!canGoNext) return;
+        viewMonth += 1;
+        if (viewMonth > 12) { viewMonth = 1; viewYear += 1; }
+        renderCalendar(1);
+      });
+    }
+    popoverEl.querySelector('#fcal-jump-today').addEventListener('click', (e) => {
+      e.stopPropagation();
+      const t = todayLocal();
+      hiddenInput.value = t;
+      if (displayEl) displayEl.textContent = formatDisplayDate(t);
+      const [ty, tm] = t.split('-').map(Number);
+      viewYear = ty;
+      viewMonth = tm;
+      closeCal();
+    });
+    popoverEl.querySelectorAll('.fcal-day:not(:disabled)').forEach((btn) => {
+      btn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        const iso = btn.dataset.iso;
+        hiddenInput.value = iso;
+        if (displayEl) displayEl.textContent = formatDisplayDate(iso);
+        if (typeof btn.animate === 'function') {
+          btn.animate([{ transform: 'scale(0.84)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180 });
+        }
+        closeCal();
+      });
+    });
+  }
+
+  function openCal() {
+    if (open) return;
+    open = true;
+    pickerView = 'days';
+    const cur = hiddenInput.value || todayLocal();
+    const [cy, cm] = cur.split('-').map(Number);
+    viewYear = cy;
+    viewMonth = cm;
+    popoverEl.style.display = 'block';
+    triggerBtn.setAttribute('aria-expanded', 'true');
+    renderCalendar(0);
+    animateEntrance(popoverEl, { y: -6, scale: 0.97, duration: 200 });
+  }
+
+  function closeCal() {
+    if (!open) return;
+    open = false;
+    popoverEl.style.display = 'none';
+    triggerBtn.setAttribute('aria-expanded', 'false');
+  }
+
+  triggerBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (open) closeCal();
+    else openCal();
+  });
+
+  const onOutside = (e) => {
+    if (!document.body.contains(popoverEl)) {
+      document.removeEventListener('click', onOutside);
+      return;
+    }
+    if (!popoverEl.contains(e.target) && !triggerBtn.contains(e.target)) {
+      closeCal();
+    }
+  };
+  document.addEventListener('click', onOutside);
+}
 
 function loadPresets() {
   try {
@@ -117,6 +454,67 @@ function formatCompactPhp(val) {
     return `₱${k % 1 === 0 ? k.toFixed(0) : k.toFixed(1)}k`;
   }
   return `₱${Math.round(n)}`;
+}
+
+const SHORT_CAT_LABELS = {
+  'Food - Wet': 'Wet Food',
+  'Food - Dry': 'Dry Food',
+  'Food - Treats': 'Treats',
+  'Potty Litter': 'Litter',
+  'Vet Care': 'Vet Care',
+  'Cleaning Supplies': 'Cleaning',
+  'Grooming Items': 'Grooming',
+  'Registration Papers': 'Papers',
+  'Buyer Freebies': 'Freebies',
+  'Refund': 'Refund',
+  'Other Expense': 'Other',
+  'Reservation Fee': 'Reservation',
+  'Full Payment': 'Full Pay',
+  'Installment': 'Installment',
+  'Other Income': 'Other'
+};
+
+function renderCategoryIcon(cat) {
+  switch (cat) {
+    case 'Food - Wet':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 13h16a7 7 0 0 1-7 7h-2a7 7 0 0 1-7-7Z" /><path d="M8 9c0-1.5 1-2.5 1-4" /><path d="M12 9c0-1.5 1-2.5 1-4" /><path d="M16 9c0-1.5 1-2.5 1-4" /></svg>`;
+    case 'Food - Dry':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 7h12l-1 13H7L6 7Z" /><path d="M8 7V5a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2" /><circle cx="12" cy="13.5" r="2" /></svg>`;
+    case 'Food - Treats':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M18 12c-2.5-3.5-6.5-4.5-10-2-1.5 1-2.5 2-4 2 1.5 0 2.5 1 4 2 3.5 2.5 7.5 1.5 10-2Z" /><path d="M18 12l3-3v6l-3-3Z" /><circle cx="10" cy="11.5" r=".7" fill="currentColor" /></svg>`;
+    case 'Potty Litter':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12h18l-2 7H5l-2-7Z" /><circle cx="9" cy="8" r="1" fill="currentColor" /><circle cx="13" cy="6.5" r="1" fill="currentColor" /><circle cx="16" cy="9" r="1" fill="currentColor" /></svg>`;
+    case 'Vet Care':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2" /><path d="M12 9v6" /><path d="M9 12h6" /></svg>`;
+    case 'Cleaning Supplies':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l1.6 4.4L18 9l-4.4 1.6L12 15l-1.6-4.4L6 9l4.4-1.6L12 3Z" /><path d="M18 16l.8 2.2L21 19l-2.2.8L18 22l-.8-2.2L15 19l2.2-.8L18 16Z" /></svg>`;
+    case 'Grooming Items':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="6" cy="7" r="2.5" /><circle cx="6" cy="17" r="2.5" /><path d="M20 5 8.2 15.2" /><path d="M14.5 14.5 20 19" /><path d="M8.2 8.8 12 12" /></svg>`;
+    case 'Registration Papers':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8Z" /><path d="M14 3v5h5" /><path d="M9 13h6" /><path d="M9 17h4" /></svg>`;
+    case 'Buyer Freebies':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="8" width="18" height="4" rx="1" /><path d="M12 8v13" /><path d="M19 12v7a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2v-7" /><path d="M7.5 8a2.5 2.5 0 0 1 0-5C10 3 12 8 12 8s2-5 4.5-5a2.5 2.5 0 0 1 0 5" /></svg>`;
+    case 'Refund':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10h11a5 5 0 1 1 0 10h-2" /><path d="m7 6-4 4 4 4" /></svg>`;
+    case 'Reservation Fee':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="m9 14 2 2 4-4" /></svg>`;
+    case 'Full Payment':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9" /><path d="m8.5 12.5 2.5 2.5 4.5-5" /></svg>`;
+    case 'Installment':
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="12" r="5" /><path d="M15 7a5 5 0 0 1 0 10" /></svg>`;
+    default:
+      return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3" /><circle cx="5" cy="12" r="1.5" /><circle cx="19" cy="12" r="1.5" /></svg>`;
+  }
+}
+
+function renderAllocIcon(mode) {
+  if (mode === 'Litter') {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 4l9 6.5" /><path d="M5 9.5V19h14V9.5" /><circle cx="12" cy="14" r="2" /></svg>`;
+  }
+  if (mode === 'Activity') {
+    return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="3" /><circle cx="16.5" cy="10" r="2.5" /><path d="M3.5 19a5.5 5.5 0 0 1 11 0" /><path d="M14.5 19a4.5 4.5 0 0 1 6-4.2" /></svg>`;
+  }
+  return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 12h6" /></svg>`;
 }
 
 function renderMethodIcon(method) {
@@ -299,9 +697,9 @@ function renderCashFlowSvg(buckets) {
           </g>
         `;
       }).join('')}
-      <rect x="0" y="6" width="12" height="12" fill="#2D6A4F" rx="1" />
+      <rect x="0" y="6" width="12" height="12" fill="#2D6A4F" rx="2" />
       <text x="18" y="17" font-size="13" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">Income</text>
-      <rect x="86" y="6" width="12" height="12" fill="#AE5932" rx="1" />
+      <rect x="86" y="6" width="12" height="12" fill="#AE5932" rx="2" />
       <text x="104" y="17" font-size="13" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">Expenses</text>
     </svg>
   `;
@@ -373,6 +771,7 @@ export async function renderOwnerFinances({ root }) {
   let cachedSummary = null;
   let cachedProf = null;
   let currentFilteredRows = [];
+  let lastRenderedBalance = null;
 
   async function loadAndRender() {
     const [summary, prof, txData, littersData, catsData] = await Promise.all([
@@ -436,7 +835,7 @@ export async function renderOwnerFinances({ root }) {
         <div class="editorial-verdict-row">
           <div>
             <div class="balance-label">Available Balance</div>
-            <div class="balance-figure ${bal < 0 ? 'negative' : ''}">${esc(formatPhp(bal))}</div>
+            <div id="fin-balance-fig" class="balance-figure ${bal < 0 ? 'negative' : ''}">${esc(formatPhp(bal))}</div>
             <div class="editorial-meta-line muted tabular">
               In <strong class="positive">${esc(formatPhp(totalIncome))}</strong> &middot; Out <strong class="negative">${esc(formatPhp(totalExpense))}</strong>
               <span class="meta-sep">|</span>
@@ -484,7 +883,7 @@ export async function renderOwnerFinances({ root }) {
             </div>
           </section>
 
-          <section style="padding:26px 0;">
+          <section class="recent-activity-band">
             <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
               <span class="spec-label">Recent Activity</span>
               <button type="button" class="btn-text-link" id="btn-jump-tx">View all ${cachedTransactions.length} transactions &rarr;</button>
@@ -1042,8 +1441,8 @@ export async function renderOwnerFinances({ root }) {
       const txType = isEdit ? editingTx.tx_type : entryType;
       const showPresetStrip = !isEdit && txType === 'Expense';
       const catsList = txType === 'Income' ? INCOME_CATS : EXPENSE_CATS;
-      const curCat = src.category && catsList.includes(src.category) ? src.category : catsList[0];
-      let curMode = src.grouping_mode || src.mode || (txType === 'Expense' && !isEdit && !draftPreset && !editingPresetObj && SHARED_ACTIVE_CATS.has(curCat) ? 'Activity' : 'None');
+      let selectedCategory = src.category && catsList.includes(src.category) ? src.category : catsList[0];
+      let curMode = src.grouping_mode || src.mode || (txType === 'Expense' && !isEdit && !draftPreset && !editingPresetObj && SHARED_ACTIVE_CATS.has(selectedCategory) ? 'Activity' : 'None');
       let selectedMethod = src.payment_method || '';
       const initialCatIds = isEdit
         ? (editingTx.allocations || []).map((a) => a.cat_id)
@@ -1111,42 +1510,71 @@ export async function renderOwnerFinances({ root }) {
                   <div id="amount-math-preview" class="muted tabular" style="font-size:12px;"></div>
                 </div>
 
-                <div class="field">
-                  <label for="tx-category">Category</label>
-                  <select id="tx-category">
-                    ${catsList.map((c) => `<option value="${esc(c)}" ${c === curCat ? 'selected' : ''}>${esc(c)}</option>`).join('')}
-                  </select>
-                </div>
-
                 ${!isEditingPreset ? `
                   <div class="field">
-                    <label for="tx-date">Date</label>
-                    <input type="date" id="tx-date" required max="${todayLocal()}" value="${isEdit ? esc(editingTx.tx_date) : (src.tx_date || todayLocal())}" />
+                    <label for="tx-date-trigger">Date</label>
+                    <div class="fcal-wrap">
+                      <input type="hidden" id="tx-date" value="${isEdit ? esc(editingTx.tx_date) : (src.tx_date || todayLocal())}" />
+                      <button type="button" id="tx-date-trigger" class="fcal-trigger" aria-expanded="false">
+                        <span id="tx-date-display" class="tabular">${esc(formatDisplayDate(isEdit ? editingTx.tx_date : (src.tx_date || todayLocal())))}</span>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4" /><path d="M8 2v4" /><path d="M3 10h18" /></svg>
+                      </button>
+                      <div id="tx-date-popover" class="fcal-popover" style="display:none;"></div>
+                    </div>
                   </div>
-                ` : ''}
+                ` : `
+                  <div class="field">
+                    <label for="tx-desc">Description</label>
+                    <input type="text" id="tx-desc" value="${src.description || src.desc ? esc(src.description || src.desc) : ''}" placeholder="Optional note (e.g., 24-pack wet pouches)" autocomplete="off" />
+                  </div>
+                `}
 
-                <div class="field">
-                  <label>Payment Method <span class="muted" style="font-weight:400;">(Optional)</span></label>
-                  <div class="pill-group" id="method-pills">
-                    ${PAYMENT_METHODS.map((m) => `
-                      <button type="button" class="pill-btn pill-with-icon ${selectedMethod === m ? 'active' : ''}" data-method="${esc(m)}">${renderMethodIcon(m)}<span>${esc(m)}</span></button>
+                <div class="field full">
+                  <label>Category</label>
+                  <div class="icon-opt-grid" id="category-icon-grid">
+                    ${catsList.map((c) => `
+                      <button type="button" class="icon-opt-btn ${c === selectedCategory ? 'active' : ''}" data-cat="${esc(c)}">
+                        <span class="icon-opt-circle">${renderCategoryIcon(c)}</span>
+                        <span class="icon-opt-label">${esc(SHORT_CAT_LABELS[c] || c)}</span>
+                      </button>
                     `).join('')}
                   </div>
                 </div>
 
-                <div class="field full">
-                  <label for="tx-desc">Description</label>
-                  <input type="text" id="tx-desc" value="${src.description || src.desc ? esc(src.description || src.desc) : ''}" placeholder="Optional note (e.g., 24-pack wet pouches)" autocomplete="off" />
+                <div class="field">
+                  <label>Payment Method <span class="muted" style="font-weight:400;">(Optional)</span></label>
+                  <div class="icon-opt-row" id="method-pills">
+                    ${PAYMENT_METHODS.map((m) => `
+                      <button type="button" class="icon-opt-btn ${selectedMethod === m ? 'active' : ''}" data-method="${esc(m)}">
+                        <span class="icon-opt-circle icon-opt-circle-sm">${renderMethodIcon(m)}</span>
+                        <span class="icon-opt-label">${esc(m === 'Bank Transfer' ? 'Bank' : m)}</span>
+                      </button>
+                    `).join('')}
+                  </div>
                 </div>
-              </div>
 
-              <div class="field" style="margin-top:16px;">
-                <label>Cost Allocation</label>
-                <div class="segmented-bar" id="mode-segmented">
-                  <button type="button" class="seg-btn ${curMode === 'None' ? 'active' : ''}" data-mode="None">General / Single</button>
-                  <button type="button" class="seg-btn ${curMode === 'Litter' ? 'active' : ''}" data-mode="Litter">Whole Litter (Split)</button>
-                  <button type="button" class="seg-btn ${curMode === 'Activity' ? 'active' : ''}" data-mode="Activity">Custom Cats (Split)</button>
+                <div class="field">
+                  <label>Cost Allocation</label>
+                  <div class="icon-opt-row" id="mode-segmented">
+                    ${[
+                      { mode: 'None', label: 'General' },
+                      { mode: 'Litter', label: 'Whole Litter' },
+                      { mode: 'Activity', label: 'Custom Cats' }
+                    ].map((opt) => `
+                      <button type="button" class="icon-opt-btn seg-btn-icon ${curMode === opt.mode ? 'active' : ''}" data-mode="${opt.mode}">
+                        <span class="icon-opt-circle icon-opt-circle-sm">${renderAllocIcon(opt.mode)}</span>
+                        <span class="icon-opt-label">${opt.label}</span>
+                      </button>
+                    `).join('')}
+                  </div>
                 </div>
+
+                ${!isEditingPreset ? `
+                  <div class="field full">
+                    <label for="tx-desc">Description</label>
+                    <input type="text" id="tx-desc" value="${src.description || src.desc ? esc(src.description || src.desc) : ''}" placeholder="Optional note (e.g., 24-pack wet pouches)" autocomplete="off" />
+                  </div>
+                ` : ''}
               </div>
 
               <div id="grouping-extra" style="margin-top:14px;"></div>
@@ -1199,12 +1627,26 @@ export async function renderOwnerFinances({ root }) {
 
             try {
               await apiFetch('/api/owner/finances/transactions', { method: 'POST', body: payload });
-              feedback = { ok: true, msg: `Logged preset "${p.label}" — ${formatPhp(payload.amount_php)}.` };
+              const splitNote = payload.grouping_mode === 'Activity' && payload.cat_ids?.length
+                ? `Split across ${payload.cat_ids.length} cats (${formatPhp(payload.amount_php / payload.cat_ids.length)} each)`
+                : (payload.grouping_mode === 'Litter' ? 'Split across litter' : '');
+              const prevBal = Number(cachedSummary?.current_balance_php || 0);
+              feedback = null;
               modalMode = null;
               editingPresetId = null;
               draftPreset = null;
               modalSuccessBanner = null;
               await loadAndRender();
+              showReceiptAnimation({
+                txType: 'Expense',
+                category: payload.category,
+                amountPhp: payload.amount_php,
+                description: payload.description,
+                txDate: payload.tx_date,
+                paymentMethod: payload.payment_method || 'Cash',
+                splitText: splitNote,
+                newBalance: prevBal - payload.amount_php
+              });
             } catch (err) {
               if (errEl) {
                 errEl.textContent = err.message;
@@ -1256,9 +1698,19 @@ export async function renderOwnerFinances({ root }) {
       const amountInput = document.getElementById('tx-amount');
       const mathPreviewEl = document.getElementById('amount-math-preview');
       const balancePreviewEl = document.getElementById('balance-after-preview');
-      const categorySelect = document.getElementById('tx-category');
       const dateInput = document.getElementById('tx-date');
       const extraEl = document.getElementById('grouping-extra');
+
+      const modalBoxEl = slot.querySelector('.modal-box');
+      animateEntrance(modalBoxEl, { y: 12, scale: 0.97, duration: 220 });
+
+      mountAnimatedCalendar({
+        triggerBtn: document.getElementById('tx-date-trigger'),
+        displayEl: document.getElementById('tx-date-display'),
+        hiddenInput: dateInput,
+        popoverEl: document.getElementById('tx-date-popover'),
+        maxIso: todayLocal()
+      });
 
       function updateAmountHints() {
         const raw = amountInput.value.trim();
@@ -1296,6 +1748,9 @@ export async function renderOwnerFinances({ root }) {
         if (Number.isFinite(val) && val > 0) {
           const next = Math.round(val * factor * 100) / 100;
           amountInput.value = String(next);
+          if (typeof amountInput.animate === 'function') {
+            amountInput.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.03)' }, { transform: 'scale(1)' }], { duration: 160 });
+          }
           updateAmountHints();
           amountInput.focus();
         } else {
@@ -1317,29 +1772,40 @@ export async function renderOwnerFinances({ root }) {
         }
       });
 
-      // Smart category -> allocation default for new expenses
-      if (!isEdit && txType === 'Expense') {
-        categorySelect.addEventListener('change', () => {
-          const cat = categorySelect.value;
-          const nextMode = SHARED_ACTIVE_CATS.has(cat) ? 'Activity' : 'None';
-          if (nextMode !== curMode) {
-            curMode = nextMode;
-            if (curMode === 'Activity' && selectedCatIds.size === 0) {
-              cachedCats.filter((c) => c.status !== 'Rehomed').forEach((c) => selectedCatIds.add(c.id));
+      // Circular iconized Category selector (+ smart category -> allocation default)
+      slot.querySelectorAll('#category-icon-grid .icon-opt-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          selectedCategory = btn.dataset.cat;
+          slot.querySelectorAll('#category-icon-grid .icon-opt-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          const circle = btn.querySelector('.icon-opt-circle');
+          if (circle && typeof circle.animate === 'function') {
+            circle.animate([{ transform: 'scale(0.88)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
+          }
+          if (!isEdit && txType === 'Expense') {
+            const nextMode = SHARED_ACTIVE_CATS.has(selectedCategory) ? 'Activity' : 'None';
+            if (nextMode !== curMode) {
+              curMode = nextMode;
+              if (curMode === 'Activity' && selectedCatIds.size === 0) {
+                cachedCats.filter((c) => c.status !== 'Rehomed').forEach((c) => selectedCatIds.add(c.id));
+              }
+              slot.querySelectorAll('#mode-segmented .seg-btn-icon').forEach((b) => b.classList.toggle('active', b.dataset.mode === curMode));
+              renderGroupingExtra();
             }
-            slot.querySelectorAll('#mode-segmented .seg-btn').forEach((b) => b.classList.toggle('active', b.dataset.mode === curMode));
-            renderGroupingExtra();
           }
         });
-      }
+      });
 
-      slot.querySelectorAll('#method-pills .pill-btn').forEach((btn) => {
+      slot.querySelectorAll('#method-pills .icon-opt-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           const m = btn.dataset.method;
           selectedMethod = selectedMethod === m ? '' : m;
-          slot.querySelectorAll('#method-pills .pill-btn').forEach((b) => {
+          slot.querySelectorAll('#method-pills .icon-opt-btn').forEach((b) => {
             b.classList.toggle('active', b.dataset.method === selectedMethod);
           });
+          const circle = btn.querySelector('.icon-opt-circle');
+          if (circle && typeof circle.animate === 'function') {
+            circle.animate([{ transform: 'scale(0.88)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180 });
+          }
         });
       });
 
@@ -1480,13 +1946,17 @@ export async function renderOwnerFinances({ root }) {
         }
       }
 
-      slot.querySelectorAll('#mode-segmented .seg-btn').forEach((btn) => {
+      slot.querySelectorAll('#mode-segmented .seg-btn-icon').forEach((btn) => {
         btn.addEventListener('click', () => {
           curMode = btn.dataset.mode;
           if (curMode === 'Activity' && selectedCatIds.size === 0) {
             cachedCats.filter((c) => c.status !== 'Rehomed').forEach((c) => selectedCatIds.add(c.id));
           }
-          slot.querySelectorAll('#mode-segmented .seg-btn').forEach((b) => b.classList.toggle('active', b === btn));
+          slot.querySelectorAll('#mode-segmented .seg-btn-icon').forEach((b) => b.classList.toggle('active', b === btn));
+          const circle = btn.querySelector('.icon-opt-circle');
+          if (circle && typeof circle.animate === 'function') {
+            circle.animate([{ transform: 'scale(0.88)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 180 });
+          }
           renderGroupingExtra();
         });
       });
@@ -1518,12 +1988,12 @@ export async function renderOwnerFinances({ root }) {
 
         // If creating or editing a preset, save to localStorage instead of logging a transaction
         if (isEditingPreset) {
-          const newLabel = (document.getElementById('edit-preset-label')?.value || '').trim() || categorySelect.value;
+          const newLabel = (document.getElementById('edit-preset-label')?.value || '').trim() || selectedCategory;
           const presetFields = {
             label: newLabel.slice(0, 28),
             tx_type: 'Expense',
             amount_php: parsedAmount,
-            category: categorySelect.value,
+            category: selectedCategory,
             payment_method: selectedMethod || '',
             desc: document.getElementById('tx-desc').value.trim(),
             mode: curMode,
@@ -1554,7 +2024,7 @@ export async function renderOwnerFinances({ root }) {
         const payload = {
           tx_type: txType,
           amount_php: parsedAmount,
-          category: categorySelect.value,
+          category: selectedCategory,
           payment_method: selectedMethod || '',
           tx_date: dateInput.value,
           description: document.getElementById('tx-desc').value.trim(),
@@ -1580,26 +2050,22 @@ export async function renderOwnerFinances({ root }) {
             feedback = { ok: true, msg: `Transaction #${editingTx.id} updated.` };
           } else {
             await apiFetch('/api/owner/finances/transactions', { method: 'POST', body: payload });
-            if (savePresetCb && savePresetCb.checked) {
-              const pName = (presetNameInput?.value || '').trim() || payload.description || payload.category;
-              const existing = loadPresets();
-              existing.push({
-                id: `custom-${Date.now()}`,
-                label: pName.slice(0, 28),
-                tx_type: 'Expense',
-                category: payload.category,
-                amount_php: payload.amount_php,
-                payment_method: selectedMethod || '',
-                mode: payload.grouping_mode,
-                desc: payload.description,
-                activity_label: payload.activity_label || '',
-                litter_id: payload.litter_id || null,
-                cat_id: payload.cat_id || null,
-                cat_ids: payload.cat_ids || null
-              });
-              savePresets(existing);
-            }
-            feedback = { ok: true, msg: `${txType} of ${formatPhp(payload.amount_php)} recorded.` };
+            const prevBal = Number(cachedSummary?.current_balance_php || 0);
+            const nextBal = payload.tx_type === 'Income' ? prevBal + payload.amount_php : prevBal - payload.amount_php;
+            const splitNote = payload.grouping_mode === 'Activity' && payload.cat_ids?.length
+              ? `Split across ${payload.cat_ids.length} cats (${formatPhp(payload.amount_php / payload.cat_ids.length)} each)`
+              : (payload.grouping_mode === 'Litter' ? 'Split equally across litter' : '');
+            feedback = null;
+            showReceiptAnimation({
+              txType: payload.tx_type,
+              category: payload.category,
+              amountPhp: payload.amount_php,
+              description: payload.description,
+              txDate: payload.tx_date,
+              paymentMethod: payload.payment_method || 'Cash',
+              splitText: splitNote,
+              newBalance: nextBal
+            });
           }
 
           if (keepOpen && !isEdit) {
@@ -1778,6 +2244,80 @@ export async function renderOwnerFinances({ root }) {
     }
 
     renderModal();
+
+    // Smooth WAAPI / rAF micro-animations (works even when OS reduced-motion overrides CSS @keyframes)
+    const balEl = document.getElementById('fin-balance-fig');
+    if (balEl) {
+      const fromBal = lastRenderedBalance !== null ? lastRenderedBalance : 0;
+      animateNumber(balEl, fromBal, bal, 460);
+      lastRenderedBalance = bal;
+    }
+
+    const activeSection = root.querySelector('.editorial-analytics-split, .kpi-strip, #ledger-tbody');
+    if (activeSection) {
+      animateEntrance(activeSection, { y: 10, duration: 260 });
+    }
+
+    // Animate Donut slices sweeping in + cross-highlight on legend hover
+    const donutSlices = [...root.querySelectorAll('.donut-slice')];
+    donutSlices.forEach((circle, idx) => {
+      const finalDash = circle.getAttribute('stroke-dasharray') || '';
+      const circ = Number(finalDash.split(' ')[1]) || 365;
+      if (typeof circle.animate === 'function') {
+        circle.animate(
+          [
+            { strokeDasharray: `0 ${circ}` },
+            { strokeDasharray: finalDash }
+          ],
+          { duration: 520, delay: idx * 70, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+    });
+
+    root.querySelectorAll('.donut-legend-row').forEach((row) => {
+      const cat = row.dataset.cat;
+      row.addEventListener('mouseenter', () => {
+        donutSlices.forEach((s) => {
+          s.style.opacity = s.dataset.cat === cat ? '1' : '0.35';
+          s.style.strokeWidth = s.dataset.cat === cat ? '24' : '20';
+        });
+      });
+      row.addEventListener('mouseleave', () => {
+        donutSlices.forEach((s) => {
+          s.style.opacity = '1';
+          s.style.strokeWidth = '20';
+        });
+      });
+    });
+
+    // Animate Cash Flow & Litter vertical/horizontal bars springing in
+    root.querySelectorAll('.svg-bar-v').forEach((bar, idx) => {
+      if (typeof bar.animate === 'function') {
+        bar.style.transformOrigin = 'bottom';
+        bar.style.transformBox = 'fill-box';
+        bar.animate(
+          [
+            { transform: 'scaleY(0)', opacity: 0.4 },
+            { transform: 'scaleY(1)', opacity: 1 }
+          ],
+          { duration: 420, delay: idx * 45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+    });
+
+    root.querySelectorAll('.svg-bar-h').forEach((bar, idx) => {
+      if (typeof bar.animate === 'function') {
+        bar.style.transformOrigin = 'left';
+        bar.style.transformBox = 'fill-box';
+        bar.animate(
+          [
+            { transform: 'scaleX(0)', opacity: 0.4 },
+            { transform: 'scaleX(1)', opacity: 1 }
+          ],
+          { duration: 420, delay: idx * 45, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'both' }
+        );
+      }
+    });
   }
 
   await loadAndRender();

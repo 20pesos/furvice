@@ -10,22 +10,227 @@ const STATUS_FILTERS = [
   { key: 'all', label: 'All' }
 ];
 
+const HERO_CATS = [
+  { src: '/assets/hero-cats/whimsy-wave.jpg', breed: 'Domestic Shorthair', ratio: 'wide', cutout: false },
+  { src: '/assets/hero-cats/maine-coon.jpg', breed: 'Maine Coon', ratio: 'square', cutout: true },
+  { src: '/assets/hero-cats/whimsy-basket.jpg', breed: 'Himalayan', ratio: 'wide', cutout: false },
+  { src: '/assets/hero-cats/tuxedo.jpg', breed: 'Tuxedo', ratio: 'tall', cutout: true },
+  { src: '/assets/hero-cats/whimsy-reach.jpg', breed: 'Lynx Point Siamese', ratio: 'tall', cutout: false },
+  { src: '/assets/hero-cats/sphynx.jpg', breed: 'Sphynx', ratio: 'square', cutout: true },
+  { src: '/assets/hero-cats/scottish-fold.jpg', breed: 'Scottish Fold', ratio: 'tall', cutout: false },
+  { src: '/assets/hero-cats/munchkin.jpg', breed: 'Munchkin', ratio: 'wide', cutout: false },
+  { src: '/assets/hero-cats/russian-blue.jpg', breed: 'Russian Blue', ratio: 'tall', cutout: true },
+  { src: '/assets/hero-cats/tabby.jpg', breed: 'Orange Tabby', ratio: 'wide', cutout: false },
+  { src: '/assets/hero-cats/british-shorthair.jpg', breed: 'British Shorthair', ratio: 'tall', cutout: false },
+  { src: '/assets/hero-cats/ragdoll.jpg', breed: 'Ragdoll', ratio: 'square', cutout: false },
+  { src: '/assets/hero-cats/bengal.jpg', breed: 'Bengal', ratio: 'tall', cutout: false },
+  { src: '/assets/hero-cats/persian.jpg', breed: 'Persian', ratio: 'wide', cutout: false },
+  { src: '/assets/hero-cats/siamese.jpg', breed: 'Siamese', ratio: 'tall', cutout: false },
+  { src: '/assets/hero-cats/abyssinian.jpg', breed: 'Abyssinian', ratio: 'wide', cutout: false },
+  { src: '/assets/hero-cats/calico.jpg', breed: 'Calico', ratio: 'square', cutout: false },
+  { src: '/assets/hero-cats/whimsy-box.jpg', breed: 'Tabby Kitten', ratio: 'wide', cutout: false }
+];
+
+// 18 unique real cat photos distributed across 8 thinner columns (zero adjacent repeats)
+const HERO_COLUMNS = [
+  { dir: -1, speed: 24, items: [0, 1, 9, 13] },
+  { dir: 1, speed: 20, items: [2, 3, 11, 16] },
+  { dir: -1, speed: 26, items: [4, 5, 17, 14] },
+  { dir: 1, speed: 22, items: [6, 8, 7, 15] },
+  { dir: -1, speed: 25, items: [10, 12, 0, 1] },
+  { dir: 1, speed: 21, items: [13, 17, 4, 9] },
+  { dir: -1, speed: 23, items: [14, 7, 3, 11] },
+  { dir: 1, speed: 19, items: [15, 2, 5, 6] }
+];
+
+const HERO_FEATURES = [
+  { id: 'expenses', label: 'Track expenses', prompt: 'Log shared food, litter, and vet bills in 1 click', sub: 'Split wet food, litter, and vet costs across active cats automatically — no spreadsheets.' },
+  { id: 'roi', label: 'Per-litter profit', prompt: 'See exact net profit & ROI for every litter', sub: 'Combine direct rearing costs and shared splits to know your true margin per kitten.' },
+  { id: 'roster', label: 'Kitten roster', prompt: 'Manage breeds, litters, and release readiness', sub: 'Track birth dates, 90-day handover holds, private pricing, and lineage in one clean roster.' },
+  { id: 'health', label: 'Health schedules', prompt: 'Stay ahead of vaccines, deworming & vet visits', sub: 'Log every 4-in-1 booster and deworming dose with automatic next-due reminders.' },
+  { id: 'cards', label: 'Shareable cards', prompt: 'Send branded private kitten cards on Messenger', sub: 'Share a clean digital kitten passport by link — zero buyer login, zero private prices exposed.' }
+];
+
+let activeWallRaf = null;
+let activeWallCleanup = null;
+
 export function renderPrivateLanding({ root }) {
+  if (activeWallRaf) {
+    window.cancelAnimationFrame(activeWallRaf);
+    activeWallRaf = null;
+  }
+  if (activeWallCleanup) {
+    activeWallCleanup();
+    activeWallCleanup = null;
+  }
+
+  const renderCard = (idx) => {
+    const c = HERO_CATS[idx];
+    return `
+      <figure class="cat-wall-tile cat-tile-${c.ratio} ${c.cutout ? 'cat-tile-cutout' : ''}">
+        <img src="${c.src}" alt="${esc(c.breed)} cat" loading="eager" />
+        <figcaption class="cat-tile-caption">${esc(c.breed)}</figcaption>
+      </figure>
+    `;
+  };
+
   root.innerHTML = `
-    <section class="editorial-hero">
-      <div class="container">
-        <h1>Hannya Cattery</h1>
-        <p class="hero-lead">
-          Individual kitten profiles are shared privately by link when you inquire with our co-owners.
-          No buyer account is needed to open a shared kitten card or review our handover policies.
-        </p>
-        <div class="hero-actions">
-          <a href="/terms" data-link="/terms" class="btn btn-primary">Meetup &amp; Delivery Terms</a>
-          <a href="/login" data-link="/login" class="btn btn-outline">Owner Sign-In</a>
+    <section class="cat-wall-stage" id="cat-wall-stage">
+      <div class="cat-wall-viewport">
+        <div class="cat-wall-grid" id="cat-wall-grid" aria-hidden="true">
+          ${HERO_COLUMNS.map((col, colIdx) => {
+            const cardsHtml = col.items.map(renderCard).join('');
+            return `
+              <div class="cat-wall-col cat-col-${colIdx}">
+                <div class="cat-wall-track" data-dir="${col.dir}" data-speed="${col.speed}">
+                  <div class="cat-wall-set">${cardsHtml}</div>
+                  <div class="cat-wall-set" aria-hidden="true">${cardsHtml}</div>
+                </div>
+              </div>
+            `;
+          }).join('')}
         </div>
+      </div>
+
+      <div class="cat-wall-frost-halo" aria-hidden="true"></div>
+
+      <header class="cat-wall-header">
+        <div class="cat-wall-header-inner">
+          <a href="/" data-link="/" class="cat-wall-brand" aria-label="Furvice Home">
+            <img src="/assets/logo-mark.png" alt="Furvice logo" class="cat-wall-brand-mark" />
+            <span class="cat-wall-brand-word">Furvice</span>
+          </a>
+          <nav class="cat-wall-header-nav">
+            <a href="/terms" data-link="/terms" class="nav-link">Meetup &amp; Delivery Terms</a>
+            <a href="/login" data-link="/login" class="btn btn-primary btn-sm">Owner Sign-In</a>
+          </nav>
+        </div>
+      </header>
+
+      <div class="cat-wall-center">
+        <div class="cat-hero-card">
+          <div class="cat-hero-roof" aria-hidden="true">
+            <svg viewBox="0 0 420 74" fill="none" xmlns="http://www.w3.org/2000/svg">
+              <path d="M12 64 L194 12 Q210 7 226 12 L408 64" stroke="#AE5932" stroke-width="5.5" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="M306 34 V14 H322 V39" stroke="#AE5932" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </div>
+          <h1 class="cat-hero-title">Run your cattery<br/>with peace of mind.</h1>
+          <p class="cat-hero-sub">
+            Manage kitten profiles, health schedules, shared expenses, and per-litter profit — all in one platform built for boutique breeders.
+          </p>
+
+          <div class="cat-hero-cta-row">
+            <a href="/login" data-link="/login" class="btn btn-primary cat-hero-btn-primary">Owner Sign-In &rarr;</a>
+            <a href="/terms" data-link="/terms" class="btn btn-outline cat-hero-btn-secondary">Meetup &amp; Delivery Terms</a>
+          </div>
+
+          <div class="cat-hero-highlights">
+            <span>Shared Expense Splits</span>
+            <span class="cat-hero-dot">&middot;</span>
+            <span>Per-Litter Profit</span>
+            <span class="cat-hero-dot">&middot;</span>
+            <span>Private Kitten Cards</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="cat-wall-bottom-left">
+        <button type="button" id="btn-toggle-wall-motion" class="cat-wall-mini-pill" aria-pressed="false">
+          <span id="wall-motion-icon" aria-hidden="true">&#10074;&#10074;</span>
+          <span id="wall-motion-label">Pause motion</span>
+        </button>
       </div>
     </section>
   `;
+
+  const stageEl = document.getElementById('cat-wall-stage');
+  const gridEl = document.getElementById('cat-wall-grid');
+  const toggleBtn = document.getElementById('btn-toggle-wall-motion');
+  const iconEl = document.getElementById('wall-motion-icon');
+  const labelEl = document.getElementById('wall-motion-label');
+
+  const tracks = [...stageEl.querySelectorAll('.cat-wall-track')].map((el) => ({
+    el,
+    firstSet: el.querySelector('.cat-wall-set'),
+    dir: Number(el.dataset.dir) || -1,
+    speed: Number(el.dataset.speed) || 24,
+    offset: 0,
+    initialized: false
+  }));
+
+  let isPaused = false;
+  let lastTs = 0;
+
+  let targetX = 0;
+  let targetY = 0;
+  let curX = 0;
+  let curY = 0;
+
+  const onMouseMove = (e) => {
+    targetX = (e.clientX / window.innerWidth - 0.5) * 2;
+    targetY = (e.clientY / window.innerHeight - 0.5) * 2;
+  };
+  const onMouseLeave = () => {
+    targetX = 0;
+    targetY = 0;
+  };
+  window.addEventListener('mousemove', onMouseMove, { passive: true });
+  document.addEventListener('mouseleave', onMouseLeave);
+  activeWallCleanup = () => {
+    window.removeEventListener('mousemove', onMouseMove);
+    document.removeEventListener('mouseleave', onMouseLeave);
+  };
+
+  function step(ts) {
+    if (!document.body.contains(stageEl)) {
+      if (activeWallCleanup) {
+        activeWallCleanup();
+        activeWallCleanup = null;
+      }
+      activeWallRaf = null;
+      return;
+    }
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
+
+    curX += (targetX - curX) * 0.05;
+    curY += (targetY - curY) * 0.05;
+    if (gridEl) {
+      const panX = (-curX * 32).toFixed(2);
+      const panY = (-curY * 20).toFixed(2);
+      gridEl.style.transform = `translate3d(${panX}px, ${panY}px, 0)`;
+    }
+
+    for (const t of tracks) {
+      const setH = t.firstSet ? t.firstSet.offsetHeight : 0;
+      if (setH <= 0) continue;
+      if (!t.initialized) {
+        t.offset = t.dir > 0 ? -setH : 0;
+        t.initialized = true;
+      }
+      if (!isPaused) {
+        t.offset += t.dir * t.speed * dt;
+        if (t.dir < 0 && t.offset <= -setH) t.offset += setH;
+        if (t.dir > 0 && t.offset >= 0) t.offset -= setH;
+      }
+      t.el.style.transform = `translate3d(0, ${t.offset.toFixed(2)}px, 0)`;
+    }
+
+    activeWallRaf = window.requestAnimationFrame(step);
+  }
+
+  activeWallRaf = window.requestAnimationFrame(step);
+
+  if (toggleBtn && stageEl) {
+    toggleBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      stageEl.classList.toggle('is-paused', isPaused);
+      toggleBtn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+      if (iconEl) iconEl.innerHTML = isPaused ? '&#9654;' : '&#10074;&#10074;';
+      if (labelEl) labelEl.textContent = isPaused ? 'Resume motion' : 'Pause motion';
+    });
+  }
 }
 
 export async function renderPublicCatalog({ root, navigate }) {
