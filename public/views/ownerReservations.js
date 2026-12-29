@@ -9,12 +9,14 @@ const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const TIME_SLOTS = ['9:00 AM', '10:00 AM', '11:00 AM', '1:00 PM', '2:00 PM', '3:00 PM', '4:00 PM'];
 
 const ICONS = {
+  paw: '<svg viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/></svg>',
+  arrow: '<svg viewBox="0 0 24 12" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M1.5 6h20"/><path d="m16.5 1.5 5 4.5-5 4.5"/></svg>',
   cat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/><path d="M8 14v.5"/><path d="M16 14v.5"/><path d="M11.25 16.25h1.5L12 17l-.75-.75Z"/></svg>',
   clock: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><polyline points="12 6 12 12 16 14"/></svg>',
   calendar: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="18" rx="2"/><line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/><line x1="3" y1="10" x2="21" y2="10"/></svg>',
   pin: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 10c0 6-8 12-8 12s-8-6-8-12a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="3"/></svg>',
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
-  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>',
+  chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
   phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
   bank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
@@ -22,7 +24,7 @@ const ICONS = {
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
-  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 7v6h6"/><path d="M21 17a9 9 0 0 0-9-9 9 9 0 0 0-6 2.3L3 13"/></svg>',
+  undo: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></svg>',
   search: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/></svg>',
   chevDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
 };
@@ -31,6 +33,13 @@ function methodIcon(method) {
   if (method === 'GCash') return ICONS.phone;
   if (method === 'Bank Transfer') return ICONS.bank;
   return ICONS.cash;
+}
+
+// Illustrated stand-in, shown only when a cat has no uploaded photo
+function catPortraitSrc(breedName) {
+  return /scottish fold/i.test(breedName || '')
+    ? '/assets/illustrations/cat-portrait-fold.svg'
+    : '/assets/illustrations/cat-portrait.svg';
 }
 
 function parseIso(iso) {
@@ -525,8 +534,6 @@ export async function renderOwnerReservations({ root, state }) {
       return `<p class="muted" style="padding:28px 0;">No active confirmed reservations yet. Use <strong>Book &amp; Schedule</strong> to reserve a kitten.</p>`;
     }
 
-    const pawSvg = `<svg width="12" height="12" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="11" cy="4" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="20" cy="16" r="2.2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>`;
-
     return `
       <section class="res-active-stack">
         ${activeReservations.map((r) => {
@@ -542,23 +549,26 @@ export async function renderOwnerReservations({ root, state }) {
             <div class="res-active-bundle">
               <!-- Main Floating Showcase Card -->
               <article class="res-showcase-card">
+                <img class="res-card-vine is-top-left" src="/assets/illustrations/vine-top-left.svg" alt="" aria-hidden="true" />
+                <img class="res-card-vine is-bottom-right" src="/assets/illustrations/vine-bottom-right.svg" alt="" aria-hidden="true" />
+                <img class="res-card-cat" src="/assets/illustrations/sleeping-cat.svg" alt="" aria-hidden="true" />
                 <div class="res-showcase-top">
                   <div class="res-showcase-identity">
                     <div class="res-cat-avatar-lg">
                       ${photoSrc
                         ? `<img src="${esc(photoSrc)}" alt="${esc(r.cat_name)}" />`
-                        : `<span class="res-cat-avatar-fallback">${ICONS.cat}</span>`}
+                        : `<img src="${catPortraitSrc(r.breed_name)}" alt="" />`}
                     </div>
                     <div class="res-showcase-titles">
                       <div class="res-showcase-badges">
-                        <span class="res-badge-confirmed">${pawSvg} Confirmed</span>
+                        <span class="res-badge-confirmed">${ICONS.paw} Confirmed</span>
                         <span class="res-badge-pill">${esc(r.breed_name)}</span>
                         <span class="res-badge-pill tabular">${esc(r.cat_code)}</span>
                         ${!r.release_ready
                           ? `<span class="res-badge-pill is-warn">Under ${minDays}d (${r.cat_age_days}d)</span>`
                           : `<span class="res-badge-pill">Age Ready</span>`}
                       </div>
-                      <h3 class="res-showcase-heading">${esc(r.cat_name)} <span class="res-arrow">&rarr;</span> ${esc(r.buyer_name)}</h3>
+                      <h3 class="res-showcase-heading">${esc(r.cat_name)} <span class="res-arrow">${ICONS.arrow}</span> ${esc(r.buyer_name)}</h3>
                     </div>
                   </div>
 
@@ -571,7 +581,7 @@ export async function renderOwnerReservations({ root, state }) {
                       <div class="res-paw-track">
                         <div class="res-progress-fill res-paw-fill" style="width:${pctPaid}%;"></div>
                       </div>
-                      <span class="res-paw-dot" style="left:${pctPaid}%;">${pawSvg}</span>
+                      <span class="res-paw-dot" style="left:${pctPaid}%;">${ICONS.paw}</span>
                     </div>
                     <div class="res-bal-sub tabular">
                       ${esc(formatPhp(r.verified_paid_php))} / ${esc(formatPhp(r.agreed_price_php))} verified${r.pending_paid_php > 0 ? ` &middot; ${esc(formatPhp(r.pending_paid_php))} pending` : ''}
@@ -629,7 +639,7 @@ export async function renderOwnerReservations({ root, state }) {
                         ${p.is_void
                           ? '<span class="res-badge-pill">Voided</span>'
                           : p.verified
-                            ? '<span class="res-pay-verified-pill">✓ Verified</span>'
+                            ? `<span class="res-pay-verified-pill">${ICONS.check} Verified</span>`
                             : '<span class="res-pay-status pending">Pending</span>'}
                       </div>
                       <div class="res-pay-right">
@@ -761,23 +771,23 @@ export async function renderOwnerReservations({ root, state }) {
     const totalCollectible = activeReservations.reduce((acc, r) => acc + Number(r.remaining_balance_php || 0), 0);
 
     root.innerHTML = `
-      <div class="container section-compact">
+      <div class="container section-compact res-page">
         ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
 
         <div class="res-verdict-row">
           <div>
             <div class="res-collectible-kicker">
-              <svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="11" cy="4" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="20" cy="16" r="2.2"/><path d="M9 10a5 5 0 0 1 5 5v3.5a3.5 3.5 0 0 1-6.84 1.045Q6.52 17.48 4.46 16.84A3.5 3.5 0 0 1 5.5 10Z"/></svg>
+              ${ICONS.paw}
               <span>Collectible Balance</span>
             </div>
-            <h1 id="res-collectible-headline" class="tabular" data-target-php="${totalCollectible}" style="font-size:40px; line-height:1.08; margin:0;">${esc(formatPhp(totalCollectible))}</h1>
+            <h1 id="res-collectible-headline" class="tabular" data-target-php="${totalCollectible}">${esc(formatPhp(totalCollectible))}</h1>
             <div class="res-verdict-pill-row">
-              <span class="res-stat-pill">${ICONS.cat} Active <strong>${activeReservations.length}</strong></span>
-              <span class="res-stat-pill">${ICONS.check} Available Kittens <strong>${availCats.length}</strong></span>
-              <span class="res-stat-pill">${ICONS.calendar} Completed &amp; Past <strong>${pastReservations.length}</strong></span>
+              <span class="res-stat-pill">${ICONS.paw} Active <strong>${activeReservations.length}</strong></span>
+              <span class="res-stat-pill">${ICONS.cat} Available Kittens <strong>${availCats.length}</strong></span>
+              <span class="res-stat-pill">${ICONS.check} Completed &amp; Past <strong>${pastReservations.length}</strong></span>
             </div>
           </div>
-          <button type="button" id="btn-jump-book" class="btn btn-primary">+ New Reservation</button>
+          <button type="button" id="btn-jump-book" class="btn btn-primary res-new-btn">${ICONS.plus}<span>New Reservation</span></button>
         </div>
 
         <div class="res-subtabs">
