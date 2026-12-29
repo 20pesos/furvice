@@ -1,4 +1,5 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { catIconSrc } from '../catIcons.js';
 import {
   closeFloatingCalculator,
   mountFloatingCalculator,
@@ -617,7 +618,7 @@ const ICO = {
   down: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2 10 10M10 3.8V10H3.8"/></svg>',
   arrow: '<svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6h12M8.5 1.5 13 6l-4.5 4.5"/></svg>',
   sparkle: '<svg width="14" height="15" viewBox="0 0 14 15" fill="currentColor" aria-hidden="true"><path d="M9 3.2Q9.7 8 13.2 9 9.7 10 9 14.8 8.3 10 4.8 9 8.3 8 9 3.2Z"/><path d="M3 .4Q3.4 2.8 5.2 3.3 3.4 3.8 3 6.2 2.6 3.8.8 3.3 2.6 2.8 3 .4Z" opacity=".75"/></svg>',
-  seal: '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="#CB9549" d="m12 .8 2.7 2 3.3-.4 1.3 3.1 3.1 1.3-.4 3.3 2 2.7-2 2.7.4 3.3-3.1 1.3-1.3 3.1-3.3-.4-2.7 2-2.7-2-3.3.4-1.3-3.1-3.1-1.3.4-3.3-2-2.7 2-2.7-.4-3.3 3.1-1.3L6 2.4l3.3.4z"/><path d="m8 12.2 2.8 2.8 5.2-5.6" fill="none" stroke="#FFF9EC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  seal: '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="#587B64" d="m12 .8 2.7 2 3.3-.4 1.3 3.1 3.1 1.3-.4 3.3 2 2.7-2 2.7.4 3.3-3.1 1.3-1.3 3.1-3.3-.4-2.7 2-2.7-2-3.3.4-1.3-3.1-3.1-1.3.4-3.3-2-2.7 2-2.7-.4-3.3 3.1-1.3L6 2.4l3.3.4z"/><path d="m8 12.2 2.8 2.8 5.2-5.6" fill="none" stroke="#FFF9EC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
   catface: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#D9A05B" d="M3.2 2.6C3.2 1.3 4.6.8 5.5 1.7L8.7 4.7h6.6l3.2-3c.9-.9 2.3-.4 2.3.9v7.6c1 1.3 1.5 2.9 1.5 4.6 0 5-4.2 7.7-10.3 7.7S1.7 19.8 1.7 14.8c0-1.7.5-3.3 1.5-4.6z"/><g fill="#7A4E22"><ellipse cx="7.9" cy="13" rx="1.5" ry="1.9"/><ellipse cx="16.1" cy="13" rx="1.5" ry="1.9"/><ellipse cx="12" cy="16.8" rx="1.5" ry="1"/></g></svg>',
   goldcat: '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path fill="#F9D574" stroke="#D6A24A" stroke-width=".7" d="M1.2 1.6C1.2.7 2 .4 2.7.9l3.4 2.5h5.8L15.3.9c.7-.5 1.5-.2 1.5.7v6.2c.5 1 .8 2 .8 3.1 0 4.2-3.6 6.3-8.6 6.3S.4 15.1.4 10.9c0-1.1.3-2.1.8-3.1z"/><path fill="#B98434" d="M1.8 1.9 5.4 4.4 1.9 6.7ZM16.2 1.9 12.6 4.4l3.5 2.3Z"/><g fill="#8A6018"><ellipse cx="5.5" cy="10.2" rx="1.2" ry="1.6"/><ellipse cx="12.5" cy="10.2" rx="1.2" ry="1.6"/></g><path fill="#B07A34" d="M7.9 12.7h2.2L9 13.9Z"/><path fill="none" stroke="#B07A34" stroke-width=".8" stroke-linecap="round" d="M7 14.7c.8.7 1.5.5 2-.3.5.8 1.2 1 2 .3"/></svg>',
   goldstars: '<svg width="16" height="17" viewBox="0 0 16 17" fill="#EBCF77" aria-hidden="true"><path d="M10.2 2.2Q10.9 8.3 15.6 9.3 10.9 10.3 10.2 16.3 9.5 10.3 4.8 9.3 9.5 8.3 10.2 2.2Z"/><path d="M2.7.7Q3 3.4 5.2 3.9 3 4.4 2.7 7.1 2.4 4.4.2 3.9 2.4 3.4 2.7.7Z" opacity=".8"/><path d="M4 11.3Q4.2 12.9 5.6 13.2 4.2 13.5 4 15.1 3.8 13.5 2.4 13.2 3.8 12.9 4 11.3Z" opacity=".7"/></svg>',
@@ -761,8 +762,10 @@ function renderCashFlowSvg(buckets) {
   `;
 }
 
-// Each litter keeps the same cat drawing wherever it appears, whatever the sort order
+// The icon the owner chose, or a stand-in drawing that stays the same whatever the sort order
 function litterFace(litter, litters) {
+  const icon = catIconSrc(litter.icon);
+  if (icon) return icon;
   const ids = litters.map((l) => Number(l.litter_id ?? l.id)).sort((a, b) => a - b);
   const isFold = ids.indexOf(Number(litter.litter_id ?? litter.id)) % 2 === 0;
   return `/assets/illustrations/litter-cat-${isFold ? 'fold' : 'grey'}.svg`;

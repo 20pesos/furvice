@@ -706,3 +706,29 @@ test('6. Undo & Edit recovery: reservation edit, undo handover, undo void, healt
   const delTempLitter = await api('DELETE', `/api/owner/litters/${tempLitter.data.litter.id}`, { cookie: hannahCookie });
   assert.equal(delTempLitter.status, 200);
 });
+
+test('7. Optional cat and litter icons save, clear, and reject unknown values', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const breedId = (await api('GET', '/api/owner/cats', { cookie })).data.cats[0].breed_id;
+  const litterBody = { litter_name: 'Icon Litter', litter_date: todayIso(), parent_breeds: 'Munchkin' };
+  const catBody = { name: 'Icon Cat', breed_id: breedId, birth_date: addDaysIso(todayIso(), -20), vaccination_summary: 'Pending' };
+
+  for (const [kind, base, body] of [['litter', '/api/owner/litters', litterBody], ['cat', '/api/owner/cats', catBody]]) {
+    const bad = await api('POST', base, { cookie, body: { ...body, icon: '../logo' } });
+    assert.equal(bad.status, 400);
+
+    const made = await api('POST', base, { cookie, body: { ...body, icon: 'calico' } });
+    assert.equal(made.status, 201);
+    assert.equal(made.data[kind].icon, 'calico');
+    const url = `${base}/${made.data[kind].id}`;
+
+    // Leaving the icon out of an update keeps it
+    const kept = await api('PATCH', url, { cookie, body: {} });
+    assert.equal(kept.data[kind].icon, 'calico');
+    assert.equal((await api('PATCH', url, { cookie, body: { icon: 'dog' } })).status, 400);
+    const cleared = await api('PATCH', url, { cookie, body: { icon: '' } });
+    assert.equal(cleared.data[kind].icon, '');
+
+    assert.equal((await api('DELETE', url, { cookie })).status, 200);
+  }
+});

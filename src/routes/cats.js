@@ -4,6 +4,7 @@ import path from 'node:path';
 import { requireOwner } from '../auth.js';
 import { logAudit } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
+import { isCatIcon } from '../../public/catIcons.js';
 import {
   VALID_CAT_STATUSES,
   VALID_HEALTH_LOG_TYPES,
@@ -143,6 +144,11 @@ export function registerCatRoutes(router) {
       return sendError(ctx.res, 400, 'Sex must be Male, Female, or blank.');
     }
 
+    const icon = cleanText(body.icon, 40);
+    if (icon && !isCatIcon(icon)) {
+      return sendError(ctx.res, 400, 'Choose an icon from the list, or no icon.');
+    }
+
     const catCode = generateUniqueCatCode(ctx.db);
     const placeholderLabel = cleanText(body.placeholder_label, 140) || `Photo Placeholder — ${name} (${breed.name})`;
     const now = new Date().toISOString();
@@ -152,8 +158,8 @@ export function registerCatRoutes(router) {
         cat_code, owner_id, litter_id, name, breed_id, color, sex, birth_date, status,
         mother_id, father_id, mother_label, father_label, pedigree_info, personality,
         vaccination_summary, deworming_summary, diet, registration_papers, medical_notes,
-        price_php, photo_path, placeholder_label, created_at, updated_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?)
+        price_php, photo_path, placeholder_label, icon, created_at, updated_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, ?, ?, ?, ?)
     `).run(
       catCode,
       ctx.user.id,
@@ -177,6 +183,7 @@ export function registerCatRoutes(router) {
       cleanText(body.medical_notes, 600),
       pricePhp,
       placeholderLabel,
+      icon,
       now,
       now
     );
@@ -289,6 +296,11 @@ export function registerCatRoutes(router) {
       return sendError(ctx.res, 400, 'Sex must be Male, Female, or blank.');
     }
 
+    const nextIcon = body.icon !== undefined ? cleanText(body.icon, 40) : existing.icon;
+    if (nextIcon && !isCatIcon(nextIcon)) {
+      return sendError(ctx.res, 400, 'Choose an icon from the list, or no icon.');
+    }
+
     let nextPrice = existing.price_php;
     if (body.price_php !== undefined) {
       if (body.price_php === null || body.price_php === '') {
@@ -312,7 +324,7 @@ export function registerCatRoutes(router) {
         mother_id = ?, father_id = ?, mother_label = ?, father_label = ?,
         pedigree_info = ?, personality = ?, vaccination_summary = ?, deworming_summary = ?,
         diet = ?, registration_papers = ?, medical_notes = ?, price_php = ?,
-        placeholder_label = ?, updated_at = ?
+        placeholder_label = ?, icon = ?, updated_at = ?
       WHERE id = ? AND owner_id = ?
     `).run(
       nextLitterId,
@@ -335,6 +347,7 @@ export function registerCatRoutes(router) {
       body.medical_notes !== undefined ? cleanText(body.medical_notes, 600) : existing.medical_notes,
       nextPrice,
       body.placeholder_label !== undefined ? (cleanText(body.placeholder_label, 140) || `Photo Placeholder — ${nextName} (${breed.name})`) : existing.placeholder_label,
+      nextIcon,
       now,
       id,
       ctx.user.id

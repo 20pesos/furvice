@@ -1,4 +1,5 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { catIconSrc, catThumb } from '../catIcons.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 
 const MONTH_NAMES = [
@@ -269,7 +270,7 @@ export async function renderOwnerReservations({ root, state }) {
         <section class="res-booker-left res-book-panel">
           <div class="res-eyebrow">${reschedulingRes ? 'Reschedule Handover' : 'Reservation Details &amp; Buyer'}</div>
           <div class="res-book-identity">
-            ${selectedCat ? `<img class="res-book-avatar" src="${esc(selectedCat.photo_path || '/assets/illustrations/cat-portrait-booking.svg')}" alt="" />` : ''}
+            ${selectedCat ? `<img class="res-book-avatar" src="${esc(selectedCat.photo_path || catIconSrc(selectedCat.icon) || '/assets/illustrations/cat-portrait-booking.svg')}" alt="" />` : ''}
             <div class="res-book-identity-text">
               <div class="res-left-title-row">
                 <h2 class="res-left-title">
@@ -305,7 +306,7 @@ export async function renderOwnerReservations({ root, state }) {
                           .map((c) => `
                             <button type="button" class="res-picker-option ${c.id === booker.catId ? 'active' : ''}" data-cat-id="${c.id}">
                               <span class="res-picker-thumb">
-                                ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : esc(c.name.charAt(0).toUpperCase())}
+                                ${catThumb(c)}
                               </span>
                               <span class="res-picker-info">
                                 <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
@@ -538,7 +539,7 @@ export async function renderOwnerReservations({ root, state }) {
                     <div class="res-cat-avatar-lg">
                       ${photoSrc
                         ? `<img src="${esc(photoSrc)}" alt="${esc(r.cat_name)}" />`
-                        : `<img src="${catPortraitSrc(r.breed_name)}" alt="" />`}
+                        : `<img src="${catIconSrc(catObj?.icon) || catPortraitSrc(r.breed_name)}" alt="" />`}
                     </div>
                     <div class="res-showcase-titles">
                       <div class="res-showcase-badges">
@@ -959,7 +960,7 @@ export async function renderOwnerReservations({ root, state }) {
           listEl.innerHTML = matches.map((c) => `
             <button type="button" class="res-picker-option ${c.id === booker.catId ? 'active' : ''}" data-cat-id="${c.id}">
               <span class="res-picker-thumb">
-                ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : esc(c.name.charAt(0).toUpperCase())}
+                ${catThumb(c)}
               </span>
               <span class="res-picker-info">
                 <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>

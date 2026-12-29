@@ -219,6 +219,13 @@ export function createDb(dbPath = ':memory:') {
   if (!catCols.has('shared_at')) {
     db.exec('ALTER TABLE cats ADD COLUMN shared_at TEXT DEFAULT NULL;');
   }
+  if (!catCols.has('icon')) {
+    db.exec("ALTER TABLE cats ADD COLUMN icon TEXT NOT NULL DEFAULT '';");
+  }
+  const litterCols = new Set(db.prepare('PRAGMA table_info(litters)').all().map((c) => c.name));
+  if (!litterCols.has('icon')) {
+    db.exec("ALTER TABLE litters ADD COLUMN icon TEXT NOT NULL DEFAULT '';");
+  }
   db.exec(`
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cats_share_token
       ON cats(share_token) WHERE share_token IS NOT NULL;
