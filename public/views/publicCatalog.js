@@ -146,7 +146,147 @@ export function renderPrivateLanding({ root, state }) {
           <span id="wall-motion-label">Pause motion</span>
         </button>
       </div>
+
+      <button type="button" id="btn-scroll-features" class="cat-wall-scroll-cue">
+        <span>Explore features</span>
+        <span aria-hidden="true">&darr;</span>
+      </button>
     </section>
+
+    <!-- CHAPTER 1: Full-Bleed Warm Alabaster + Cropped Desktop Panel at the Fold + Auto-Cycling Stepper -->
+    <section class="fold-ch1" id="landing-features">
+      <div class="container">
+        <div class="fold-ch1-grid">
+          <div class="fold-ch1-copy" data-reveal>
+            <div class="fold-app-badge">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 17l6-6 4 4 8-8"/><polyline points="17 7 21 7 21 11"/></svg>
+            </div>
+            <h2 class="fold-big-title">Every peso,<br/>accounted for.</h2>
+            <p class="fold-big-lead">
+              Log wet food, litter, and vet care in seconds. Split shared costs across active kittens automatically and see real net profit per litter without touching a formula.
+            </p>
+          </div>
+
+          <div class="fold-phone-col" data-reveal>
+            <div class="fold-desktop-shell">
+              <div class="fold-desktop-bar">
+                <div class="fold-desktop-dots" aria-hidden="true"><span></span><span></span><span></span></div>
+                <span class="fold-desktop-tab" id="fold-phone-label">Cattery Cash Flow</span>
+                <span style="width:32px;"></span>
+              </div>
+              <div class="fold-phone-screen">
+                <div class="fold-phone-chart" id="fold-phone-chart"></div>
+                <div class="fold-phone-pills" id="fold-phone-pills"></div>
+                <div class="fold-phone-card">
+                  <div class="fold-phone-card-sub" id="fold-phone-sub">Hannya Cattery · Available Balance</div>
+                  <div class="fold-phone-card-val" id="fold-phone-val">₱14,000.00</div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="fold-steps-col" data-reveal>
+            <button type="button" class="fold-step-btn active" data-fold-step="0">Live balance &amp; cash flow trends at a glance.</button>
+            <button type="button" class="fold-step-btn" data-fold-step="1">1-click presets split shared costs per cat.</button>
+            <button type="button" class="fold-step-btn" data-fold-step="2">Exact rearing cost &amp; profit per litter.</button>
+            <button type="button" id="fold-step-pause" class="fold-pause-pill">Pause</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 2: Full-Bleed Deep Forest Pine + Bold Headline + Overlapping Desktop Workspace Window -->
+    <section class="fold-ch2">
+      <div class="container">
+        <div class="fold-ch2-top" data-reveal>
+          <div class="fold-app-badge terracotta" style="margin-bottom:22px;">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5c.67 0 1.35.09 2 .26 1.78-2 5.03-2.84 6.42-2.26 1.4.58-.42 7-.42 7 .57 1.07 1 2.24 1 3.44C21 17.9 16.97 21 12 21s-9-3-9-7.56c0-1.25.5-2.4 1-3.44 0 0-1.89-6.42-.5-7 1.39-.58 4.72.23 6.5 2.23A9.04 9.04 0 0 1 12 5Z"/></svg>
+          </div>
+          <h2 class="fold-ch2-headline">One calm home<br/>for every litter.</h2>
+        </div>
+
+        <div class="fold-ch2-overlap-row">
+          <p class="fold-ch2-side-note" data-reveal>
+            Group kittens into collectible litter shelves, share private cards on Messenger with pricing hidden, and schedule age-ready handovers on a visual calendar.
+          </p>
+
+          <div class="fold-overlap-window" data-reveal>
+            <div class="fold-ow-left">
+              <div class="spec-label" style="margin-bottom:12px;">Catalog &amp; Litters</div>
+              <div class="fold-ow-item">
+                <div>
+                  <strong style="font-size:14px;">Spring Fold Litter</strong>
+                  <div class="muted" style="font-size:11.5px;">Scottish Fold &times; Munchkin</div>
+                </div>
+                <span class="fold-ow-badge" style="background:#E8F1EC; color:#244637;">2/3 placed</span>
+              </div>
+              <div class="fold-ow-item">
+                <div>
+                  <strong style="font-size:14px;">Matcha (CAT-2004)</strong>
+                  <div class="muted" style="font-size:11.5px;">Pickup Dec 31 &middot; 2:00 PM</div>
+                </div>
+                <span class="fold-ow-badge" style="background:#F8ECE5; color:#AE5932;">Reserved</span>
+              </div>
+              <div class="fold-ow-item">
+                <div>
+                  <strong style="font-size:14px;">Waffles (CAT-2007)</strong>
+                  <div class="muted" style="font-size:11.5px;">68/90d &middot; Private Card Ready</div>
+                </div>
+                <span class="fold-ow-badge" style="background:#244637; color:#FAF9F6;">Available</span>
+              </div>
+            </div>
+
+            <div class="fold-ow-right">
+              <div>
+                <div class="spec-label" style="margin-bottom:4px;">Hannya Cattery · Net Margin</div>
+                <div style="font-family:var(--font-serif); font-size:38px; font-weight:600; color:#141413; line-height:1.08; font-variant-numeric:tabular-nums;">₱14,000.00</div>
+                <div style="font-size:12.5px; font-weight:600; color:#244637; margin-top:4px;">&#8593; 62% margin across active litters</div>
+              </div>
+              <svg viewBox="0 0 280 90" style="width:100%; height:90px; margin-top:16px;" aria-hidden="true">
+                <defs>
+                  <linearGradient id="foldWaveFill" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#244637" stop-opacity="0.22"/>
+                    <stop offset="100%" stop-color="#244637" stop-opacity="0"/>
+                  </linearGradient>
+                </defs>
+                <path d="M0 72 C45 64, 75 50, 120 44 C165 38, 210 20, 280 12 L280 90 L0 90 Z" fill="url(#foldWaveFill)"/>
+                <path class="fold-wave-line" d="M0 72 C45 64, 75 50, 120 44 C165 38, 210 20, 280 12" fill="none" stroke="#244637" stroke-width="3" stroke-linecap="round"/>
+              </svg>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- CHAPTER 3: Airy Warm Alabaster Closing Stage -->
+    <section class="fold-ch3">
+      <div class="container" data-reveal>
+        <div class="fold-ch3-metrics">
+          <div class="fold-ch3-metric">
+            <strong>Zero Spreadsheets</strong>
+            <span>Shared costs &amp; profits synced live</span>
+          </div>
+          <div class="fold-ch3-metric">
+            <strong>90-Day Safeguards</strong>
+            <span>Automatic rehoming age checks</span>
+          </div>
+          <div class="fold-ch3-metric">
+            <strong>Private Pricing</strong>
+            <span>Buyer cards hide costs &amp; notes</span>
+          </div>
+        </div>
+        <h2 class="fold-ch3-title">Built for boutique catteries.</h2>
+        <p class="fold-ch3-sub">Open Hannya Cattery's live workspace to manage finances, collectible litter shelves, and handover bookings.</p>
+        <div style="display:flex; justify-content:center; gap:12px; flex-wrap:wrap;">
+          <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary">${primaryLabel} &rarr;</a>
+          <a href="/terms" data-link="/terms" class="btn btn-outline">Meetup &amp; Delivery Terms</a>
+        </div>
+      </div>
+    </section>
+
+    <footer class="landing-footer-strip">
+      Furvice Platform &mdash; Hosting Hannya Cattery
+    </footer>
   `;
 
   const stageEl = document.getElementById('cat-wall-stage');
@@ -234,6 +374,172 @@ export function renderPrivateLanding({ root, state }) {
       toggleBtn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
       if (iconEl) iconEl.innerHTML = isPaused ? '&#9654;' : '&#10074;&#10074;';
       if (labelEl) labelEl.textContent = isPaused ? 'Resume motion' : 'Pause motion';
+    });
+  }
+
+  const scrollCueBtn = document.getElementById('btn-scroll-features');
+  if (scrollCueBtn) {
+    scrollCueBtn.addEventListener('click', () => {
+      const target = document.getElementById('landing-features');
+      if (target) target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    });
+    if (typeof scrollCueBtn.animate === 'function') {
+      scrollCueBtn.animate(
+        [
+          { transform: 'translateX(-50%) translateY(0px)' },
+          { transform: 'translateX(-50%) translateY(-5px)' },
+          { transform: 'translateX(-50%) translateY(0px)' }
+        ],
+        { duration: 2400, iterations: Infinity, easing: 'ease-in-out' }
+      );
+    }
+  }
+
+  // Chapter 1 Auto-Cycling Phone Showcase (Exact Fold.money Stepper)
+  const FOLD_STEPS = [
+    {
+      label: 'Total Balance',
+      sub: 'Hannya Cattery · Available Balance',
+      val: '₱14,000.00',
+      pills: [
+        { text: 'In ₱22.5k', bg: 'rgba(167,243,208,0.16)', color: '#A7F3D0' },
+        { text: 'Out ₱8.5k', bg: 'rgba(245,194,155,0.18)', color: '#F5C29B' },
+        { text: '62% Margin', bg: 'rgba(255,255,255,0.12)', color: '#FAF9F6' }
+      ],
+      svg: `<svg viewBox="0 0 260 120" width="100%" height="120">
+        <path d="M10 92 C55 88, 82 54, 130 58 C178 62, 205 26, 250 18" fill="none" stroke="#A7F3D0" stroke-width="3.2" stroke-linecap="round"/>
+        <circle cx="250" cy="18" r="5" fill="#F5C29B"/>
+      </svg>`
+    },
+    {
+      label: '1-Click Shared Split',
+      sub: 'Wet Food · Split across 6 active cats',
+      val: '₱200.00 / cat',
+      pills: [
+        { text: 'Wet Food', bg: 'rgba(174,89,50,0.35)', color: '#FDE2D2' },
+        { text: '6 Cats', bg: 'rgba(167,243,208,0.16)', color: '#A7F3D0' },
+        { text: 'Instant', bg: 'rgba(255,255,255,0.12)', color: '#FAF9F6' }
+      ],
+      svg: `<svg viewBox="0 0 110 110" width="110" height="110" style="transform:rotate(-90deg);">
+        <circle cx="55" cy="55" r="38" fill="none" stroke="rgba(255,255,255,0.12)" stroke-width="14"/>
+        <circle cx="55" cy="55" r="38" fill="none" stroke="#AE5932" stroke-width="14" stroke-dasharray="128 240"/>
+        <circle cx="55" cy="55" r="38" fill="none" stroke="#A7F3D0" stroke-width="14" stroke-dasharray="68 240" stroke-dashoffset="-132"/>
+      </svg>`
+    },
+    {
+      label: 'Per-Litter Net Profit',
+      sub: 'Spring Fold Litter · 2/3 kittens placed',
+      val: '+₱28,450.00',
+      pills: [
+        { text: 'ROI +184%', bg: 'rgba(167,243,208,0.16)', color: '#A7F3D0' },
+        { text: 'Break-even ✓', bg: 'rgba(245,194,155,0.18)', color: '#F5C29B' }
+      ],
+      svg: `<svg viewBox="0 0 220 110" width="100%" height="110">
+        <rect x="48" y="22" width="42" height="82" rx="8" fill="#A7F3D0"/>
+        <rect x="130" y="58" width="42" height="46" rx="8" fill="#AE5932"/>
+      </svg>`
+    }
+  ];
+
+  let activeFoldStep = 0;
+  let foldStepperPaused = false;
+  const phoneLabel = document.getElementById('fold-phone-label');
+  const phoneChart = document.getElementById('fold-phone-chart');
+  const phonePills = document.getElementById('fold-phone-pills');
+  const phoneSub = document.getElementById('fold-phone-sub');
+  const phoneVal = document.getElementById('fold-phone-val');
+  const stepBtns = [...root.querySelectorAll('[data-fold-step]')];
+  const pauseStepBtn = document.getElementById('fold-step-pause');
+
+  function renderFoldPhone(idx, animate = true) {
+    activeFoldStep = idx;
+    const s = FOLD_STEPS[idx];
+    stepBtns.forEach((b, i) => b.classList.toggle('active', i === idx));
+    if (phoneLabel) phoneLabel.textContent = s.label;
+    if (phoneSub) phoneSub.textContent = s.sub;
+    if (phoneVal) phoneVal.textContent = s.val;
+    if (phoneChart) phoneChart.innerHTML = s.svg;
+    if (phonePills) {
+      phonePills.innerHTML = s.pills.map((p) => `<span class="fold-phone-pill" style="background:${p.bg}; color:${p.color};">${p.text}</span>`).join('');
+    }
+    if (animate && phoneChart && typeof phoneChart.animate === 'function') {
+      phoneChart.animate([{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0)' }], { duration: 280, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
+    }
+  }
+
+  stepBtns.forEach((btn) => {
+    btn.addEventListener('click', () => {
+      renderFoldPhone(Number(btn.dataset.foldStep), true);
+    });
+  });
+
+  if (pauseStepBtn) {
+    pauseStepBtn.addEventListener('click', () => {
+      foldStepperPaused = !foldStepperPaused;
+      pauseStepBtn.textContent = foldStepperPaused ? 'Resume' : 'Pause';
+    });
+  }
+
+  renderFoldPhone(0, false);
+  const foldCycleTimer = window.setInterval(() => {
+    if (!document.body.contains(stageEl)) {
+      window.clearInterval(foldCycleTimer);
+      return;
+    }
+    if (!foldStepperPaused) {
+      renderFoldPhone((activeFoldStep + 1) % FOLD_STEPS.length, true);
+    }
+  }, 3600);
+
+  const prevCleanupForTimer = activeWallCleanup;
+  activeWallCleanup = () => {
+    if (prevCleanupForTimer) prevCleanupForTimer();
+    window.clearInterval(foldCycleTimer);
+  };
+
+  // Scroll-triggered WAAPI reveal for bold chapters
+  const revealEls = [...root.querySelectorAll('[data-reveal]')];
+  if (revealEls.length > 0 && 'IntersectionObserver' in window) {
+    const io = new IntersectionObserver(
+      (entries) => {
+        entries.forEach((entry) => {
+          if (!entry.isIntersecting) return;
+          const el = entry.target;
+          io.unobserve(el);
+          if (typeof el.animate === 'function') {
+            el.animate(
+              [
+                { opacity: 0, transform: 'translateY(22px)' },
+                { opacity: 1, transform: 'translateY(0px)' }
+              ],
+              { duration: 540, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'forwards' }
+            );
+          } else {
+            el.style.opacity = '1';
+            el.style.transform = 'none';
+          }
+          el.querySelectorAll('[data-grow-bar]').forEach((bar, i) => {
+            if (typeof bar.animate === 'function') {
+              bar.animate(
+                [{ transform: 'scaleY(0)' }, { transform: 'scaleY(1)' }],
+                { duration: 520, delay: 140 + i * 100, easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' }
+              );
+            }
+          });
+        });
+      },
+      { threshold: 0.16 }
+    );
+    revealEls.forEach((el) => io.observe(el));
+    const prevCleanup = activeWallCleanup;
+    activeWallCleanup = () => {
+      if (prevCleanup) prevCleanup();
+      io.disconnect();
+    };
+  } else {
+    revealEls.forEach((el) => {
+      el.style.opacity = '1';
+      el.style.transform = 'none';
     });
   }
 }
