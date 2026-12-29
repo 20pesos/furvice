@@ -1,4 +1,5 @@
 import { apiFetch, esc } from '../api.js';
+import { bindNotice, renderNotice } from '../notice.js';
 
 export async function renderAdminConsole({ root }) {
   let feedback = null;
@@ -14,7 +15,7 @@ export async function renderAdminConsole({ root }) {
 
     root.innerHTML = `
       <div class="container section-compact">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+        ${renderNotice(feedback)}
 
         <div style="padding-bottom:24px; border-bottom:1px solid var(--border-hairline);">
           <h1 style="font-size:32px;">Platform Administration</h1>
@@ -105,6 +106,7 @@ export async function renderAdminConsole({ root }) {
         </div>
       </div>
     `;
+    bindNotice(root, () => { feedback = null; });
 
     root.querySelectorAll('.toggle-owner-btn').forEach((btn) => {
       btn.addEventListener('click', async () => {

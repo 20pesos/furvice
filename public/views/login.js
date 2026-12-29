@@ -1,4 +1,5 @@
-import { apiFetch, esc } from '../api.js';
+import { apiFetch } from '../api.js';
+import { showErrorNotice } from '../notice.js';
 
 export async function renderLoginView({ root, navigate, refreshAuth }) {
   const params = new URLSearchParams(window.location.search);
@@ -145,7 +146,7 @@ export async function renderLoginView({ root, navigate, refreshAuth }) {
             navigate('/owner/finances');
           }
         } catch (err) {
-          errEl.innerHTML = `<div class="notice notice-error">${esc(err.message)}</div>`;
+          showErrorNotice(errEl, err.message);
         }
       });
     } else {
@@ -177,7 +178,7 @@ export async function renderLoginView({ root, navigate, refreshAuth }) {
           await refreshAuth();
           navigate(nextPath || '/visitor');
         } catch (err) {
-          errEl.innerHTML = `<div class="notice notice-error">${esc(err.message)}</div>`;
+          showErrorNotice(errEl, err.message);
         }
       });
     }

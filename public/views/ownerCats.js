@@ -1,6 +1,7 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindIconPicker, catIconSrc, catThumb, renderIconPicker } from '../catIcons.js';
+import { bindNotice, renderNotice } from '../notice.js';
 import { openPhotoEditorModal } from './photoEditor.js';
 import { openShareCardModal } from './shareModal.js';
 
@@ -320,7 +321,7 @@ export async function renderOwnerCats({ root, state }) {
 
     root.innerHTML = `
       <div class="container section-compact">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+        ${renderNotice(feedback)}
 
         <div class="res-verdict-row">
           <div>
@@ -381,6 +382,7 @@ export async function renderOwnerCats({ root, state }) {
         <div id="cat-modal-slot"></div>
       </div>
     `;
+    bindNotice(root, () => { feedback = null; });
 
     // Subtle entrance, count-up & progress-ring animations
     if (animateHeadline) {

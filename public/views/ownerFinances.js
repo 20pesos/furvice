@@ -1,5 +1,6 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { catIconSrc } from '../catIcons.js';
+import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
 import {
   closeFloatingCalculator,
   mountFloatingCalculator,
@@ -941,7 +942,7 @@ export async function renderOwnerFinances({ root }) {
 
     root.innerHTML = `
       <div class="container section-compact editorial-finances fin-page">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+        ${renderNotice(feedback)}
 
         <div class="editorial-verdict-row">
           <div>
@@ -1242,6 +1243,7 @@ export async function renderOwnerFinances({ root }) {
         <div id="finance-modal-slot"></div>
       </div>
     `;
+    bindNotice(root, () => { feedback = null; });
 
     function renderLedgerRows() {
       const tbody = document.getElementById('ledger-tbody');
@@ -1579,7 +1581,7 @@ export async function renderOwnerFinances({ root }) {
                   <label for="void-reason-input">Reason *</label>
                   <input type="text" id="void-reason-input" required value="Entered in error" />
                 </div>
-                <div id="fin-modal-error" class="notice notice-error" style="display:none; margin-top:12px;"></div>
+                <div id="fin-modal-error" style="margin-top:12px;"></div>
                 <div style="margin-top:18px; display:flex; gap:10px;">
                   <button type="submit" class="btn btn-danger">Confirm Void</button>
                   <button type="button" id="cancel-void-btn" class="btn btn-quiet">Cancel</button>
@@ -1607,8 +1609,7 @@ export async function renderOwnerFinances({ root }) {
             await loadAndRender();
           } catch (err) {
             const errEl = document.getElementById('fin-modal-error');
-            errEl.textContent = err.message;
-            errEl.style.display = 'block';
+            showErrorNotice(errEl, err.message);
           }
         });
         return;
@@ -1672,8 +1673,8 @@ export async function renderOwnerFinances({ root }) {
             ` : ''}
 
             <form id="tx-entry-form">
-              ${modalSuccessBanner ? `<div class="notice notice-success">${esc(modalSuccessBanner)}</div>` : ''}
-              <div id="fin-modal-error" class="notice notice-error" style="display:none;"></div>
+              ${renderNotice(modalSuccessBanner ? { ok: true, msg: modalSuccessBanner } : null)}
+              <div id="fin-modal-error"></div>
 
               ${isEditingPreset ? `
                 <div class="field" style="margin-bottom:14px;">
@@ -1832,8 +1833,7 @@ export async function renderOwnerFinances({ root }) {
               });
             } catch (err) {
               if (errEl) {
-                errEl.textContent = err.message;
-                errEl.style.display = 'block';
+                showErrorNotice(errEl, err.message);
               }
             }
           });
@@ -2163,6 +2163,7 @@ export async function renderOwnerFinances({ root }) {
         renderModal();
       };
       document.getElementById('close-fin-modal').addEventListener('click', closeEntry);
+      bindNotice(slot, () => { modalSuccessBanner = null; });
 
       async function submitTransaction({ keepOpen = false } = {}) {
         const errEl = document.getElementById('fin-modal-error');
@@ -2170,8 +2171,7 @@ export async function renderOwnerFinances({ root }) {
 
         const parsedAmount = evaluateAmountExpr(amountInput.value);
         if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
-          errEl.textContent = 'Please enter a valid positive amount (e.g., 2500 or 450*3).';
-          errEl.style.display = 'block';
+          showErrorNotice(errEl, 'Please enter a valid positive amount (e.g., 2500 or 450*3).');
           return;
         }
 
@@ -2276,8 +2276,7 @@ export async function renderOwnerFinances({ root }) {
             await loadAndRender();
           }
         } catch (err) {
-          errEl.textContent = err.message;
-          errEl.style.display = 'block';
+          showErrorNotice(errEl, err.message);
         }
       }
 

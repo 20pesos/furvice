@@ -1,4 +1,5 @@
 import { apiFetch, esc } from '../api.js';
+import { bindNotice, renderNotice } from '../notice.js';
 
 export async function openShareCardModal({ slotEl, cat, onUpdated, onClose }) {
   let shareToken = cat.share_token || null;
@@ -36,7 +37,7 @@ export async function openShareCardModal({ slotEl, cat, onUpdated, onClose }) {
             <button type="button" id="close-share-modal" class="btn btn-quiet btn-sm">Close</button>
           </div>
 
-          ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+          ${renderNotice(feedback)}
 
           ${shareEnabled && shareUrl ? `
             <div class="field" style="margin-bottom:16px;">
@@ -59,6 +60,7 @@ export async function openShareCardModal({ slotEl, cat, onUpdated, onClose }) {
         </div>
       </div>
     `;
+    bindNotice(slotEl, () => { feedback = null; });
 
     document.getElementById('close-share-modal')?.addEventListener('click', closeModal);
 

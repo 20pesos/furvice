@@ -1,4 +1,5 @@
 import { apiFetch, esc, renderPhotoBox } from '../api.js';
+import { bindNotice, renderNotice } from '../notice.js';
 
 export async function renderVisitorVault({ root, state, navigate }) {
   if (!state.visitor) {
@@ -19,7 +20,7 @@ export async function renderVisitorVault({ root, state, navigate }) {
 
     root.innerHTML = `
       <div class="container section-compact">
-        ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
+        ${renderNotice(feedback)}
 
         <div class="res-verdict-row">
           <div>
@@ -74,6 +75,7 @@ export async function renderVisitorVault({ root, state, navigate }) {
         </section>
       </div>
     `;
+    bindNotice(root, () => { feedback = null; });
 
     root.querySelectorAll('.cat-tile').forEach((tile, idx) => {
       if (typeof tile.animate === 'function') {
