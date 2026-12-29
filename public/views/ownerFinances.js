@@ -607,7 +607,19 @@ function exportTransactionsCsv(rows) {
   URL.revokeObjectURL(url);
 }
 
-const EDITORIAL_BAR_COLORS = ['#AE5932', '#BD8E59', '#2D6A4F', '#78716C', '#8F4523', '#A8A29E'];
+const EDITORIAL_BAR_COLORS = ['#CB5229', '#F58B78', '#4A8465', '#B4937A', '#8F4523', '#E3B98C'];
+
+const PAW = '<ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/>';
+const pawIcon = (size, cls = '') => `<svg class="fin-paw ${cls}" width="${size}" height="${size}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${PAW}</svg>`;
+const ICO = {
+  plus: '<svg class="fin-plus" width="13" height="13" viewBox="0 0 14 14" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M7 1.5v11M1.5 7h11"/></svg>',
+  up: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 10 10 2M3.8 2H10v6.2"/></svg>',
+  down: '<svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2 2 10 10M10 3.8V10H3.8"/></svg>',
+  arrow: '<svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M1 6h12M8.5 1.5 13 6l-4.5 4.5"/></svg>',
+  sparkle: '<svg width="14" height="15" viewBox="0 0 14 15" fill="currentColor" aria-hidden="true"><path d="M9 3.2Q9.7 8 13.2 9 9.7 10 9 14.8 8.3 10 4.8 9 8.3 8 9 3.2Z"/><path d="M3 .4Q3.4 2.8 5.2 3.3 3.4 3.8 3 6.2 2.6 3.8.8 3.3 2.6 2.8 3 .4Z" opacity=".75"/></svg>',
+  seal: '<svg width="15" height="15" viewBox="0 0 24 24" aria-hidden="true"><path fill="#CB9549" d="m12 .8 2.7 2 3.3-.4 1.3 3.1 3.1 1.3-.4 3.3 2 2.7-2 2.7.4 3.3-3.1 1.3-1.3 3.1-3.3-.4-2.7 2-2.7-2-3.3.4-1.3-3.1-3.1-1.3.4-3.3-2-2.7 2-2.7-.4-3.3 3.1-1.3L6 2.4l3.3.4z"/><path d="m8 12.2 2.8 2.8 5.2-5.6" fill="none" stroke="#FFF9EC" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  catface: '<svg width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill="#D9A05B" d="M3.2 2.6C3.2 1.3 4.6.8 5.5 1.7L8.7 4.7h6.6l3.2-3c.9-.9 2.3-.4 2.3.9v7.6c1 1.3 1.5 2.9 1.5 4.6 0 5-4.2 7.7-10.3 7.7S1.7 19.8 1.7 14.8c0-1.7.5-3.3 1.5-4.6z"/><g fill="#7A4E22"><ellipse cx="7.9" cy="13" rx="1.5" ry="1.9"/><ellipse cx="16.1" cy="13" rx="1.5" ry="1.9"/><ellipse cx="12" cy="16.8" rx="1.5" ry="1"/></g></svg>'
+};
 
 function renderCategorySvg(items) {
   if (!items || items.length === 0) {
@@ -615,8 +627,8 @@ function renderCategorySvg(items) {
   }
   const top = items.slice(0, 6);
   const totalExp = items.reduce((acc, i) => acc + Number(i.total_php || 0), 0) || 1;
-  const radius = 84;
-  const stroke = 26;
+  const radius = 95;
+  const stroke = 29;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
 
@@ -635,7 +647,7 @@ function renderCategorySvg(items) {
     <div class="donut-layout donut-layout-lg">
       <div class="donut-ring-wrap donut-ring-lg">
         <svg viewBox="0 0 220 220" class="donut-svg donut-svg-lg" role="img" aria-label="Expense breakdown donut chart">
-          <circle cx="110" cy="110" r="${radius}" fill="none" stroke="#EFECE6" stroke-width="${stroke}" />
+          <circle cx="110" cy="110" r="${radius}" fill="none" stroke="#F6E8D8" stroke-width="${stroke}" />
           ${slices.map((s) => `
             <circle
               class="chart-cat-row donut-slice"
@@ -655,6 +667,7 @@ function renderCategorySvg(items) {
           `).join('')}
         </svg>
         <div class="donut-center" data-default-label="Total Out" data-default-val="${esc(formatCompactPhp(totalExp))}">
+          <img class="fin-donut-cat" src="/assets/illustrations/finance-donut-cat.svg" alt="">
           <div class="donut-center-label" id="donut-center-label">Total Out</div>
           <div class="donut-center-val tabular" id="donut-center-val">${esc(formatCompactPhp(totalExp))}</div>
           <div class="donut-center-pct tabular" id="donut-center-pct"></div>
@@ -664,7 +677,7 @@ function renderCategorySvg(items) {
       <div class="donut-legend">
         ${slices.map((s) => `
           <button type="button" class="donut-legend-row chart-cat-row" data-cat="${esc(s.item.category)}" data-val="${esc(formatPhp(s.val))}" data-pct="${s.pct}%">
-            <span class="donut-dot" style="background-color:${s.color};"></span>
+            <span class="fin-legend-paw" style="color:${s.color};">${pawIcon(18)}</span>
             <span class="donut-cat-name">${esc(s.item.category)}</span>
             <span class="donut-cat-val tabular">${esc(formatPhp(s.val))}</span>
             <span class="donut-cat-pct tabular">${s.pct}%</span>
@@ -680,40 +693,65 @@ function renderCashFlowSvg(buckets) {
     return '<p class="muted">No cash flow data for this period.</p>';
   }
   const maxVal = Math.max(...buckets.flatMap((m) => [m.income, m.expense]), 100);
-  const width = 460;
-  const height = 242;
-  const chartBottom = 190;
-  const chartTop = 44;
+  const width = 740;
+  const height = 292;
+  const chartBottom = 246;
+  const chartTop = 46;
   const availH = chartBottom - chartTop;
   const colW = width / buckets.length;
-  const barW = buckets.length <= 3 ? 28 : 16;
-  const gap = buckets.length <= 3 ? 10 : 6;
+  const few = buckets.length <= 3;
+  const barW = few ? 47 : 35;
+  const gap = few ? 15 : 10;
+  const font = 'font-family="Plus Jakarta Sans, sans-serif"';
+  const midY = Math.round((chartTop + chartBottom) / 2) + 1;
+
+  const barHeight = (val) => Math.max(6, Math.round((val / maxVal) * availH));
+
+  // `split` pushes the two amounts apart when neighbouring bars are about the same height
+  const bar = (x, val, kind, delay, split) => {
+    const color = kind === 'inc' ? '#4A8465' : '#CB5229';
+    if (!(val > 0)) {
+      return `<g class="svg-bar-v" style="animation-delay:${delay}ms">
+        <rect x="${x}" y="${chartBottom - 18}" width="${barW}" height="18" rx="5" fill="${color}" opacity=".2" />
+        <rect x="${x}" y="${chartBottom - 6}" width="${barW}" height="6" rx="1.5" fill="${color}" />
+      </g>`;
+    }
+    const h = barHeight(val);
+    const rad = Math.min(6, h);
+    const y = chartBottom - h;
+    const paw = Math.round(barW * 0.6);
+    const anchor = !split ? 'middle' : kind === 'inc' ? 'end' : 'start';
+    const labelX = !split ? x + barW / 2 : kind === 'inc' ? x + barW : x;
+    return `<g class="svg-bar-v is-${kind}" style="animation-delay:${delay}ms">
+        <path d="M${x} ${chartBottom}V${y + rad}q0 ${-rad} ${rad} ${-rad}H${x + barW - rad}q${rad} 0 ${rad} ${rad}V${chartBottom}Z" fill="${color}" />
+        ${h >= paw + 16 ? `<g transform="translate(${x + (barW - paw) / 2} ${y + 8}) scale(${paw / 24})" fill="#FFF6EE" opacity=".42">${PAW}</g>` : ''}
+      </g>
+      <text class="fin-cf-amt" x="${labelX}" y="${y - 9}" text-anchor="${anchor}" font-size="${few ? 15 : 12.5}" font-weight="700" fill="${kind === 'inc' ? '#3F7A5B' : '#C24E27'}" ${font}>${esc(formatCompactPhp(val))}</text>`;
+  };
 
   return `
-    <svg viewBox="0 0 ${width} ${height}" style="display:block; width:100%; height:auto;" role="img" aria-label="Cash flow income versus expenses">
-      <line x1="0" y1="${chartBottom}" x2="${width}" y2="${chartBottom}" stroke="#E7E5E4" stroke-width="1" />
-      <line x1="0" y1="${Math.round((chartTop + chartBottom) / 2)}" x2="${width}" y2="${Math.round((chartTop + chartBottom) / 2)}" stroke="#F1EFEA" stroke-width="1" stroke-dasharray="3 3" />
+    <div class="fin-cf-legend"><span><i style="background:#4A8465"></i>Income</span><span><i style="background:#CB5229"></i>Expenses</span></div>
+    <div class="fin-cf-scroll">
+    <svg viewBox="0 0 ${width} ${height}" class="fin-cf-svg ${few ? '' : 'is-many'}" role="img" aria-label="Cash flow income versus expenses">
+      <line x1="0" y1="${midY}" x2="${width}" y2="${midY}" stroke="#F0DDCB" stroke-width="1.3" stroke-dasharray="4 3" />
       ${buckets.map((m, idx) => {
         const cx = idx * colW + colW / 2;
-        const incH = Math.round((m.income / maxVal) * availH);
-        const expH = Math.round((m.expense / maxVal) * availH);
-        const net = (m.income || 0) - (m.expense || 0);
+        const income = Number(m.income || 0);
+        const expense = Number(m.expense || 0);
+        const net = income - expense;
+        const split = income > 0 && expense > 0 && Math.abs(barHeight(income) - barHeight(expense)) < 28;
         return `
           <g>
             <title>${esc(m.key)} — Income: ${esc(formatPhp(m.income))} | Expenses: ${esc(formatPhp(m.expense))} | Net: ${esc(formatPhp(net))}</title>
-            <rect class="svg-bar-v" style="animation-delay:${idx * 45}ms" x="${cx - barW - gap / 2}" y="${chartBottom - incH}" width="${barW}" height="${incH}" fill="#2D6A4F" rx="2" />
-            ${m.income > 0 ? `<text x="${cx - gap / 2}" y="${Math.max(chartTop - 4, chartBottom - incH - 6)}" text-anchor="end" font-size="11" font-weight="600" fill="#2D6A4F" font-family="Plus Jakarta Sans, sans-serif">${esc(formatCompactPhp(m.income))}</text>` : ''}
-            <rect class="svg-bar-v" style="animation-delay:${idx * 45 + 25}ms" x="${cx + gap / 2}" y="${chartBottom - expH}" width="${barW}" height="${expH}" fill="#AE5932" rx="2" />
-            ${m.expense > 0 ? `<text x="${cx + gap / 2}" y="${Math.max(chartTop - 4, chartBottom - expH - 6)}" text-anchor="start" font-size="11" font-weight="600" fill="#AE5932" font-family="Plus Jakarta Sans, sans-serif">${esc(formatCompactPhp(m.expense))}</text>` : ''}
-            <text x="${cx}" y="${chartBottom + 24}" text-anchor="middle" font-size="12" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">${esc(m.label)}</text>
+            ${bar(cx - barW - gap / 2, income, 'inc', idx * 45, split)}
+            ${bar(cx + gap / 2, expense, 'exp', idx * 45 + 25, split)}
+            <text x="${cx}" y="${chartBottom + 34}" text-anchor="middle" font-size="${few ? 17 : 14}" fill="#51453B" ${font}>${esc(m.label)}</text>
           </g>
         `;
       }).join('')}
-      <rect x="0" y="6" width="12" height="12" fill="#2D6A4F" rx="2" />
-      <text x="18" y="17" font-size="13" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">Income</text>
-      <rect x="86" y="6" width="12" height="12" fill="#AE5932" rx="2" />
-      <text x="104" y="17" font-size="13" fill="#57534E" font-family="Plus Jakarta Sans, sans-serif">Expenses</text>
+      <line x1="0" y1="${chartBottom}" x2="${width}" y2="${chartBottom}" stroke="#E9C9AC" stroke-width="1.4" />
     </svg>
+    </div>
   `;
 }
 
@@ -758,6 +796,7 @@ export async function renderOwnerFinances({ root }) {
   let activeSubView = 'overview'; // 'overview' | 'litters' | 'transactions'
   let cashFlowRange = '3m'; // 'weekly' | '3m' | '6m'
 
+  let activeEntryBtn = null; // which Record button was clicked last
   let modalMode = null; // null | 'entry' | 'void' | 'audit' | 'litter-detail'
   let entryType = 'Expense';
   let editingTx = null;
@@ -868,22 +907,52 @@ export async function renderOwnerFinances({ root }) {
     const donutTotalExp = donutCategories.reduce((s, c) => s + c.total_php, 0);
 
     root.innerHTML = `
-      <div class="container section-compact editorial-finances">
+      <div class="container section-compact editorial-finances fin-page">
         ${feedback ? `<div class="notice ${feedback.ok ? 'notice-success' : 'notice-error'}">${esc(feedback.msg)}</div>` : ''}
 
         <div class="editorial-verdict-row">
           <div>
-            <div class="balance-label">Available Balance</div>
+            <div class="balance-label">Available Balance ${pawIcon(17)}</div>
             <div id="fin-balance-fig" class="balance-figure ${bal < 0 ? 'negative' : ''}">${esc(formatPhp(bal))}</div>
-            <div class="editorial-meta-line muted tabular">
-              In <strong class="positive">${esc(formatPhp(totalIncome))}</strong> &middot; Out <strong class="negative">${esc(formatPhp(totalExpense))}</strong>
-              <span class="meta-sep">|</span>
-              Margin <strong class="${marginPct !== null && marginPct < 0 ? 'negative' : 'positive'}">${marginPct !== null ? `${marginPct}%` : '—'}</strong> &middot; Inventory <strong>${esc(formatPhp(inventoryValue))}</strong> (${availableCount} avail &middot; ${reservedCount} res)
-            </div>
           </div>
           <div class="action-hierarchy-bar">
-            <button type="button" id="btn-fast-expense" class="btn btn-primary btn-editorial-hero">+ Record Expense</button>
-            <button type="button" id="btn-fast-income" class="btn btn-outline btn-editorial-secondary">+ Record Income</button>
+            <button type="button" id="btn-fast-expense" class="btn fin-record-btn is-expense ${activeEntryBtn === 'expense' ? 'is-active' : ''}">${ICO.plus}Record Expense</button>
+            <button type="button" id="btn-fast-income" class="btn fin-record-btn is-income ${activeEntryBtn === 'income' ? 'is-active' : ''}">${ICO.plus}Record Income</button>
+          </div>
+        </div>
+
+        <div class="fin-stat-grid tabular">
+          <div class="fin-stat-card is-incoming">
+            <img src="/assets/illustrations/finance-incoming.svg" alt="">
+            <div>
+              <div class="fin-stat-label">${pawIcon(16)}Incoming ${ICO.up}</div>
+              <div class="fin-stat-value">${esc(formatPhp(totalIncome))}</div>
+              <div class="fin-stat-sub">${totalIncome <= 0 ? 'No income yet' : totalIncome >= totalExpense ? 'Healthy incoming cash' : 'Total income in'}</div>
+            </div>
+          </div>
+          <div class="fin-stat-card is-outgoing">
+            <img src="/assets/illustrations/finance-outgoing.svg" alt="">
+            <div>
+              <div class="fin-stat-label">${pawIcon(16)}Outgoing ${ICO.down}</div>
+              <div class="fin-stat-value">${esc(formatPhp(totalExpense))}</div>
+              <div class="fin-stat-sub">Total expenses out</div>
+            </div>
+          </div>
+          <div class="fin-stat-card is-margin">
+            <img src="/assets/illustrations/finance-margin.svg" alt="">
+            <div>
+              <div class="fin-stat-label">${ICO.sparkle}Margin ${marginPct !== null && marginPct > 0 ? ICO.seal : ''}</div>
+              <div class="fin-stat-value ${marginPct !== null && marginPct < 0 ? 'negative' : ''}">${marginPct !== null ? `${marginPct}%` : '—'}</div>
+              <div class="fin-stat-sub">${marginPct !== null ? `${marginPct}% gross profitability` : 'No income yet'}</div>
+            </div>
+          </div>
+          <div class="fin-stat-card is-inventory">
+            <img src="/assets/illustrations/finance-inventory.svg" alt="">
+            <div>
+              <div class="fin-stat-label">${ICO.catface}Inventory</div>
+              <div class="fin-stat-value">${esc(formatPhp(inventoryValue))}</div>
+              <div class="fin-stat-pill">${availableCount} Avail &middot; ${reservedCount} Res</div>
+            </div>
           </div>
         </div>
 
@@ -896,46 +965,45 @@ export async function renderOwnerFinances({ root }) {
             <button type="button" class="view-quiet-tab ${activeSubView === 'reports' ? 'active' : ''}" data-view="reports">Reports</button>
             <button type="button" class="view-quiet-tab ${activeSubView === 'transactions' ? 'active' : ''}" data-view="transactions">Transactions (${cachedTransactions.length})</button>
           </div>
-          ${activeSubView === 'overview' ? `
-            <div class="editorial-range-links" id="cf-range-pills">
-              <button type="button" class="range-text-btn ${cashFlowRange === 'weekly' ? 'active' : ''}" data-range="weekly">Weekly</button>
-              <button type="button" class="range-text-btn ${cashFlowRange === '3m' ? 'active' : ''}" data-range="3m">3 Months</button>
-              <button type="button" class="range-text-btn ${cashFlowRange === '6m' ? 'active' : ''}" data-range="6m">6 Months</button>
-            </div>
-          ` : ''}
         </div>
 
         ${activeSubView === 'overview' ? `
           <section class="editorial-analytics-split">
             <div class="editorial-col-left">
-              <div class="editorial-col-head" style="align-items:center;">
-                <div style="display:flex; align-items:center; gap:14px; flex-wrap:wrap;">
-                  <div class="donut-range-pills" id="donut-range-pills">
-                    <button type="button" class="donut-range-btn ${donutRange === '30d' ? 'active' : ''}" data-dr="30d">30 Days</button>
-                    <button type="button" class="donut-range-btn ${donutRange === '7d' ? 'active' : ''}" data-dr="7d">7 Days</button>
-                    <button type="button" class="donut-range-btn ${donutRange === '1d' ? 'active' : ''}" data-dr="1d">1 Day</button>
-                  </div>
-                  <h2 class="editorial-col-title" style="margin:0;">Expense Breakdown</h2>
+              <div class="editorial-col-head">
+                <div>
+                  <h2 class="editorial-col-title">Expense Breakdown</h2>
+                  <div class="fin-col-sub tabular">${esc(formatPhp(donutTotalExp))} total</div>
                 </div>
-                <span class="muted tabular" style="font-size:13px;">${esc(formatPhp(donutTotalExp))} total</span>
+                <div class="donut-range-pills fin-range-pills" id="donut-range-pills">
+                  <button type="button" class="donut-range-btn ${donutRange === '30d' ? 'active' : ''}" data-dr="30d">30 Days</button>
+                  <button type="button" class="donut-range-btn ${donutRange === '7d' ? 'active' : ''}" data-dr="7d">7 Days</button>
+                  <button type="button" class="donut-range-btn ${donutRange === '1d' ? 'active' : ''}" data-dr="1d">1 Day</button>
+                </div>
               </div>
               ${renderCategorySvg(donutCategories)}
             </div>
             <div class="editorial-col-right">
               <div class="editorial-col-head">
-                <h2 class="editorial-col-title">Cash Flow</h2>
-                <span class="muted tabular" style="font-size:13px;">
-                  ${esc(cfLabel)}: <strong class="${cfNet < 0 ? 'negative' : 'positive'}">${cfNet >= 0 ? '+' : ''}${esc(formatPhp(cfNet))} net</strong>
-                </span>
+                <div>
+                  <h2 class="editorial-col-title">Cash Flow</h2>
+                  <div class="fin-col-sub tabular">${esc(cfLabel)}: <strong class="${cfNet < 0 ? 'negative' : 'positive'}">${cfNet >= 0 ? '+' : ''}${esc(formatPhp(cfNet))}</strong> net</div>
+                </div>
+                <div class="editorial-range-links fin-range-pills" id="cf-range-pills">
+                  <button type="button" class="range-text-btn ${cashFlowRange === 'weekly' ? 'active' : ''}" data-range="weekly">Weekly</button>
+                  <button type="button" class="range-text-btn ${cashFlowRange === '3m' ? 'active' : ''}" data-range="3m">3 Months</button>
+                  <button type="button" class="range-text-btn ${cashFlowRange === '6m' ? 'active' : ''}" data-range="6m">6 Months</button>
+                </div>
               </div>
               ${renderCashFlowSvg(cashFlowBuckets)}
             </div>
           </section>
 
           <section class="recent-activity-band">
-            <div style="display:flex; justify-content:space-between; align-items:center; gap:12px; flex-wrap:wrap; margin-bottom:10px;">
-              <span class="spec-label">Recent Activity</span>
-              <button type="button" class="btn-text-link" id="btn-jump-tx">View all ${cachedTransactions.length} transactions &rarr;</button>
+            <div class="fin-recent-head">
+              <span class="spec-label">${pawIcon(18)}Recent Activity</span>
+              ${recentThree.map((t) => `<span class="fin-recent-chip tabular">${esc(t.category)} &middot; ${esc(formatPhp(t.amount_php))}</span>`).join('')}
+              <button type="button" class="btn-text-link" id="btn-jump-tx">View all ${cachedTransactions.length} transactions ${ICO.arrow}</button>
             </div>
             <div class="table-wrap">
               <table class="compact-table">
@@ -2174,8 +2242,13 @@ export async function renderOwnerFinances({ root }) {
       });
     });
 
-    // Top action hierarchy
+    // Top action hierarchy: the last clicked Record button keeps the cat-ear glow
+    const setActiveEntryBtn = (kind) => {
+      activeEntryBtn = kind;
+      root.querySelectorAll('.fin-record-btn').forEach((b) => b.classList.toggle('is-active', b.id === `btn-fast-${kind}`));
+    };
     document.getElementById('btn-fast-expense').addEventListener('click', () => {
+      setActiveEntryBtn('expense');
       editingTx = null;
       editingPresetId = null;
       draftPreset = null;
@@ -2185,6 +2258,7 @@ export async function renderOwnerFinances({ root }) {
       renderModal();
     });
     document.getElementById('btn-fast-income').addEventListener('click', () => {
+      setActiveEntryBtn('income');
       editingTx = null;
       editingPresetId = null;
       draftPreset = null;
@@ -2227,6 +2301,10 @@ export async function renderOwnerFinances({ root }) {
         });
       });
 
+      // On phones the longer ranges scroll sideways: start at the most recent bars
+      const cfScroll = root.querySelector('.fin-cf-scroll');
+      if (cfScroll) cfScroll.scrollLeft = cfScroll.scrollWidth;
+
       // Donut segment & legend hover highlight + center readout sync
       const donutSlices = [...root.querySelectorAll('.donut-slice')];
       const donutRows = [...root.querySelectorAll('.donut-legend-row')];
@@ -2246,6 +2324,7 @@ export async function renderOwnerFinances({ root }) {
           rw.classList.toggle('is-highlighted', match);
         });
         if (centerWrap && centerLabel && centerVal) {
+          centerWrap.classList.toggle('is-detail', Boolean(cat));
           if (cat) {
             centerLabel.textContent = cat;
             centerVal.textContent = valText || '';
@@ -2452,13 +2531,13 @@ export async function renderOwnerFinances({ root }) {
       row.addEventListener('mouseenter', () => {
         donutSlices.forEach((s) => {
           s.style.opacity = s.dataset.cat === cat ? '1' : '0.3';
-          s.style.strokeWidth = s.dataset.cat === cat ? '30' : '24';
+          s.style.strokeWidth = s.dataset.cat === cat ? '33' : '27';
         });
       });
       row.addEventListener('mouseleave', () => {
         donutSlices.forEach((s) => {
           s.style.opacity = '1';
-          s.style.strokeWidth = '24';
+          s.style.strokeWidth = '';
         });
       });
     });
