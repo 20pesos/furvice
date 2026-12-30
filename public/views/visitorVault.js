@@ -1,5 +1,38 @@
-import { apiFetch, esc, renderPhotoBox, statusKey } from '../api.js';
+import { apiFetch, esc } from '../api.js';
 import { bindNotice, renderNotice } from '../notice.js';
+import { cardFront, fitPhoto } from './sharedCard.js';
+
+const DOTS = '<svg width="20" height="20" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="2.2"/><circle cx="12" cy="12" r="2.2"/><circle cx="19" cy="12" r="2.2"/></svg>';
+const TRASH = '<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5"/></svg>';
+
+// A click somewhere else, or Escape, closes the open three-dot menu
+function closeMenus(except) {
+  document.querySelectorAll('.fc-dots[open]').forEach((menu) => {
+    if (menu !== except) menu.open = false;
+  });
+}
+document.addEventListener('click', (e) => closeMenus(e.target.closest('.fc-dots')));
+document.addEventListener('keydown', (e) => {
+  const menu = document.querySelector('.fc-dots[open]');
+  if (e.key !== 'Escape' || !menu) return;
+  closeMenus();
+  menu.querySelector('summary').focus();
+});
+
+function savedCardHtml({ cat_id, name, share_token, card }) {
+  const href = `/card/${esc(share_token)}`;
+  return `
+    <article class="fc-saved">
+      ${card
+        ? `<a href="${href}" data-link="${href}" class="fc-side" aria-label="Open the card of ${esc(name)}, ${esc(card.status)}">${cardFront(card)}</a>`
+        : `<div class="fc-side"><div class="fc-paper fc-gone"><h2 class="fc-serif">${esc(name)}</h2><p>This card is not available right now.</p></div></div>`}
+      <details class="fc-dots">
+        <summary aria-label="Options for ${esc(name)}" title="Options">${DOTS}</summary>
+        <button type="button" data-remove="${cat_id}">${TRASH}<span>Remove card</span></button>
+      </details>
+    </article>
+  `;
+}
 
 export async function renderVisitorVault({ root, state, navigate }) {
   if (!state.visitor) {
@@ -13,7 +46,13 @@ export async function renderVisitorVault({ root, state, navigate }) {
     let cards = [];
     try {
       const res = await apiFetch('/api/visitor/cards');
-      cards = res.cards || [];
+      cards = await Promise.all((res.cards || []).map(async (saved) => {
+        try {
+          return { ...saved, card: (await apiFetch(`/api/shared/card/${encodeURIComponent(saved.share_token)}`)).card };
+        } catch {
+          return { ...saved, card: null }; // the link was changed or closed
+        }
+      }));
     } catch (err) {
       feedback = { ok: false, msg: err.message };
     }
@@ -43,40 +82,15 @@ export async function renderVisitorVault({ root, state, navigate }) {
               </p>
             </div>
           ` : `
-            <div class="litter-cat-grid">
-              ${cards.map((c) => `
-                <article class="cat-tile is-${statusKey(c.status)}">
-                  <div class="cat-tile-photo" data-open-card="/card/${esc(c.share_token)}" title="Open collectible card">
-                    ${c.photo_path
-                      ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />`
-                      : renderPhotoBox(c)}
-                    <span class="cat-tile-status-badge ${statusKey(c.status)}">${esc(c.status)}</span>
-                  </div>
-                  <div class="cat-tile-body">
-                    <div class="cat-tile-top-line">
-                      <h3 class="cat-tile-name">${esc(c.name)}</h3>
-                      <span class="muted tabular" style="font-size:11.5px;">${esc(c.cat_code)}</span>
-                    </div>
-                    <div class="cat-tile-sub">${c.breed_name ? `${esc(c.breed_name)} &middot; ` : ''}${esc(c.cattery_name)}</div>
-                  </div>
-                  <div class="cat-tile-actions">
-                    <a href="/card/${esc(c.share_token)}" data-link="/card/${esc(c.share_token)}" class="cat-tile-action-btn primary-action" style="text-decoration:none;">
-                      Open Card &rarr;
-                    </a>
-                    <button type="button" class="cat-tile-action-btn remove-saved-card" data-cat-id="${c.cat_id}" style="color:var(--danger);">
-                      Remove
-                    </button>
-                  </div>
-                </article>
-              `).join('')}
-            </div>
+            <div class="fc-collection">${cards.map(savedCardHtml).join('')}</div>
           `}
         </section>
       </div>
     `;
     bindNotice(root, () => { feedback = null; });
 
-    root.querySelectorAll('.cat-tile').forEach((tile, idx) => {
+    root.querySelectorAll('.fc-saved').forEach((tile, idx) => {
+      fitPhoto(tile);
       if (typeof tile.animate === 'function') {
         tile.animate(
           [{ opacity: 0, transform: 'translateY(12px)' }, { opacity: 1, transform: 'translateY(0)' }],
@@ -85,14 +99,10 @@ export async function renderVisitorVault({ root, state, navigate }) {
       }
     });
 
-    root.querySelectorAll('[data-open-card]').forEach((el) => {
-      el.addEventListener('click', () => navigate(el.dataset.openCard));
-    });
-
-    root.querySelectorAll('.remove-saved-card').forEach((btn) => {
+    root.querySelectorAll('[data-remove]').forEach((btn) => {
       btn.addEventListener('click', async () => {
         try {
-          await apiFetch(`/api/visitor/cards/${btn.dataset.catId}`, { method: 'DELETE' });
+          await apiFetch(`/api/visitor/cards/${btn.dataset.remove}`, { method: 'DELETE' });
           feedback = { ok: true, msg: 'Removed card from your collection.' };
         } catch (err) {
           feedback = { ok: false, msg: err.message };
