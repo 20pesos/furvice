@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createAppServer } from '../server.js';
+import { projectBalance } from '../public/views/financeModules.js';
 import { createDb } from '../src/db.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from '../src/validators.js';
 
@@ -1180,4 +1181,34 @@ test('20. An older database is updated safely, without losing anything', async (
   assert.throws(() => db.exec("UPDATE cats SET status = 'Something' WHERE id = 1"));
   db.close();
   fs.rmSync(dir, { recursive: true, force: true });
+});
+
+test('21. Planned Outlook subtracts every day of spending and never promises too much', () => {
+  const today = '2026-12-30';
+  const spend = (amount_php, daysAgo, extra = {}) => ({ tx_type: 'Expense', amount_php, tx_date: addDaysIso(today, -daysAgo), is_void: 0, ...extra });
+  const round = (v) => Math.round(v * 100) / 100;
+  const outlook = (currentBalance, transactions) => projectBalance({ currentBalance, transactions, today });
+
+  // Old, voided, future and income records do not count
+  const o = outlook(14000, [
+    spend(3900, 0), spend(1000, 6), spend(1000, 29),
+    spend(999, 30), spend(999, -1), spend(999, 1, { is_void: 1 }), spend(999, 1, { tx_type: 'Income' })
+  ]);
+  assert.equal(round(o.perDay), 196.67);
+  assert.deepEqual([0, 10, 20, 30].map((d) => round(o.usual.on(d))), [14000, 12033.33, 10066.67, 8100]);
+  assert.equal(round(o.lowest), 8100);
+  assert.equal(o.runsOut, null);
+  assert.equal(o.busy.pace, 700, 'the busiest 7 days');
+
+  // ₱100 a day: the last peso is gone on day 14, and the amount stops at zero
+  const low = outlook(1350, [spend(3000, 3)]);
+  assert.equal(low.runsOut, addDaysIso(today, 14));
+  assert.equal(low.lowest, 0);
+  assert.equal(outlook(3000, [spend(3000, 3)]).runsOut, addDaysIso(today, 30));
+  assert.equal(outlook(3001, [spend(3000, 3)]).runsOut, null);
+
+  const none = outlook(500, []);
+  assert.deepEqual([none.perDay, none.lowest, none.busy, none.runsOut], [0, 500, null, null]);
+  const below = outlook(-500, [spend(3000, 3)]);
+  assert.deepEqual([below.lowest, below.busy], [-500, null]);
 });

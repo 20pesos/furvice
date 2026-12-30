@@ -842,13 +842,13 @@ function shiftIso(iso, { days = 0, months = 0 }) {
   return d.toISOString().slice(0, 10);
 }
 
-function renderReportCard({ art, label, value, sub, badge = '' }) {
+function renderReportCard({ art, label, value, text = formatPhp(value), sub, badge = '' }) {
   return `
     <div class="rep-card">
       <div class="rep-card-art"><img src="/assets/illustrations/${art}.webp" alt="" /></div>
       <div class="rep-card-text">
         <div class="rep-card-label">${label}</div>
-        <div class="rep-card-value">${esc(formatPhp(value))}</div>
+        <div class="rep-card-value">${esc(text)}</div>
         <div class="rep-card-sub"><span>${sub}</span>${badge}</div>
       </div>
     </div>
@@ -885,6 +885,202 @@ function renderReportGroup({ kind, title, entries, total, before, rows }) {
         `;
       }).join('')}
     </tbody>
+  `;
+}
+
+// --- Planned Outlook: how long the money lasts at the recent spending pace ---
+export function projectBalance({ transactions, currentBalance, today }) {
+  const spent = new Map();
+  for (const t of transactions) {
+    if (!t.is_void && t.tx_type === 'Expense') spent.set(t.tx_date, (spent.get(t.tx_date) || 0) + Number(t.amount_php || 0));
+  }
+  // Oldest first: the 30 days that end today
+  const lastDays = Array.from({ length: 30 }, (_, i) => spent.get(shiftIso(today, { days: i - 29 })) || 0);
+  const sum = (list) => list.reduce((a, v) => a + v, 0);
+  const perDay = sum(lastDays) / 30;
+  let busiestWeek = 0;
+  for (let i = 0; i + 7 <= 30; i += 1) busiestWeek = Math.max(busiestWeek, sum(lastDays.slice(i, i + 7)));
+
+  // Spending stops at zero; a balance already below zero stays where it is
+  const floor = Math.min(0, currentBalance);
+  const plan = (pace) => {
+    const days = pace > 0 && currentBalance > 0 ? currentBalance / pace : Infinity;
+    return { pace, days, on: (day) => (pace > 0 ? Math.max(floor, currentBalance - pace * day) : currentBalance) };
+  };
+  const usual = plan(perDay);
+  const runsOut = usual.days <= 30 + 1e-9 ? shiftIso(today, { days: Math.ceil(usual.days - 1e-9) }) : null;
+  // Only worth showing when it tells something other than the usual pace
+  const busy = currentBalance > 0 && busiestWeek / 7 > perDay * 1.001 ? plan(busiestWeek / 7) : null;
+  return { perDay, usual, busy, lowest: usual.on(30), runsOut };
+}
+
+const minusPhp = (v) => (v > 0 ? `–${formatPhp(v)}` : formatPhp(0));
+
+function shortPeso(v) {
+  const abs = Math.abs(v);
+  const short = (n, unit) => `₱${Number.isInteger(n) ? n : n.toFixed(1)}${unit}`;
+  if (abs >= 1e6) return short(abs / 1e6, 'M');
+  if (abs >= 1000) return short(abs / 1000, 'k');
+  return `₱${Math.round(abs)}`;
+}
+
+const shortDate = (iso) => new Date(`${iso}T00:00:00`).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+
+let measureCtx = null;
+function textWidth(text, size) {
+  measureCtx ||= document.createElement('canvas').getContext('2d');
+  measureCtx.font = `600 ${size}px "Plus Jakarta Sans", sans-serif`;
+  return Math.max(measureCtx.measureText(text).width, text.length * size * 0.5);
+}
+
+// The same chart is drawn for five widths, so its text stays readable; CSS shows the one that fits
+const OUTLOOK_SIZES = [
+  { name: 'wide', width: 1272, left: 133, right: 89, height: 202, font: 13, dot: 6, cat: 74 },
+  { name: 'large', width: 1040, left: 60, right: 88, height: 202, font: 13, dot: 6, cat: 74 },
+  { name: 'medium', width: 740, left: 52, right: 84, height: 200, font: 13, dot: 6, cat: 70 },
+  { name: 'narrow', width: 330, left: 44, right: 12, height: 190, font: 12, dot: 5, cat: 58, small: true },
+  { name: 'tiny', width: 250, left: 38, right: 5, height: 180, font: 11, dot: 4.5, cat: 48, small: true }
+];
+
+function renderOutlookChart(size, { outlook, currentBalance, today }) {
+  const { usual, busy } = outlook;
+  const { width, left, right, height, font } = size;
+  const plotW = width - left - right;
+  const maxV = Math.max(2000, Math.ceil((currentBalance * 1.2) / 1000) * 1000);
+  const xOf = (day) => left + (plotW * day) / 30;
+  const yOf = (v) => height - (Math.max(0, v) / maxV) * height;
+  const yOn = (plan, day) => yOf(plan.on(Math.min(30, Math.max(0, day))));
+  const dayAt = (x) => ((x - left) / plotW) * 30;
+  const isLow = usual.on(30) < currentBalance;
+
+  // A line also bends on the day the money runs out
+  const pathOf = (plan) => [...new Set([0, 10, 20, 30, ...(plan.days < 30 ? [plan.days] : [])])]
+    .sort((a, b) => a - b)
+    .map((d, i) => `${i ? 'L' : 'M'} ${xOf(d).toFixed(1)} ${yOn(plan, d).toFixed(1)}`)
+    .join(' ');
+
+  // Amount boxes sit just above their point and move up when they would touch the line or each other
+  const boxH = font * 2 + 2;
+  const tagFont = font - 2.5;
+  const boxes = [0, 10, 20, 30].map((day) => {
+    const text = formatPhp(usual.on(day));
+    const tag = day === 0 ? 'Today' : day === 30 && isLow ? 'Projected Low' : '';
+    const textW = textWidth(text, font);
+    const tagW = tag ? textWidth(tag, tagFont) + 12 : 0;
+    const w = textW + 19 + (tag ? tagW + 6 : 0);
+    const x = day === 0 ? left - 5 : Math.min(xOf(day) - w / 2, width - w - 1);
+    return { day, text, tag, textW, tagW, w, x };
+  });
+  const placed = [];
+  for (const box of [boxes[0], boxes[3], boxes[1], boxes[2]]) {
+    const lineTop = Math.min(yOn(usual, dayAt(box.x)), yOn(usual, box.day));
+    box.y = lineTop - (box.day === 0 ? 13 : 11) - boxH;
+    let hit;
+    while ((hit = placed.find((p) => box.x < p.x + p.w + 4 && p.x < box.x + box.w + 4 && box.y < p.y + boxH + 4 && p.y < box.y + boxH + 4))) {
+      box.y = hit.y - boxH - 5;
+    }
+    placed.push(box);
+  }
+  const top = Math.min(-8, ...boxes.map((b) => b.y - 4));
+
+  // The sleeping cat lies on the bottom line where it covers nothing, as close to +30 Days as possible
+  const catH = (size.cat * 72) / 88;
+  const catY = height - catH * 0.84;
+  const isFree = (x) => {
+    const steps = [0, 0.25, 0.5, 0.75, 1].map((t) => dayAt(x + size.cat * t)).filter((d) => d <= 30.2);
+    const lines = busy ? [usual, busy] : [usual];
+    return x + size.cat <= width
+      && steps.every((d) => lines.every((l) => yOn(l, d) < catY - 9))
+      && boxes.every((b) => b.x > x + size.cat || b.x + b.w < x || b.y + boxH < catY - 2);
+  };
+  const catX = [xOf(30) - size.cat + 7, xOf(30) + 11, ...Array.from({ length: 30 }, (_, i) => xOf(29.5 - i) - size.cat)]
+    .find((x) => x >= left && isFree(x));
+
+  const fillId = `outlookFill-${size.name}`;
+  const n = (v) => v.toFixed(1);
+  return `
+    <svg class="out-chart is-${size.name}" viewBox="0 ${n(top)} ${width} ${n(height + 48 - top)}" role="img" aria-label="Balance for the next 30 days: ${esc(boxes.map((b) => `${b.day === 0 ? 'today' : `in ${b.day} days`} ${b.text}`).join(', '))}">
+      <defs>
+        <linearGradient id="${fillId}" gradientUnits="userSpaceOnUse" x1="0" y1="${n(yOf(currentBalance))}" x2="0" y2="${height}">
+          <stop offset="0" stop-color="#CFE5DA"/>
+          <stop offset=".45" stop-color="#E4F0E8"/>
+          <stop offset=".8" stop-color="#F9FAEE"/>
+          <stop offset="1" stop-color="#FFFDF1"/>
+        </linearGradient>
+      </defs>
+      <path d="${pathOf(usual)} L ${n(xOf(30))} ${height} L ${left} ${height} Z" fill="url(#${fillId})"/>
+      ${[0, 0.25, 0.5, 0.75, 1].map((t) => {
+        const y = yOf(t * maxV);
+        return `
+          <line class="${t === 0 ? 'out-base' : 'out-guide'}" x1="${left}" y1="${n(y)}" x2="${n(t === 0 && catX > xOf(30) ? catX + size.cat - 6 : xOf(30))}" y2="${n(y)}"/>
+          <text class="out-axis" x="${left - 11}" y="${n(y + font * 0.33)}" font-size="${font}" text-anchor="end">${shortPeso(t * maxV)}</text>
+        `;
+      }).join('')}
+      ${catX === undefined ? '' : `<image href="/assets/illustrations/outlook-sleeping-cat.svg" x="${n(catX)}" y="${n(catY)}" width="${size.cat}" height="${n(catH)}"/>`}
+      ${busy ? `
+        <polyline class="out-busy" points="${pathOf(busy).replace(/[ML] /g, '')}" fill="none"/>
+        ${[10, 20, 30].map((d) => `<g class="out-busy-paw" transform="translate(${n(xOf(d) - 7)} ${n(yOn(busy, d) - 7)}) scale(.58)"><title>${esc(formatPhp(busy.on(d)))} if you spend like your busiest week</title>${BUD_PAW}</g>`).join('')}
+      ` : ''}
+      <path class="out-line" d="${pathOf(usual)}" fill="none"/>
+      ${boxes.filter((b) => yOn(usual, b.day) - b.y - boxH > 22).map((b) => `<line class="out-stem" x1="${n(xOf(b.day))}" y1="${n(b.y + boxH)}" x2="${n(xOf(b.day))}" y2="${n(yOn(usual, b.day))}"/>`).join('')}
+      ${boxes.map((b) => {
+        const date = shortDate(shiftIso(today, { days: b.day }));
+        const label = b.day ? `+${b.day} Days` : size.small ? 'Today' : `Today (${date})`;
+        const x = xOf(b.day);
+        const y = yOn(usual, b.day);
+        const labelX = b.day === 30 && size.small ? x + 4 : x;
+        const anchor = b.day === 0 ? 'start' : b.day === 30 ? 'end' : 'middle';
+        return `
+          <circle cx="${n(x)}" cy="${n(y)}" r="${size.dot}" class="out-dot ${b.day === 30 ? 'is-last' : ''}"><title>${esc(label)}: ${esc(b.text)}</title></circle>
+          <g class="out-box ${b.day === 30 && b.tag ? 'is-low' : ''}">
+            <rect x="${n(b.x)}" y="${n(b.y)}" width="${n(b.w)}" height="${n(boxH)}" rx="7"/>
+            <text x="${n(b.x + 9.5)}" y="${n(b.y + boxH / 2 + font * 0.35)}" font-size="${font}">${esc(b.text)}</text>
+            ${b.tag ? `
+              <rect class="out-tag" x="${n(b.x + b.textW + 15.5)}" y="${n(b.y + 5)}" width="${n(b.tagW)}" height="${n(boxH - 10)}" rx="${n((boxH - 10) / 2)}"/>
+              <text class="out-tag-text" x="${n(b.x + b.textW + 15.5 + b.tagW / 2)}" y="${n(b.y + boxH / 2 + tagFont * 0.35)}" font-size="${tagFont}" text-anchor="middle">${b.tag}</text>
+            ` : ''}
+          </g>
+          <text class="out-axis" x="${n(labelX)}" y="${height + 30}" font-size="${size.small ? font - 1 : font}" text-anchor="${anchor}">${esc(label)}</text>
+          ${b.day || size.small ? `<text class="out-date" x="${n(labelX)}" y="${height + 45}" font-size="${font - 2}" text-anchor="${anchor}">${esc(date)}</text>` : ''}
+        `;
+      }).join('')}
+    </svg>
+  `;
+}
+
+function renderOutlook({ transactions, currentBalance }) {
+  const today = todayLocal();
+  const outlook = projectBalance({ transactions: transactions || [], currentBalance, today });
+  const { perDay, busy, runsOut } = outlook;
+  const [state, icon, text] = currentBalance <= 0
+    ? ['is-warning', '!', currentBalance < 0 ? 'Balance Is Below ₱0' : 'No Money Left']
+    : perDay === 0 ? ['', '', 'No Recent Spending']
+      : runsOut ? ['is-warning', '!', `May Run Out Around ${shortDate(runsOut)}`]
+        : ['', '✓', '30-Day Outlook Stable'];
+  const card = (art, label, value, sub) => renderReportCard({ art, label: `${budPaw()}${label}`, text: value, sub });
+  return `
+    <div class="rep-cards out-cards ${Math.abs(currentBalance) >= 1e6 ? 'is-long' : ''}">
+      ${card('outlook-cash', 'Cash Now', formatPhp(currentBalance), 'Current available balance')}
+      ${card('outlook-lowest', 'Projected Lowest Point', formatPhp(outlook.lowest), 'Next 30 days estimate')}
+      ${card('outlook-outflow', 'Est. Daily Outflow', minusPhp(perDay), 'Based on recent spending pace')}
+    </div>
+    <div class="fin-report-card out-card">
+      <div class="out-head">
+        <div>
+          <div class="out-label">${budPaw()}Next 30 Days Balance Projection</div>
+          <h3 class="out-title">Balance Projection Over Time</h3>
+          <p class="out-sub">Estimated runway assuming current average daily spending pace.</p>
+        </div>
+        <div class="out-pills">
+          <span class="out-pill is-pace"><i aria-hidden="true"></i>Runway Projection · ${esc(minusPhp(perDay))} / day</span>
+          <span class="out-pill ${state}">${icon === '✓' ? budLine('<path d="M5 12.5l4.7 4.7L19 7.5"/>') : icon ? budLine('<circle cx="12" cy="12" r="9"/><path d="M12 7.5v5M12 16.2v.1"/>') : ''}${esc(text)}</span>
+        </div>
+      </div>
+      <div class="out-chart-wrap">
+        ${OUTLOOK_SIZES.map((size) => renderOutlookChart(size, { outlook, currentBalance, today })).join('')}
+      </div>
+      ${busy ? `<p class="out-note"><span aria-hidden="true"></span>Dotted line: if you spend like your busiest week (${esc(formatPhp(busy.pace))} / day)</p>` : ''}
+    </div>
   `;
 }
 
@@ -936,81 +1132,6 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
     }
     return [...map.entries()].sort((a, b) => b[1].cur - a[1].cur);
   };
-
-  function shortPeso(v) {
-    const sign = v < 0 ? '-' : '';
-    const abs = Math.abs(v);
-    if (abs >= 1000) return `${sign}₱${(abs / 1000).toFixed(abs % 1000 === 0 ? 0 : 1)}k`;
-    return `${sign}₱${Math.round(abs)}`;
-  }
-
-  function shortDateLabel(iso) {
-    if (!iso || iso.length < 10) return iso || '';
-    const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
-    if (Number.isNaN(d.getTime())) return iso;
-    return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
-
-  // Planned Outlook (Next 30 Days projection with Y/X axes)
-  const dailyNetBurn = expPerDay;
-  const projected10 = Math.max(0, currentBalance - dailyNetBurn * 5);
-  const projected20 = Math.max(0, currentBalance - dailyNetBurn * 10);
-  const projected30 = Math.max(0, currentBalance - dailyNetBurn * 15);
-  const lowestPoint = Math.min(currentBalance, projected30);
-
-  function renderOutlookChart() {
-    const W = 1040;
-    const H = 260;
-    const padL = 74;
-    const padR = 32;
-    const padT = 22;
-    const padB = 38;
-    const chartW = W - padL - padR;
-    const chartH = H - padT - padB;
-    const maxV = Math.max(2000, Math.ceil((Math.max(currentBalance, projected30) * 1.2) / 1000) * 1000);
-    const yOf = (v) => padT + chartH - (Math.max(0, v) / maxV) * chartH;
-
-    const pts = [
-      { label: `Today (${shortDateLabel(today)})`, val: currentBalance, x: padL },
-      { label: '+10 Days', val: projected10, x: padL + chartW * 0.33 },
-      { label: '+20 Days', val: projected20, x: padL + chartW * 0.66 },
-      { label: '+30 Days', val: projected30, x: W - padR }
-    ];
-    const lineD = pts.map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${yOf(p.val).toFixed(1)}`).join(' ');
-    const areaD = `${lineD} L ${W - padR} ${padT + chartH} L ${padL} ${padT + chartH} Z`;
-    const ticks = [0, 0.25, 0.5, 0.75, 1].map((t) => t * maxV);
-
-    return `
-      <div class="fin-report-card">
-        <div class="spec-label" style="margin-bottom:4px;">Next 30 Days Balance Projection</div>
-        <div style="font-size:12.5px; color:#78716C; margin-bottom:12px;">Estimated runway assuming current average daily spending pace (${esc(formatPhp(dailyNetBurn))}/day).</div>
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; max-height:280px; display:block;">
-          <defs>
-            <linearGradient id="outlookFill" x1="0" y1="0" x2="0" y2="1">
-              <stop offset="0%" stop-color="#244637" stop-opacity="0.18"/>
-              <stop offset="100%" stop-color="#244637" stop-opacity="0"/>
-            </linearGradient>
-          </defs>
-          ${ticks.map((v) => {
-            const y = yOf(v);
-            return `
-              <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#EFEAE1" stroke-width="1" stroke-dasharray="4 4" />
-              <text x="${padL - 10}" y="${(y + 4).toFixed(1)}" font-size="11.5" fill="#78716C" text-anchor="end">${esc(shortPeso(v))}</text>
-            `;
-          }).join('')}
-          <path d="${areaD}" fill="url(#outlookFill)" />
-          <path d="${lineD}" fill="none" stroke="#244637" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          ${pts.map((p, i) => `
-            <circle cx="${p.x.toFixed(1)}" cy="${yOf(p.val).toFixed(1)}" r="5" fill="#FFFDF9" stroke="${i === pts.length - 1 ? '#AE5932' : '#244637'}" stroke-width="2.5">
-              <title>${esc(p.label)}: ${esc(formatPhp(p.val))}</title>
-            </circle>
-            <text x="${p.x.toFixed(1)}" y="${(yOf(p.val) - 10).toFixed(1)}" font-size="11.5" font-weight="600" fill="#141413" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${esc(formatPhp(p.val))}</text>
-            <text x="${p.x.toFixed(1)}" y="${H - 10}" font-size="11.5" fill="#78716C" text-anchor="${i === 0 ? 'start' : i === pts.length - 1 ? 'end' : 'middle'}">${esc(p.label)}</text>
-          `).join('')}
-        </svg>
-      </div>
-    `;
-  }
 
   return `
     <section style="padding:20px 0;">
@@ -1083,26 +1204,7 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
             })}
           </table>
         </div>
-      ` : reportTab === 'balances' ? renderBalancesSection({ balances, balanceRange, currentBalance }) : `
-        <div class="kpi-strip kpi-strip-3" style="margin-bottom:22px; border-bottom:1px solid var(--border-hairline);">
-          <div class="kpi-cell">
-            <div class="kpi-label">Cash Now</div>
-            <div class="kpi-value">${esc(formatPhp(currentBalance))}</div>
-            <div class="kpi-sub">Current available balance</div>
-          </div>
-          <div class="kpi-cell">
-            <div class="kpi-label">Projected Lowest Point</div>
-            <div class="kpi-value">${esc(formatPhp(lowestPoint))}</div>
-            <div class="kpi-sub">Next 30 days estimate</div>
-          </div>
-          <div class="kpi-cell">
-            <div class="kpi-label">Est. Daily Outflow</div>
-            <div class="kpi-value negative">-${esc(formatPhp(dailyNetBurn))}</div>
-            <div class="kpi-sub">Based on recent spending pace</div>
-          </div>
-        </div>
-        ${renderOutlookChart()}
-      `}
+      ` : reportTab === 'balances' ? renderBalancesSection({ balances, balanceRange, currentBalance }) : renderOutlook({ transactions, currentBalance })}
     </section>
   `;
 }
