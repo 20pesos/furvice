@@ -106,11 +106,11 @@ function cardHtml(c, nameTag = 'h1') {
   const vaccine = vaccineFact(c.vaccination_summary, logs, today);
   const deworm = dewormFact(c.deworming_summary, logs, today);
   const papers = paperFact(c.registration_papers);
-  const facts = [
-    vaccine && ['Vaccines', vaccine.short],
-    deworm && ['Dewormed', deworm.short],
-    papers && ['Papers', papers.short]
-  ].filter(Boolean);
+  // Each fact keeps its own place, also when another one is missing
+  const facts = [['Vaccines', vaccine], ['Dewormed', deworm], ['Papers', papers]]
+    .map(([label, fact], i) => fact && `
+      <div class="is-place-${i + 1}"><dt class="fc-label">${label}</dt><dd style="--fc-letters:${fact.short.length}">${esc(fact.short)}</dd></div>`)
+    .filter(Boolean);
 
   const ticket = ticketFor(c, today, ways);
   const health = [
@@ -151,10 +151,7 @@ function cardHtml(c, nameTag = 'h1') {
               <div><h2 class="fc-serif">${esc(t.title)}</h2><p>${esc(t.line)}</p></div>
             </li>`).join('')}
         </ul>` : ''}
-      ${facts.length ? `
-        <dl class="fc-facts ${['', 'is-one', 'is-two', ''][facts.length]}">
-          ${facts.map(([label, value]) => `<div><dt class="fc-label">${label}</dt><dd>${esc(value)}</dd></div>`).join('')}
-        </dl>` : ''}
+      ${facts.length ? `<dl class="fc-facts">${facts.join('')}</dl>` : '<div class="fc-facts is-empty"></div>'}
       <div class="fc-foot">
         <span>${c.photo_path ? 'Photo &middot; ' : ''}${esc(cattery)}</span>
         <span class="fc-code">
@@ -243,21 +240,14 @@ function cardHtml(c, nameTag = 'h1') {
 // Only the front, for the visitor's saved cards
 export const cardFront = (c) => cardHtml(c, 'h2').front;
 
-// Real photos fill the frame. When that would hide too much, the whole photo is shown.
+// The frame is 4 by 3 on every card, and photos fill it. When that would hide too much, the whole photo is shown.
 export function fitPhoto(root) {
-  const box = root.querySelector('.fc-photo-window');
   const img = root.querySelector('.fc-photo-main');
   if (!img) return;
-  const fit = () => {
-    if (!img.naturalWidth || !box.clientHeight) return;
-    const photo = img.naturalWidth / img.naturalHeight;
-    // Tall photos get a taller frame
-    box.style.setProperty('--fc-photo-ratio', `${Math.max(63, Math.min(84, 62 / photo))}%`);
-    const frame = box.clientWidth / box.clientHeight;
-    box.classList.toggle('is-whole', Math.min(photo / frame, frame / photo) < 0.6);
-  };
-  img.addEventListener('load', fit);
-  new ResizeObserver(fit).observe(box);
+  img.addEventListener('load', () => {
+    const fit = (img.naturalWidth / img.naturalHeight) / (4 / 3);
+    img.parentElement.classList.toggle('is-whole', Math.min(fit, 1 / fit) < 0.55);
+  });
 }
 
 export async function renderSharedCatCard({ root, state }, token) {

@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { withTransaction } from './db.js';
 import { generateUniqueCatCode, photoLabel } from './routes/cats.js';
 import { addDaysIso, todayIso } from './validators.js';
@@ -95,9 +96,21 @@ function addMocha(db) {
   db.prepare('INSERT INTO pregnancies (owner_id, cat_id, created_at) VALUES (?, ?, ?)').run(hannah.id, catId, now);
 }
 
+// Biscuit's first demo link never worked, because links only have the letters a to f.
+// Biscuit gets a real one, also where a visitor saved the card.
+function repairDemoLink(db) {
+  const broken = 'demo0000000000000000000000000001';
+  const token = crypto.randomBytes(16).toString('hex');
+  withTransaction(db, () => {
+    db.prepare('UPDATE cats SET share_token = ? WHERE share_token = ?').run(token, broken);
+    db.prepare('UPDATE visitor_saved_cards SET share_token = ? WHERE share_token = ?').run(token, broken);
+  });
+}
+
 // For the demo: an icon for every cat without a picture, and one pregnant cat.
 // Runs once for each database, so what an owner changes or removes later stays that way.
 export function prepareDemoCats(db) {
+  repairDemoLink(db);
   if (db.prepare('PRAGMA user_version').get().user_version > 0) return;
   withTransaction(db, () => {
     giveIcons(db);
