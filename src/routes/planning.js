@@ -116,6 +116,19 @@ function ensureDemoPlanningSeeds(db, user) {
   }
 }
 
+function readReminder(body) {
+  const reminder = {
+    date: cleanText(body.reminder_date, 20),
+    time: cleanText(body.reminder_time, 5),
+    iconType: cleanText(body.icon_type, 32) || 'others',
+    title: cleanText(body.title, 120),
+    notes: cleanText(body.notes, 240)
+  };
+  if (!isValidIsoDate(reminder.date) || !reminder.title) return { error: 'Valid date and reminder title are required.' };
+  if (reminder.time && !/^([01]\d|2[0-3]):[0-5]\d$/.test(reminder.time)) return { error: 'The time must look like 14:30, or be left blank.' };
+  return { reminder };
+}
+
 export function registerPlanningRoutes(router) {
   // ---- BUDGETS ----
   router.add('GET', '/api/owner/budgets', async (ctx) => {
@@ -269,23 +282,30 @@ export function registerPlanningRoutes(router) {
 
   router.add('POST', '/api/owner/custom-reminders', async (ctx) => {
     if (!requireOwner(ctx)) return;
-    const body = await readJsonBody(ctx.req);
-    const reminderDate = cleanText(body.reminder_date, 20);
-    const iconType = cleanText(body.icon_type, 32) || 'others';
-    const title = cleanText(body.title, 120);
-    const notes = cleanText(body.notes, 240);
-
-    if (!isValidIsoDate(reminderDate) || !title) {
-      return sendError(ctx.res, 400, 'Valid date and reminder title are required.');
-    }
+    const { error, reminder: r } = readReminder(await readJsonBody(ctx.req));
+    if (error) return sendError(ctx.res, 400, error);
 
     const res = ctx.db.prepare(`
-      INSERT INTO custom_reminders (owner_id, reminder_date, icon_type, title, notes, created_at)
-      VALUES (?, ?, ?, ?, ?, ?)
-    `).run(ctx.user.id, reminderDate, iconType, title, notes, new Date().toISOString());
+      INSERT INTO custom_reminders (owner_id, reminder_date, reminder_time, icon_type, title, notes, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?)
+    `).run(ctx.user.id, r.date, r.time, r.iconType, r.title, r.notes, new Date().toISOString());
 
     const row = ctx.db.prepare('SELECT * FROM custom_reminders WHERE id = ?').get(res.lastInsertRowid);
     sendJson(ctx.res, 201, { reminder: row });
+  });
+
+  router.add('PATCH', '/api/owner/custom-reminders/:id', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const find = ctx.db.prepare('SELECT * FROM custom_reminders WHERE id = ? AND owner_id = ?');
+    const existing = find.get(Number(ctx.params.id), ctx.user.id);
+    if (!existing) return sendError(ctx.res, 404, 'Reminder not found.');
+    const { error, reminder: r } = readReminder({ ...existing, ...await readJsonBody(ctx.req) });
+    if (error) return sendError(ctx.res, 400, error);
+
+    ctx.db.prepare(`
+      UPDATE custom_reminders SET reminder_date = ?, reminder_time = ?, icon_type = ?, title = ?, notes = ? WHERE id = ?
+    `).run(r.date, r.time, r.iconType, r.title, r.notes, existing.id);
+    sendJson(ctx.res, 200, { reminder: find.get(existing.id, ctx.user.id) });
   });
 
   router.add('DELETE', '/api/owner/custom-reminders/:id', async (ctx) => {

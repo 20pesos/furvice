@@ -1,6 +1,6 @@
 import { requireOwner } from '../auth.js';
 import { sendError, sendJson } from '../http.js';
-import { cleanText, computeAge, todayIso } from '../validators.js';
+import { VALID_CAT_STATUSES, cleanText, computeAge, todayIso } from '../validators.js';
 
 function mapSanitizedCat(row, refToday, { includeShareMeta = false } = {}) {
   const age = computeAge(row.birth_date, refToday);
@@ -57,7 +57,7 @@ export function registerPublicRoutes(router) {
 
     if (statusParam === 'active') {
       conditions.push("c.status IN ('Available', 'Reserved')");
-    } else if (['Available', 'Reserved', 'Rehomed', 'Adult'].includes(statusParam)) {
+    } else if (VALID_CAT_STATUSES.includes(statusParam)) {
       conditions.push('c.status = ?');
       args.push(statusParam);
     } else if (statusParam !== 'all') {
@@ -96,7 +96,7 @@ export function registerPublicRoutes(router) {
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE ${conditions.join(' AND ')}
       ORDER BY
-        CASE c.status WHEN 'Available' THEN 0 WHEN 'Reserved' THEN 1 WHEN 'Rehomed' THEN 2 ELSE 3 END,
+        CASE c.status WHEN 'Available' THEN 0 WHEN 'Reserved' THEN 1 WHEN 'Rehomed' THEN 2 WHEN 'Adult' THEN 3 ELSE 4 END,
         c.birth_date DESC, c.id DESC
     `).all(...args);
 

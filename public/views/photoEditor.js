@@ -1,7 +1,7 @@
 import { esc } from '../api.js';
 import { showErrorNotice } from '../notice.js';
 
-function loadImageElement(srcUrl) {
+export function loadImageElement(srcUrl) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);

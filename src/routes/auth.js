@@ -5,13 +5,48 @@ import {
   destroyVisitorSession,
   getVisitorUser,
   hashPassword,
-  requireOwner,
   verifyPassword
 } from '../auth.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { cleanText } from '../validators.js';
 
+const MAX_WRONG_PASSWORDS = 5;
+const LOCK_MS = 5 * 60 * 1000;
+const FORGET_MS = 60 * 60 * 1000;
+// Checked when the username does not exist, so both cases take the same time
+const NO_ACCOUNT_HASH = hashPassword('no such account');
+
+// Counts wrong passwords in a row for one username from one place
+function createLoginGuard() {
+  const tries = new Map();
+  const keyOf = (ctx, kind, username) => `${kind}|${ctx.req.socket.remoteAddress}|${username}`;
+  return {
+    // Sends the "wait" message and returns true while this username is blocked
+    isBlocked(ctx, kind, username) {
+      const left = (tries.get(keyOf(ctx, kind, username))?.lockedUntil || 0) - Date.now();
+      if (left <= 0) return false;
+      const minutes = Math.ceil(left / 60000);
+      sendError(ctx.res, 429, `Too many wrong passwords. Try again in ${minutes} ${minutes === 1 ? 'minute' : 'minutes'}.`);
+      return true;
+    },
+    wrong(ctx, kind, username, message) {
+      const now = Date.now();
+      for (const [key, t] of tries) if (now - t.last > FORGET_MS) tries.delete(key);
+      const key = keyOf(ctx, kind, username);
+      const seen = tries.get(key);
+      const count = (seen && !seen.lockedUntil ? seen.count : 0) + 1;
+      tries.set(key, { count, last: now, lockedUntil: count >= MAX_WRONG_PASSWORDS ? now + LOCK_MS : 0 });
+      if (!this.isBlocked(ctx, kind, username)) sendError(ctx.res, 401, message);
+    },
+    correct(ctx, kind, username) {
+      tries.delete(keyOf(ctx, kind, username));
+    }
+  };
+}
+
 export function registerAuthRoutes(router) {
+  const guard = createLoginGuard();
+
   router.add('POST', '/api/auth/login', async (ctx) => {
     const body = await readJsonBody(ctx.req);
     const username = cleanText(body.username, 64).toLowerCase();
@@ -20,6 +55,7 @@ export function registerAuthRoutes(router) {
     if (!username || !password) {
       return sendError(ctx.res, 400, 'Username and password are required.');
     }
+    if (guard.isBlocked(ctx, 'owner', username)) return;
 
     const row = ctx.db.prepare(`
       SELECT
@@ -30,9 +66,10 @@ export function registerAuthRoutes(router) {
       WHERE LOWER(username) = ?
     `).get(username);
 
-    if (!row || !verifyPassword(password, row.password_hash)) {
-      return sendError(ctx.res, 401, 'Invalid username or password.');
+    if (!verifyPassword(password, row?.password_hash || NO_ACCOUNT_HASH) || !row) {
+      return guard.wrong(ctx, 'owner', username, 'Invalid username or password.');
     }
+    guard.correct(ctx, 'owner', username);
     if (row.is_active !== 1) {
       return sendError(ctx.res, 403, 'This account is inactive.');
     }
@@ -51,87 +88,6 @@ export function registerAuthRoutes(router) {
   router.add('GET', '/api/auth/me', async (ctx) => {
     const visitor = getVisitorUser(ctx.db, ctx.req);
     sendJson(ctx.res, 200, { user: ctx.user || null, visitor: visitor || null });
-  });
-
-  // ---- ISOLATED ACCOUNT SWITCHER (OWNERS) ----
-  router.add('GET', '/api/auth/accounts', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const rows = ctx.db.prepare(`
-      SELECT
-        u.id, u.username, u.display_name, u.cattery_name,
-        (SELECT COUNT(*) FROM cats c WHERE c.owner_id = u.id) AS cat_count
-      FROM users u
-      WHERE u.role = 'owner' AND u.is_active = 1
-      ORDER BY u.id ASC
-    `).all();
-    sendJson(ctx.res, 200, {
-      current_id: ctx.user.id,
-      accounts: rows.map((r) => ({
-        ...r,
-        is_current: r.id === ctx.user.id
-      }))
-    });
-  });
-
-  router.add('POST', '/api/auth/switch-account', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const body = await readJsonBody(ctx.req);
-    const targetId = Number(body.user_id);
-    if (!Number.isInteger(targetId)) {
-      return sendError(ctx.res, 400, 'Valid account ID is required.');
-    }
-    const row = ctx.db.prepare(`
-      SELECT
-        id, username, display_name, cattery_name, role, is_active,
-        rehoming_min_days, strict_rehoming_age, food_refill_days, litter_refill_days,
-        pickup_area_note, contact_messenger, contact_phone, created_at
-      FROM users
-      WHERE id = ? AND role = 'owner' AND is_active = 1
-    `).get(targetId);
-    if (!row) return sendError(ctx.res, 404, 'Account not found.');
-
-    const { cookieHeader } = createSession(ctx.db, row.id);
-    sendJson(ctx.res, 200, { user: row }, { 'Set-Cookie': cookieHeader });
-  });
-
-  router.add('POST', '/api/auth/create-account', async (ctx) => {
-    if (!requireOwner(ctx)) return;
-    const body = await readJsonBody(ctx.req);
-    const username = cleanText(body.username, 40).toLowerCase().replace(/[^a-z0-9_.-]/g, '');
-    const displayName = cleanText(body.display_name, 80);
-    const catteryName = cleanText(body.cattery_name, 80) || 'My Cattery';
-    const password = typeof body.password === 'string' && body.password.length >= 6 ? body.password : 'hannya2026';
-
-    if (!username || !displayName) {
-      return sendError(ctx.res, 400, 'Account username and display name are required.');
-    }
-
-    const exists = ctx.db.prepare('SELECT id FROM users WHERE LOWER(username) = ?').get(username);
-    if (exists) {
-      return sendError(ctx.res, 409, 'That username is already taken.');
-    }
-
-    const now = new Date().toISOString();
-    const res = ctx.db.prepare(`
-      INSERT INTO users (username, display_name, cattery_name, password_hash, role, is_active, created_at)
-      VALUES (?, ?, ?, ?, 'owner', 1, ?)
-    `).run(username, displayName, catteryName, hashPassword(password), now);
-
-    const newId = Number(res.lastInsertRowid);
-    // Seed default breeds for the new isolated account so they can immediately add cats
-    for (const bName of ['British Shorthair', 'Scottish Fold', 'Munchkin', 'Ragdoll', 'Persian']) {
-      ctx.db.prepare('INSERT OR IGNORE INTO breeds (owner_id, name, created_at) VALUES (?, ?, ?)').run(newId, bName, now);
-    }
-
-    const created = ctx.db.prepare(`
-      SELECT id, username, display_name, cattery_name, role, is_active,
-             rehoming_min_days, strict_rehoming_age, food_refill_days, litter_refill_days,
-             pickup_area_note, contact_messenger, contact_phone, created_at
-      FROM users WHERE id = ?
-    `).get(newId);
-
-    const { cookieHeader } = createSession(ctx.db, newId);
-    sendJson(ctx.res, 201, { user: created }, { 'Set-Cookie': cookieHeader });
   });
 
   // ---- VISITOR AUTH & SAVED COLLECTIBLE CARDS ----
@@ -171,6 +127,7 @@ export function registerAuthRoutes(router) {
     if (!username || !password) {
       return sendError(ctx.res, 400, 'Username and password are required.');
     }
+    if (guard.isBlocked(ctx, 'visitor', username)) return;
 
     // Ensure demo visitor account exists for easy pitch demos
     if (username === 'visitor') {
@@ -184,9 +141,10 @@ export function registerAuthRoutes(router) {
     }
 
     const row = ctx.db.prepare('SELECT * FROM visitors WHERE LOWER(username) = ?').get(username);
-    if (!row || !verifyPassword(password, row.password_hash)) {
-      return sendError(ctx.res, 401, 'Invalid visitor username or password.');
+    if (!verifyPassword(password, row?.password_hash || NO_ACCOUNT_HASH) || !row) {
+      return guard.wrong(ctx, 'visitor', username, 'Invalid visitor username or password.');
     }
+    guard.correct(ctx, 'visitor', username);
 
     const { cookieHeader } = createVisitorSession(ctx.db, row.id);
     sendJson(ctx.res, 200, {

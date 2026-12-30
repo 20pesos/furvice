@@ -1,25 +1,20 @@
 import crypto from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
 import { requireOwner } from '../auth.js';
-import { logAudit } from '../db.js';
+import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { isCatIcon } from '../../public/catIcons.js';
+import { MAX_UPLOAD_BODY_BYTES, deleteUploadedImage, saveUploadedImage } from '../uploads.js';
 import {
   VALID_CAT_STATUSES,
   VALID_HEALTH_LOG_TYPES,
   cleanText,
   computeAge,
-  detectImageType,
-  isAllowedExtension,
   isValidIsoDate,
   roundMoney,
   todayIso
 } from '../validators.js';
 
-const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
-
-function generateUniqueCatCode(db) {
+export function generateUniqueCatCode(db) {
   const row = db.prepare('SELECT COALESCE(MAX(id), 0) AS max_id FROM cats').get();
   let seq = 1001 + row.max_id;
   while (db.prepare('SELECT 1 FROM cats WHERE cat_code = ?').get(`CAT-${seq}`)) {
@@ -90,8 +85,8 @@ export function registerCatRoutes(router) {
     if (!isValidIsoDate(birthDate) || birthDate > todayIso()) {
       return sendError(ctx.res, 400, 'Birth date must be a valid date on or before today.');
     }
-    if (!['Available', 'Adult', 'Rehomed'].includes(status)) {
-      return sendError(ctx.res, 400, 'New cats can only be created as Available, Adult, or Rehomed (use Reservations for Reserved).');
+    if (!['Available', 'Adult', 'Rehomed', 'Passed Away'].includes(status)) {
+      return sendError(ctx.res, 400, 'New cats can only be created as Available, Adult, Rehomed, or Passed Away (use Reservations for Reserved).');
     }
 
     const breed = ctx.db.prepare('SELECT id, name FROM breeds WHERE id = ? AND owner_id = ?').get(breedId, ctx.user.id);
@@ -353,6 +348,10 @@ export function registerCatRoutes(router) {
       ctx.user.id
     );
 
+    if (nextStatus === 'Passed Away') {
+      ctx.db.prepare('UPDATE cats SET share_token = NULL, share_enabled = 0, shared_at = NULL WHERE id = ?').run(id);
+    }
+
     const updated = ctx.db.prepare(`
       SELECT c.*, b.name AS breed_name, l.litter_name AS litter_name
       FROM cats c
@@ -381,45 +380,11 @@ export function registerCatRoutes(router) {
     const cat = ctx.db.prepare('SELECT id, photo_path FROM cats WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
     if (!cat) return sendError(ctx.res, 404, 'Cat profile not found.');
 
-    const body = await readJsonBody(ctx.req, 8 * 1024 * 1024);
-    const filename = cleanText(body.filename, 140);
-    let b64 = typeof body.data_base64 === 'string' ? body.data_base64.trim() : '';
-    const commaIdx = b64.indexOf(',');
-    if (b64.startsWith('data:') && commaIdx !== -1) {
-      b64 = b64.slice(commaIdx + 1);
-    }
-    if (!filename || !b64) {
-      return sendError(ctx.res, 400, 'Image filename and base64 payload are required.');
-    }
+    const saved = saveUploadedImage(ctx.uploadsDir, await readJsonBody(ctx.req, MAX_UPLOAD_BODY_BYTES));
+    if (saved.error) return sendError(ctx.res, saved.status, saved.error);
+    deleteUploadedImage(ctx.uploadsDir, cat.photo_path);
 
-    const buf = Buffer.from(b64, 'base64');
-    if (buf.length === 0) {
-      return sendError(ctx.res, 400, 'Empty image file.');
-    }
-    if (buf.length > MAX_UPLOAD_BYTES) {
-      return sendError(ctx.res, 413, 'Image exceeds the 5 MB file size limit.');
-    }
-
-    const detected = detectImageType(buf);
-    if (!detected || !isAllowedExtension(filename, detected)) {
-      return sendError(ctx.res, 400, 'Invalid image file. Only genuine JPEG, PNG, or WebP files up to 5 MB are allowed.');
-    }
-
-    fs.mkdirSync(ctx.uploadsDir, { recursive: true });
-    const storedName = `${crypto.randomUUID()}.${detected}`;
-    const destPath = path.join(ctx.uploadsDir, storedName);
-    fs.writeFileSync(destPath, buf);
-
-    if (cat.photo_path && cat.photo_path.startsWith('/uploads/')) {
-      const oldFile = path.basename(cat.photo_path);
-      try {
-        fs.unlinkSync(path.join(ctx.uploadsDir, oldFile));
-      } catch {
-        // ignore missing prior file
-      }
-    }
-
-    const publicUrl = `/uploads/${storedName}`;
+    const publicUrl = saved.url;
     ctx.db.prepare('UPDATE cats SET photo_path = ?, updated_at = ? WHERE id = ? AND owner_id = ?')
       .run(publicUrl, new Date().toISOString(), id, ctx.user.id);
 
@@ -434,14 +399,7 @@ export function registerCatRoutes(router) {
     const cat = ctx.db.prepare('SELECT id, photo_path FROM cats WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
     if (!cat) return sendError(ctx.res, 404, 'Cat profile not found.');
 
-    if (cat.photo_path && cat.photo_path.startsWith('/uploads/')) {
-      const oldFile = path.basename(cat.photo_path);
-      try {
-        fs.unlinkSync(path.join(ctx.uploadsDir, oldFile));
-      } catch {
-        // ignore missing file
-      }
-    }
+    deleteUploadedImage(ctx.uploadsDir, cat.photo_path);
 
     ctx.db.prepare('UPDATE cats SET photo_path = NULL, updated_at = ? WHERE id = ? AND owner_id = ?')
       .run(new Date().toISOString(), id, ctx.user.id);
@@ -550,10 +508,12 @@ export function registerCatRoutes(router) {
       }
     }
 
+    // A new due date starts a new alert, even if the old one was done
+    const doneAt = nextDueDate === existing.next_due_date ? existing.done_at : null;
     ctx.db.prepare(`
-      UPDATE health_logs SET log_type = ?, title = ?, administered_date = ?, next_due_date = ?, notes = ?
+      UPDATE health_logs SET log_type = ?, title = ?, administered_date = ?, next_due_date = ?, notes = ?, done_at = ?
       WHERE id = ? AND cat_id = ? AND owner_id = ?
-    `).run(logType, title, administeredDate, nextDueDate, notes, logId, id, ctx.user.id);
+    `).run(logType, title, administeredDate, nextDueDate, notes, doneAt, logId, id, ctx.user.id);
 
     const updated = ctx.db.prepare('SELECT * FROM health_logs WHERE id = ?').get(logId);
     logAudit(ctx.db, {
@@ -566,6 +526,42 @@ export function registerCatRoutes(router) {
     });
 
     sendJson(ctx.res, 200, { log: updated });
+  });
+
+  // The due treatment was given: save it as a new record and end the old alert
+  router.add('POST', '/api/owner/cats/:id/health/:logId/done', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const { db, user } = ctx;
+    const due = db.prepare(`
+      SELECT h.*, c.birth_date FROM health_logs h JOIN cats c ON c.id = h.cat_id
+      WHERE h.id = ? AND h.cat_id = ? AND h.owner_id = ?
+    `).get(Number(ctx.params.logId), Number(ctx.params.id), user.id);
+    if (!due) return sendError(ctx.res, 404, 'Health log not found.');
+    if (!due.next_due_date || due.done_at) return sendError(ctx.res, 409, 'This alert is already done.');
+
+    const body = await readJsonBody(ctx.req);
+    const givenDate = cleanText(body.administered_date, 20) || todayIso();
+    const nextDueDate = cleanText(body.next_due_date, 20) || null;
+    if (!isValidIsoDate(givenDate) || givenDate > todayIso()) return sendError(ctx.res, 400, 'The date given must be today or earlier.');
+    if (givenDate < due.birth_date) return sendError(ctx.res, 400, 'The date given cannot be before the cat was born.');
+    if (nextDueDate && (!isValidIsoDate(nextDueDate) || nextDueDate <= givenDate)) {
+      return sendError(ctx.res, 400, 'The next due date must be after the date given.');
+    }
+
+    const log = withTransaction(db, () => {
+      const now = new Date().toISOString();
+      const newId = db.prepare(`
+        INSERT INTO health_logs (cat_id, owner_id, log_type, title, administered_date, next_due_date, notes, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, '', ?)
+      `).run(due.cat_id, user.id, due.log_type, due.title, givenDate, nextDueDate, now).lastInsertRowid;
+      db.prepare('UPDATE health_logs SET done_at = ? WHERE id = ?').run(now, due.id);
+      logAudit(db, {
+        ownerId: user.id, entityType: 'health_log', entityId: Number(newId), action: 'CREATE',
+        afterObj: { title: due.title, administered_date: givenDate, next_due_date: nextDueDate }, note: 'Alert marked as done'
+      });
+      return db.prepare('SELECT * FROM health_logs WHERE id = ?').get(newId);
+    });
+    sendJson(ctx.res, 201, { log });
   });
 
   router.add('DELETE', '/api/owner/cats/:id/health/:logId', async (ctx) => {
@@ -604,14 +600,7 @@ export function registerCatRoutes(router) {
       return sendError(ctx.res, 409, 'Cannot delete a cat that has reservation history. Edit the profile instead.');
     }
 
-    if (existing.photo_path && existing.photo_path.startsWith('/uploads/')) {
-      const oldFile = path.basename(existing.photo_path);
-      try {
-        fs.unlinkSync(path.join(ctx.uploadsDir, oldFile));
-      } catch {
-        // ignore missing file
-      }
-    }
+    deleteUploadedImage(ctx.uploadsDir, existing.photo_path);
 
     ctx.db.prepare('DELETE FROM cats WHERE id = ? AND owner_id = ?').run(id, ctx.user.id);
     logAudit(ctx.db, {
@@ -630,8 +619,9 @@ export function registerCatRoutes(router) {
     const id = Number(ctx.params.id);
     if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid cat ID.');
 
-    const existing = ctx.db.prepare('SELECT id, cat_code, name, share_token, share_enabled FROM cats WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    const existing = ctx.db.prepare('SELECT id, cat_code, name, status, share_token, share_enabled FROM cats WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
     if (!existing) return sendError(ctx.res, 404, 'Cat profile not found.');
+    if (existing.status === 'Passed Away') return sendError(ctx.res, 409, 'The card of a cat that has passed away cannot be shared.');
 
     const body = await readJsonBody(ctx.req);
     const regenerate = Boolean(body && body.regenerate);

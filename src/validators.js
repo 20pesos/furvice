@@ -24,8 +24,8 @@ export const VALID_ALL_CATEGORIES = [
   ...VALID_EXPENSE_CATEGORIES
 ];
 
-export const VALID_PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash'];
-export const VALID_CAT_STATUSES = ['Available', 'Reserved', 'Rehomed', 'Adult'];
+export const VALID_PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash', 'Unassigned'];
+export const VALID_CAT_STATUSES = ['Available', 'Reserved', 'Rehomed', 'Adult', 'Passed Away'];
 export const VALID_HEALTH_LOG_TYPES = ['Vaccination', 'Deworming', 'Vet Checkup'];
 export const VALID_PAYMENT_KINDS = ['Reservation Fee', 'Installment', 'Full Balance'];
 export const VALID_GROUPING_MODES = ['None', 'Litter', 'Activity'];

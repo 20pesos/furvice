@@ -1,4 +1,4 @@
-import { apiFetch, esc, getSavedViewMode, renderPhotoBox, renderViewToggleHtml, saveViewMode } from '../api.js';
+import { apiFetch, esc, getSavedViewMode, renderPhotoBox, renderViewToggleHtml, saveViewMode, statusKey } from '../api.js';
 import { openShareCardModal } from './shareModal.js';
 
 const STATUS_FILTERS = [
@@ -6,6 +6,7 @@ const STATUS_FILTERS = [
   { key: 'Available', label: 'Available Only' },
   { key: 'Reserved', label: 'Reserved' },
   { key: 'Rehomed', label: 'Rehomed' },
+  { key: 'Passed Away', label: 'Passed Away' },
   { key: 'Adult', label: 'Adult Cats' },
   { key: 'all', label: 'All' }
 ];
@@ -470,7 +471,7 @@ export async function renderPublicCatalog({ root, navigate }) {
       listEl.innerHTML = `
         <div class="catalog-grid">
           ${kittens.map((k) => {
-            const statusClass = `status-${k.status.toLowerCase()}`;
+            const statusClass = `status-${statusKey(k.status)}`;
             return `
               <article class="catalog-grid-card">
                 ${renderPhotoBox(k)}
@@ -515,7 +516,7 @@ export async function renderPublicCatalog({ root, navigate }) {
       listEl.innerHTML = `
         <div class="catalog-list">
           ${kittens.map((k) => {
-            const statusClass = `status-${k.status.toLowerCase()}`;
+            const statusClass = `status-${statusKey(k.status)}`;
             return `
               <article class="catalog-row">
                 <div>
@@ -706,7 +707,7 @@ export async function renderPublicKittenDetail({ root, navigate }, kittenId) {
   }
 
   const k = data.kitten;
-  const statusClass = `status-${k.status.toLowerCase()}`;
+  const statusClass = `status-${statusKey(k.status)}`;
   const timeline = k.public_health_timeline || [];
 
   root.innerHTML = `

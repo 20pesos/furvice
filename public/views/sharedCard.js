@@ -1,4 +1,4 @@
-import { apiFetch, esc, renderPhotoBox } from '../api.js';
+import { apiFetch, esc, renderPhotoBox, statusKey } from '../api.js';
 
 export async function renderSharedCatCard({ root, state, navigate }, token) {
   let data;
@@ -20,7 +20,7 @@ export async function renderSharedCatCard({ root, state, navigate }, token) {
   }
 
   const c = data.card;
-  const statusClass = `status-${c.status.toLowerCase()}`;
+  const statusClass = `status-${statusKey(c.status)}`;
   const timeline = (c.public_health_timeline || []).slice(0, 4);
   const contactLine = [c.contact_messenger, c.contact_phone].filter(Boolean).join(' · ') || c.fallback_contact || 'Contact assigned co-owner';
   let isSaved = false;

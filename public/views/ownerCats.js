@@ -1,7 +1,8 @@
-import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
-import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
+import { apiFetch, esc, formatPhp, statusKey, todayLocal } from '../api.js';
+import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindIconPicker, catIconSrc, catThumb, renderIconPicker } from '../catIcons.js';
 import { bindNotice, renderNotice } from '../notice.js';
+import { openPopup, savePopup } from '../popup.js';
 import { openPhotoEditorModal } from './photoEditor.js';
 import { openShareCardModal } from './shareModal.js';
 
@@ -11,6 +12,7 @@ const CAT_ICONS = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
+  heartShape: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 1 0-7.7 7.7L12 22l8.8-8.7a5.4 5.4 0 0 0 0-7.7Z"/></svg>',
   camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
@@ -72,9 +74,9 @@ function renderProgressRing(done, total) {
   `;
 }
 
-export async function renderOwnerCats({ root, state }) {
+export async function renderOwnerCats({ root, state, refreshAuth }) {
   let feedback = null;
-  let activeSubtab = 'litters'; // 'litters' | 'all' | 'breeds'
+  let activeSubtab = 'litters'; // 'litters' | 'all' | 'pregnant' | 'breeds'
   let statusFilter = 'All';
   let searchQuery = '';
   const collapsedGroups = new Set();
@@ -90,16 +92,19 @@ export async function renderOwnerCats({ root, state }) {
   let cachedBreeds = [];
   let cachedLitters = [];
   let cachedCats = [];
+  let cachedPregnancies = [];
 
   async function fetchData() {
-    const [breedsRes, littersRes, catsRes] = await Promise.all([
+    const [breedsRes, littersRes, catsRes, pregnantRes] = await Promise.all([
       apiFetch('/api/owner/breeds'),
       apiFetch('/api/owner/litters'),
-      apiFetch('/api/owner/cats')
+      apiFetch('/api/owner/cats'),
+      apiFetch('/api/owner/pregnancies')
     ]);
     cachedBreeds = breedsRes.breeds || [];
     cachedLitters = littersRes.litters || [];
     cachedCats = catsRes.cats || [];
+    cachedPregnancies = pregnantRes.pregnancies || [];
   }
 
   function filterCats(list) {
@@ -115,11 +120,12 @@ export async function renderOwnerCats({ root, state }) {
   }
 
   function renderCatTile(c, minDays) {
-    const statusLower = c.status.toLowerCase();
+    const statusLower = statusKey(c.status);
     const isRehomed = c.status === 'Rehomed';
+    const passedAway = c.status === 'Passed Away';
     const icon = catIconSrc(c.icon);
-    const ageBadge = c.status === 'Adult'
-      ? 'Adult'
+    const ageBadge = c.status === 'Adult' || passedAway
+      ? c.status
       : c.release_ready
         ? `${c.age_days}d · Ready`
         : `${c.age_days}/${minDays}d`;
@@ -131,7 +137,7 @@ export async function renderOwnerCats({ root, state }) {
             ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" loading="lazy" />`
             : `<div class="cat-tile-photo-placeholder ${icon ? 'has-icon' : ''}">${icon ? `<img src="${icon}" alt="" />` : CAT_ICONS.cat}<span>${esc(c.breed_name)}</span></div>`}
           <span class="cat-tile-status-badge ${statusLower}">${isRehomed ? '✓ Rehomed' : esc(c.status)}</span>
-          <span class="cat-tile-age-badge">${esc(ageBadge)}</span>
+          ${passedAway ? '' : `<span class="cat-tile-age-badge">${esc(ageBadge)}</span>`}
         </div>
 
         <div class="cat-tile-body">
@@ -145,9 +151,11 @@ export async function renderOwnerCats({ root, state }) {
         </div>
 
         <div class="cat-tile-actions">
-          <button type="button" class="cat-tile-action-btn primary-action share-cat-btn" data-id="${c.id}" title="Share private kitten card">
-            ${CAT_ICONS.share}<span>Share</span>
-          </button>
+          ${passedAway ? '' : `
+            <button type="button" class="cat-tile-action-btn primary-action share-cat-btn" data-id="${c.id}" title="Share private kitten card">
+              ${CAT_ICONS.share}<span>Share</span>
+            </button>
+          `}
           <button type="button" class="cat-tile-action-btn health-cat-btn" data-id="${c.id}" title="Health & vaccine logs">
             ${CAT_ICONS.heart}<span>${c.health_log_count}</span>
           </button>
@@ -182,6 +190,7 @@ export async function renderOwnerCats({ root, state }) {
       const totalMembers = (l.cats || []).length;
       const allLitterCats = cachedCats.filter((c) => c.litter_id === l.id);
       const placedCount = allLitterCats.filter((c) => c.status === 'Reserved' || c.status === 'Rehomed').length;
+      const livingCount = allLitterCats.filter((c) => c.status !== 'Passed Away').length;
       const thumbCat = allLitterCats.find((c) => c.photo_path);
       const litterIcon = catIconSrc(l.icon);
       const groupKey = `litter-${l.id}`;
@@ -211,7 +220,7 @@ export async function renderOwnerCats({ root, state }) {
             </div>
 
             <div class="litter-shelf-right">
-              ${renderProgressRing(placedCount, totalMembers)}
+              ${renderProgressRing(placedCount, livingCount)}
               <div class="litter-header-actions">
                 <button type="button" class="litter-icon-mini edit-litter-btn" data-id="${l.id}" title="Edit litter">
                   ${CAT_ICONS.edit}
@@ -312,12 +321,201 @@ export async function renderOwnerCats({ root, state }) {
     `;
   }
 
+  // Female cats that can still be added to the Pregnant list
+  function getPregnancyChoices() {
+    const listed = new Set(cachedPregnancies.map((p) => p.cat_id));
+    return cachedCats.filter((c) => c.sex === 'Female' && !['Rehomed', 'Passed Away'].includes(c.status) && !listed.has(c.id));
+  }
+
+  function renderPregnantView() {
+    return `
+      <section class="preg-section">
+        <div class="preg-head">
+          <div>
+            <h2>Pregnant Cats</h2>
+            <p class="muted">When the kittens are born, press Has Given Birth to add them.</p>
+          </div>
+          <button type="button" class="btn btn-primary" id="btn-add-pregnant">+ Add Pregnant Cat</button>
+        </div>
+        ${cachedPregnancies.length ? `
+          <div class="preg-grid">
+            ${cachedPregnancies.map((p) => {
+              const c = cachedCats.find((x) => x.id === p.cat_id);
+              const icon = catIconSrc(c.icon);
+              return `
+                <article class="preg-card">
+                  <div class="preg-photo">
+                    ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : icon ? `<img class="is-icon" src="${icon}" alt="" />` : CAT_ICONS.cat}
+                  </div>
+                  <div class="preg-body">
+                    <h3>${esc(c.name)}</h3>
+                    <p>${esc(c.breed_name)}</p>
+                    <p class="muted">Added ${esc(formatEditorialDate(p.created_at.slice(0, 10)))}</p>
+                    <div class="preg-actions">
+                      <button type="button" class="btn btn-primary btn-sm" data-birth="${p.id}">Has Given Birth</button>
+                      <button type="button" class="btn btn-quiet btn-sm" data-remove-pregnant="${p.id}">Remove</button>
+                    </div>
+                  </div>
+                </article>
+              `;
+            }).join('')}
+          </div>
+        ` : '<p class="preg-empty muted">No pregnant cats right now.</p>'}
+      </section>
+    `;
+  }
+
+  // Runs after a pop-up on the Pregnant tab saved something
+  async function onPregnancySaved(result) {
+    feedback = result;
+    await fetchData();
+    render();
+  }
+
+  function openPregnantPicker() {
+    const slotEl = document.getElementById('cat-modal-slot');
+    const choices = getPregnancyChoices();
+    const $ = openPopup(slotEl, 'Add Pregnant Cat', choices.length ? `
+      <div class="res-input-icon-wrap">
+        ${CAT_ICONS.search}
+        <input type="text" id="preg-search" placeholder="Search your female cats..." autocomplete="off" />
+      </div>
+      <div class="bal-error"></div>
+      <div class="preg-choices">
+        ${choices.map((c) => `
+          <button type="button" class="res-picker-option" data-cat="${c.id}" data-search="${esc(`${c.name} ${c.breed_name} ${c.cat_code}`.toLowerCase())}">
+            <span class="res-picker-thumb">${catThumb(c)}</span>
+            <span class="res-picker-info">
+              <span class="res-picker-name">${esc(c.name)}</span>
+              <span class="res-picker-meta">${esc(c.breed_name)} &middot; ${esc(c.cat_code)}</span>
+            </span>
+          </button>
+        `).join('')}
+      </div>
+    ` : '<p class="bal-hint">There are no female cats to add. If a cat is missing here, open its profile and set its gender to Female.</p>');
+    if (!choices.length) return;
+    const buttons = [...slotEl.querySelectorAll('[data-cat]')];
+    $('#preg-search').addEventListener('input', (e) => {
+      const q = e.target.value.trim().toLowerCase();
+      buttons.forEach((b) => { b.hidden = !b.dataset.search.includes(q); });
+    });
+    buttons.forEach((btn) => btn.addEventListener('click', () => {
+      const cat = choices.find((c) => c.id === Number(btn.dataset.cat));
+      savePopup({
+        slotEl,
+        button: btn,
+        request: () => apiFetch('/api/owner/pregnancies', { method: 'POST', body: { cat_id: cat.id } }),
+        msg: `${cat.name} is on the Pregnant list.`,
+        onChanged: onPregnancySaved
+      });
+    }));
+  }
+
+  function openBirthForm(pregnancy) {
+    const slotEl = document.getElementById('cat-modal-slot');
+    const mother = cachedCats.find((c) => c.id === pregnancy.cat_id);
+    const fathers = cachedCats.filter((c) => c.sex === 'Male');
+    const $ = openPopup(slotEl, 'Add Cats', `
+      <form id="birth-form">
+        <div class="preg-mother">
+          <span class="res-picker-thumb">${catThumb(mother)}</span>
+          <span><small>Mother</small><strong>${esc(mother.name)}</strong></span>
+        </div>
+        <div class="form-grid">
+          <div class="field"><label>Birth Date *</label>${renderEditorialDateField({ id: 'birth-date', value: todayLocal() })}</div>
+          <div class="field">
+            <label for="birth-father">Father <span class="muted" style="font-weight:400;">(Optional)</span></label>
+            <select id="birth-father">
+              <option value="">Not known</option>
+              ${fathers.map((c) => `<option value="${c.id}">${esc(c.name)} (${esc(c.cat_code)})</option>`).join('')}
+            </select>
+          </div>
+        </div>
+        <div class="preg-kittens"></div>
+        <button type="button" class="btn btn-outline btn-sm" id="birth-more">+ Add Another Kitten</button>
+        <div class="bal-error"></div>
+        <div class="bud-form-foot"><button type="submit" class="btn btn-primary">Save Kittens</button></div>
+      </form>
+    `);
+    mountEditorialCalendar({ id: 'birth-date', maxIso: todayLocal() });
+
+    const list = $('.preg-kittens');
+    const rows = () => [...list.children];
+    const relabel = () => rows().forEach((row, i) => {
+      row.querySelector('legend').textContent = `Kitten ${i + 1}`;
+      row.querySelector('.preg-kitten-x').hidden = rows().length === 1;
+    });
+    const addRow = () => {
+      const row = document.createElement('fieldset');
+      row.className = 'preg-kitten';
+      row.innerHTML = `
+        <legend></legend>
+        <input type="text" required maxlength="80" placeholder="Name" aria-label="Name" autocomplete="off" />
+        <select aria-label="Gender (optional)">
+          <option value="">Gender (optional)</option>
+          <option value="Female">Female</option>
+          <option value="Male">Male</option>
+        </select>
+        <button type="button" class="preg-kitten-x" title="Remove this row" aria-label="Remove this kitten">&times;</button>
+      `;
+      row.querySelector('.preg-kitten-x').addEventListener('click', () => {
+        row.remove();
+        relabel();
+      });
+      list.append(row);
+      relabel();
+      row.querySelector('input').focus();
+    };
+    addRow();
+    $('#birth-more').addEventListener('click', addRow);
+
+    $('#birth-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const body = {
+        birth_date: $('#birth-date').value,
+        father_id: $('#birth-father').value || null,
+        kittens: rows().map((row) => ({
+          name: row.querySelector('input').value.trim(),
+          sex: row.querySelector('select').value
+        }))
+      };
+      savePopup({
+        slotEl,
+        button: $('[type="submit"]'),
+        request: () => apiFetch(`/api/owner/pregnancies/${pregnancy.id}/birth`, { method: 'POST', body }),
+        onChanged: async ({ result }) => {
+          activeSubtab = 'litters'; // where the new kittens are
+          const n = body.kittens.length;
+          await onPregnancySaved({ ok: true, msg: `${n} kitten${n === 1 ? '' : 's'} added to ${result.litter_name}.` });
+        }
+      });
+    });
+  }
+
+  function bindPregnantView() {
+    document.getElementById('btn-add-pregnant').addEventListener('click', openPregnantPicker);
+    root.querySelectorAll('[data-birth]').forEach((btn) => {
+      btn.addEventListener('click', () => openBirthForm(cachedPregnancies.find((p) => p.id === Number(btn.dataset.birth))));
+    });
+    root.querySelectorAll('[data-remove-pregnant]').forEach((btn) => {
+      btn.addEventListener('click', async () => {
+        try {
+          await apiFetch(`/api/owner/pregnancies/${btn.dataset.removePregnant}`, { method: 'DELETE' });
+          await onPregnancySaved({ ok: true, msg: 'Taken off the Pregnant list.' });
+        } catch (err) {
+          await onPregnancySaved({ ok: false, msg: err.message });
+        }
+      });
+    });
+  }
+
   function render({ animateHeadline = false } = {}) {
     const minDays = state.user.rehoming_min_days || 90;
     const availCount = cachedCats.filter((c) => c.status === 'Available').length;
     const reservedCount = cachedCats.filter((c) => c.status === 'Reserved').length;
     const rehomedCount = cachedCats.filter((c) => c.status === 'Rehomed').length;
     const adultCount = cachedCats.filter((c) => c.status === 'Adult').length;
+    const passedAwayCount = cachedCats.filter((c) => c.status === 'Passed Away').length;
 
     root.innerHTML = `
       <div class="container section-compact">
@@ -335,6 +533,8 @@ export async function renderOwnerCats({ root, state }) {
               <span>Rehomed <strong>${rehomedCount}</strong></span>
               <span>&middot;</span>
               <span>Adults <strong>${adultCount}</strong></span>
+              ${passedAwayCount ? `<span>&middot;</span>
+              <span>Passed Away <strong>${passedAwayCount}</strong></span>` : ''}
               <span>&middot;</span>
               <span>Litters <strong>${cachedLitters.length}</strong></span>
             </div>
@@ -346,12 +546,15 @@ export async function renderOwnerCats({ root, state }) {
         </div>
 
         <div class="res-subtabs">
-          <div class="res-subtab-list">
+          <div class="res-subtab-list cat-subtab-list">
             <button type="button" class="res-subtab-btn ${activeSubtab === 'litters' ? 'active' : ''}" data-subtab="litters">
               By Litter (${cachedLitters.length})
             </button>
             <button type="button" class="res-subtab-btn ${activeSubtab === 'all' ? 'active' : ''}" data-subtab="all">
               All Cats (${cachedCats.length})
+            </button>
+            <button type="button" class="res-subtab-btn ${activeSubtab === 'pregnant' ? 'active' : ''}" data-subtab="pregnant">
+              Pregnant (${cachedPregnancies.length})
             </button>
             <button type="button" class="res-subtab-btn ${activeSubtab === 'breeds' ? 'active' : ''}" data-subtab="breeds">
               Breeds (${cachedBreeds.length})
@@ -359,10 +562,10 @@ export async function renderOwnerCats({ root, state }) {
           </div>
         </div>
 
-        ${activeSubtab !== 'breeds' ? `
+        ${activeSubtab === 'litters' || activeSubtab === 'all' ? `
           <div class="cat-shelf-controls">
             <div class="cat-filter-pills">
-              ${['All', 'Available', 'Reserved', 'Rehomed', 'Adult'].map((st) => `
+              ${['All', 'Available', 'Reserved', 'Rehomed', 'Adult', 'Passed Away'].map((st) => `
                 <button type="button" class="cat-filter-pill ${statusFilter === st ? 'active' : ''}" data-status="${st}">${st}</button>
               `).join('')}
             </div>
@@ -377,7 +580,9 @@ export async function renderOwnerCats({ root, state }) {
           ? renderLitterShelf(minDays)
           : activeSubtab === 'all'
             ? renderAllCatsGrid(minDays)
-            : renderBreedsView()}
+            : activeSubtab === 'pregnant'
+              ? renderPregnantView()
+              : renderBreedsView()}
 
         <div id="cat-modal-slot"></div>
       </div>
@@ -513,6 +718,8 @@ export async function renderOwnerCats({ root, state }) {
         render();
       });
     });
+
+    if (activeSubtab === 'pregnant') bindPregnantView();
 
     // Breed actions
     const addBreedForm = document.getElementById('add-breed-form');
@@ -851,6 +1058,7 @@ export async function renderOwnerCats({ root, state }) {
         { val: 'Available', label: 'Available', icon: CAT_ICONS.check, cls: 'forest' },
         { val: 'Adult', label: 'Adult', icon: CAT_ICONS.star, cls: '' },
         { val: 'Rehomed', label: 'Rehomed', icon: CAT_ICONS.home, cls: '' },
+        { val: 'Passed Away', label: 'Passed Away', icon: CAT_ICONS.heartShape, cls: '' },
         ...(isReserved ? [{ val: 'Reserved', label: 'Reserved', icon: CAT_ICONS.lock, cls: '' }] : [])
       ];
 
@@ -1162,6 +1370,7 @@ export async function renderOwnerCats({ root, state }) {
           if (c) {
             await apiFetch(`/api/owner/cats/${c.id}`, { method: 'PATCH', body: payload });
             feedback = { ok: true, msg: `Updated ${payload.name}.` };
+            await refreshAuth(); // a new status can add or remove health alerts
           } else {
             await apiFetch('/api/owner/cats', { method: 'POST', body: payload });
             feedback = { ok: true, msg: `Created profile for ${payload.name}.` };

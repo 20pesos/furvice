@@ -1,3 +1,4 @@
+import { UNASSIGNED } from '../../public/walletLooks.js';
 import { requireOwner } from '../auth.js';
 import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
@@ -10,6 +11,7 @@ import {
   roundMoney,
   todayIso
 } from '../validators.js';
+import { resolvePaymentWallet } from './wallets.js';
 
 function mapPaymentKindToCategory(kind) {
   if (kind === 'Reservation Fee') return 'Reservation Fee';
@@ -19,9 +21,12 @@ function mapPaymentKindToCategory(kind) {
 
 function enrichReservation(db, resRow, minDays, refToday) {
   const payments = db.prepare(`
-    SELECT * FROM reservation_payments
-    WHERE reservation_id = ?
-    ORDER BY paid_date ASC, id ASC
+    SELECT p.*, COALESCE(w.name, t.payment_method, p.payment_method) AS payment_method
+    FROM reservation_payments p
+    LEFT JOIN transactions t ON t.id = p.linked_transaction_id
+    LEFT JOIN owner_wallets w ON w.id = t.wallet_id
+    WHERE p.reservation_id = ?
+    ORDER BY p.paid_date ASC, p.id ASC
   `).all(resRow.id);
 
   let verifiedPaid = 0;
@@ -42,6 +47,7 @@ function enrichReservation(db, resRow, minDays, refToday) {
     ...resRow,
     payments,
     verified_paid_php: verifiedPaid,
+    kept_php: resRow.status === 'Cancelled' ? roundMoney(verifiedPaid - resRow.refunded_amount_php) : 0,
     pending_paid_php: pendingPaid,
     total_active_logged_php: totalLogged,
     remaining_balance_php: remainingBalance,
@@ -52,19 +58,21 @@ function enrichReservation(db, resRow, minDays, refToday) {
   };
 }
 
-function verifyPaymentInTx(db, ownerId, resRow, payment, nowIso) {
+// The money goes to the account being used right now
+function verifyPaymentInTx(db, { id: ownerId, account_id: accountId }, resRow, payment, nowIso) {
   const cat = db.prepare('SELECT id, name, litter_id FROM cats WHERE id = ? AND owner_id = ?').get(resRow.cat_id, ownerId);
   const txCategory = mapPaymentKindToCategory(payment.payment_kind);
   const desc = `${payment.payment_kind} for ${cat ? cat.name : 'Kitten'} (${resRow.buyer_name})`;
 
   const txRes = db.prepare(`
     INSERT INTO transactions (
-      owner_id, tx_type, amount_php, category, payment_method, tx_date,
+      owner_id, sub_account_id, tx_type, amount_php, category, payment_method, tx_date,
       description, grouping_mode, litter_id, activity_label, cat_id,
       is_void, void_reason, created_at, updated_at
-    ) VALUES (?, 'Income', ?, ?, ?, ?, ?, 'None', ?, '', ?, 0, '', ?, ?)
+    ) VALUES (?, ?, 'Income', ?, ?, ?, ?, ?, 'None', ?, '', ?, 0, '', ?, ?)
   `).run(
     ownerId,
+    accountId,
     payment.amount_php,
     txCategory,
     payment.payment_method,
@@ -181,7 +189,7 @@ export function registerReservationRoutes(router) {
 
     const logInitialFee = Boolean(body.log_initial_fee_paid && reservationFee > 0);
     const verifyInitialFee = Boolean(body.verify_initial_fee && logInitialFee);
-    const initialMethod = cleanText(body.payment_method, 32) || 'GCash';
+    const initialMethod = cleanText(body.payment_method, 32) || UNASSIGNED;
     if (logInitialFee && !VALID_PAYMENT_METHODS.includes(initialMethod)) {
       return sendError(ctx.res, 400, 'Invalid payment method.');
     }
@@ -234,7 +242,7 @@ export function registerReservationRoutes(router) {
         if (verifyInitialFee) {
           const payment = ctx.db.prepare('SELECT * FROM reservation_payments WHERE id = ?').get(payRes.lastInsertRowid);
           const freshRes = ctx.db.prepare('SELECT * FROM reservations WHERE id = ?').get(newResId);
-          verifyPaymentInTx(ctx.db, ctx.user.id, freshRes, payment, now);
+          verifyPaymentInTx(ctx.db, ctx.user, freshRes, payment, now);
         }
       }
 
@@ -329,7 +337,7 @@ export function registerReservationRoutes(router) {
 
     const body = await readJsonBody(ctx.req);
     const paymentKind = cleanText(body.payment_kind, 32) || 'Installment';
-    const paymentMethod = cleanText(body.payment_method, 32) || 'GCash';
+    const paymentMethod = cleanText(body.payment_method, 32) || UNASSIGNED;
     const amountPhp = roundMoney(body.amount_php);
     const paidDate = body.paid_date ? cleanText(body.paid_date, 20) : todayIso();
     const notes = cleanText(body.notes, 240);
@@ -374,7 +382,7 @@ export function registerReservationRoutes(router) {
       const newPid = Number(ins.lastInsertRowid);
       if (body.verify_now) {
         const payment = ctx.db.prepare('SELECT * FROM reservation_payments WHERE id = ?').get(newPid);
-        verifyPaymentInTx(ctx.db, ctx.user.id, resRow, payment, now);
+        verifyPaymentInTx(ctx.db, ctx.user, resRow, payment, now);
       }
       return newPid;
     });
@@ -416,7 +424,7 @@ export function registerReservationRoutes(router) {
     if (payment.verified === 1) return sendError(ctx.res, 409, 'Payment is already verified.');
 
     const txId = withTransaction(ctx.db, () => {
-      return verifyPaymentInTx(ctx.db, ctx.user.id, resRow, payment, new Date().toISOString());
+      return verifyPaymentInTx(ctx.db, ctx.user, resRow, payment, new Date().toISOString());
     });
 
     const updated = ctx.db.prepare(`
@@ -580,35 +588,39 @@ export function registerReservationRoutes(router) {
 
     const body = await readJsonBody(ctx.req);
     const reason = cleanText(body.reason, 240) || 'Owner cancelled and refunded reservation';
-    const refundMethod = cleanText(body.payment_method, 32) || 'GCash';
-    if (!VALID_PAYMENT_METHODS.includes(refundMethod)) {
-      return sendError(ctx.res, 400, 'Invalid refund payment method.');
+    const wallet = resolvePaymentWallet(ctx.db, ctx.user, cleanText(body.payment_method, 32));
+    if (!wallet) return sendError(ctx.res, 400, 'Choose one of your wallets for the refund.');
+
+    const totalVerified = roundMoney(ctx.db.prepare(`
+      SELECT COALESCE(SUM(amount_php), 0) AS total_verified
+      FROM reservation_payments
+      WHERE reservation_id = ? AND is_void = 0 AND verified = 1
+    `).get(id).total_verified);
+    // Everything goes back unless a smaller amount was chosen
+    const refunded = body.refund_amount_php === undefined ? totalVerified : roundMoney(body.refund_amount_php);
+    if (body.refund_amount_php === null || body.refund_amount_php === '' || !Number.isFinite(refunded) || refunded < 0 || refunded > totalVerified) {
+      return sendError(ctx.res, 400, `The refund must be from ₱0.00 up to the ₱${totalVerified.toFixed(2)} that was paid.`);
     }
 
-    const refundTotal = withTransaction(ctx.db, () => {
+    withTransaction(ctx.db, () => {
       const now = new Date().toISOString();
       const today = todayIso();
-      const verifiedRow = ctx.db.prepare(`
-        SELECT COALESCE(SUM(amount_php), 0) AS total_verified
-        FROM reservation_payments
-        WHERE reservation_id = ? AND is_void = 0 AND verified = 1
-      `).get(id);
-      const totalVerified = roundMoney(verifiedRow.total_verified);
-
       const cat = ctx.db.prepare('SELECT id, name, litter_id FROM cats WHERE id = ?').get(resRow.cat_id);
       let refundTxId = null;
 
-      if (totalVerified > 0) {
+      if (refunded > 0) {
         const txRes = ctx.db.prepare(`
           INSERT INTO transactions (
-            owner_id, tx_type, amount_php, category, payment_method, tx_date,
+            owner_id, sub_account_id, tx_type, amount_php, category, payment_method, wallet_id, tx_date,
             description, grouping_mode, litter_id, activity_label, cat_id,
             is_void, void_reason, created_at, updated_at
-          ) VALUES (?, 'Expense', ?, 'Refund', ?, ?, ?, 'None', ?, '', ?, 0, '', ?, ?)
+          ) VALUES (?, ?, 'Expense', ?, 'Refund', ?, ?, ?, ?, 'None', ?, '', ?, 0, '', ?, ?)
         `).run(
           ctx.user.id,
-          totalVerified,
-          refundMethod,
+          ctx.user.account_id,
+          refunded,
+          wallet.paymentMethod,
+          wallet.walletId,
           today,
           `Reservation refund for ${cat ? cat.name : 'Kitten'} (${resRow.buyer_name})`,
           cat ? cat.litter_id : null,
@@ -624,7 +636,7 @@ export function registerReservationRoutes(router) {
         SET status = 'Cancelled', cancelled_at = ?, cancellation_reason = ?,
             refunded_amount_php = ?, updated_at = ?
         WHERE id = ? AND owner_id = ?
-      `).run(now, reason, totalVerified, now, id, ctx.user.id);
+      `).run(now, reason, refunded, now, id, ctx.user.id);
 
       ctx.db.prepare('UPDATE cats SET status = ?, updated_at = ? WHERE id = ? AND owner_id = ?')
         .run('Available', now, resRow.cat_id, ctx.user.id);
@@ -635,11 +647,9 @@ export function registerReservationRoutes(router) {
         entityId: id,
         action: 'REFUND_CANCEL',
         beforeObj: { status: 'Confirmed', cat_status: 'Reserved' },
-        afterObj: { status: 'Cancelled', cat_status: 'Available', refunded_amount_php: totalVerified, refund_tx_id: refundTxId },
+        afterObj: { status: 'Cancelled', cat_status: 'Available', refunded_amount_php: refunded, refund_tx_id: refundTxId },
         note: reason
       });
-
-      return totalVerified;
     });
 
     const updated = ctx.db.prepare(`
@@ -652,7 +662,7 @@ export function registerReservationRoutes(router) {
     `).get(id);
 
     sendJson(ctx.res, 200, {
-      refunded_amount_php: refundTotal,
+      refunded_amount_php: refunded,
       reservation: enrichReservation(ctx.db, updated, ctx.user.rehoming_min_days, todayIso())
     });
   });
@@ -801,6 +811,11 @@ export function registerReservationRoutes(router) {
     `).get(resRow.cat_id, id);
     if (activeOther) {
       return sendError(ctx.res, 409, 'This kitten already has another active reservation.');
+    }
+
+    const cat = ctx.db.prepare('SELECT name, status FROM cats WHERE id = ?').get(resRow.cat_id);
+    if (cat.status === 'Passed Away') {
+      return sendError(ctx.res, 409, `${cat.name} is marked as Passed Away, so this handover cannot be undone.`);
     }
 
     withTransaction(ctx.db, () => {

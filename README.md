@@ -24,8 +24,18 @@ npm test
 | Role | Username | Password | Scope |
 |---|---|---|---|
 | Co-Owner 1 (Hannah Reyes) | `hannah` | `hannya2026` | Full access to Hannah's cats, litters, reservations, reminders, and finances |
-| Co-Owner 2 (Claire Reyes) | `claire` | `hannya2026` | Separate-home co-owner; strictly isolated from Hannah's private data (each owner can choose to share only their daily total balance) |
+| Co-Owner 2 (Claire Reyes) | `claire` | `hannya2026` | Separate-home co-owner with a separate sign-in; strictly isolated from Hannah's private data |
 | Superuser (Platform Admin) | `admin` | `admin2026` | Account provisioning & shared terms only (`403` on all owner finances/records) |
+
+New owners are added only by the Superuser. One owner can never switch to, or see the money of, another owner.
+
+## Accounts, Wallets and Records
+
+- **Accounts:** Each owner has a main account and can add sub-accounts (a name and an optional picture, no password) from the menu at the bottom of the sidebar. Every account has its own income, expenses, wallets, transfers and reports. Cats, litters, pregnancies, reservations, budgets, goals, reminders and settings are shared by all accounts of the same owner.
+- **Unassigned money:** A record saved without a payment method is kept as **Unassigned** until a wallet is chosen in Reports > Account Balances or in Transactions.
+- **Pregnant cats:** In Catalog > Pregnant, **Has Given Birth** creates a new litter with the kittens linked to their parents.
+- **Passed Away:** These cats keep all their records but cannot be reserved, shared or included in health alerts.
+- **Sign-in protection:** After 5 wrong passwords in a row for one username, sign-in is blocked for 5 minutes.
 
 ## Authoritative Spec & Design Compliance
 

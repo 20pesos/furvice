@@ -2,6 +2,44 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
+// Values that were added after the first release. SQLite cannot change a CHECK
+// rule in place, so an older table is copied into a new one with the longer list.
+const WIDER_CHECKS = [
+  ['cats', "'Rehomed', 'Adult')", "'Rehomed', 'Adult', 'Passed Away')"],
+  ['transactions', "'Bank Transfer', 'Cash')", "'Bank Transfer', 'Cash', 'Unassigned')"],
+  ['reservation_payments', "'Bank Transfer', 'Cash')", "'Bank Transfer', 'Cash', 'Unassigned')"]
+];
+
+function widenChecks(db) {
+  const sqlOf = (table) => db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).sql;
+  const todo = WIDER_CHECKS.filter(([table, from]) => sqlOf(table).includes(from));
+  if (todo.length === 0) return;
+
+  // Must be off while a table is replaced, or its linked rows would be deleted
+  db.exec('PRAGMA foreign_keys = OFF;');
+  try {
+    withTransaction(db, () => {
+      for (const [table, from, to] of todo) {
+        const temp = `${table}_wider`;
+        const indexes = db.prepare("SELECT sql FROM sqlite_master WHERE type = 'index' AND tbl_name = ? AND sql IS NOT NULL").all(table);
+        const lastId = db.prepare('SELECT seq FROM sqlite_sequence WHERE name = ?').get(table);
+        const cols = db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name).join(', ');
+        db.exec(sqlOf(table).replace(from, to).replace(/^CREATE TABLE\s+"?\w+"?/i, `CREATE TABLE ${temp}`));
+        db.exec(`INSERT INTO ${temp} (${cols}) SELECT ${cols} FROM ${table};`);
+        db.exec(`DROP TABLE ${table};`);
+        db.exec(`ALTER TABLE ${temp} RENAME TO ${table};`);
+        for (const { sql } of indexes) db.exec(sql);
+        if (lastId) db.prepare('UPDATE sqlite_sequence SET seq = ? WHERE name = ?').run(lastId.seq, table);
+      }
+      if (db.prepare('PRAGMA foreign_key_check').all().length > 0) {
+        throw new Error('The saved data could not be updated safely, so nothing was changed.');
+      }
+    });
+  } finally {
+    db.exec('PRAGMA foreign_keys = ON;');
+  }
+}
+
 export function createDb(dbPath = ':memory:') {
   if (dbPath !== ':memory:') {
     fs.mkdirSync(path.dirname(dbPath), { recursive: true });
@@ -70,7 +108,7 @@ export function createDb(dbPath = ':memory:') {
       color TEXT NOT NULL DEFAULT '',
       sex TEXT NOT NULL DEFAULT '' CHECK(sex IN ('', 'Male', 'Female')),
       birth_date TEXT NOT NULL,
-      status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN ('Available', 'Reserved', 'Rehomed', 'Adult')),
+      status TEXT NOT NULL DEFAULT 'Available' CHECK(status IN ('Available', 'Reserved', 'Rehomed', 'Adult', 'Passed Away')),
       mother_id INTEGER REFERENCES cats(id) ON DELETE SET NULL,
       father_id INTEGER REFERENCES cats(id) ON DELETE SET NULL,
       mother_label TEXT NOT NULL DEFAULT 'Unknown',
@@ -141,7 +179,7 @@ export function createDb(dbPath = ':memory:') {
         'Vet Care', 'Cleaning Supplies', 'Grooming Items',
         'Registration Papers', 'Buyer Freebies', 'Refund', 'Other Expense'
       )),
-      payment_method TEXT NOT NULL CHECK(payment_method IN ('GCash', 'Bank Transfer', 'Cash')),
+      payment_method TEXT NOT NULL CHECK(payment_method IN ('GCash', 'Bank Transfer', 'Cash', 'Unassigned')),
       tx_date TEXT NOT NULL,
       description TEXT NOT NULL DEFAULT '',
       grouping_mode TEXT NOT NULL DEFAULT 'None' CHECK(grouping_mode IN ('None', 'Litter', 'Activity')),
@@ -160,7 +198,7 @@ export function createDb(dbPath = ':memory:') {
       owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       payment_kind TEXT NOT NULL CHECK(payment_kind IN ('Reservation Fee', 'Installment', 'Full Balance')),
       amount_php REAL NOT NULL CHECK(amount_php > 0),
-      payment_method TEXT NOT NULL CHECK(payment_method IN ('GCash', 'Bank Transfer', 'Cash')),
+      payment_method TEXT NOT NULL CHECK(payment_method IN ('GCash', 'Bank Transfer', 'Cash', 'Unassigned')),
       paid_date TEXT NOT NULL,
       verified INTEGER NOT NULL DEFAULT 0 CHECK(verified IN (0, 1)),
       verified_at TEXT DEFAULT NULL,
@@ -209,6 +247,11 @@ export function createDb(dbPath = ':memory:') {
   `);
 
   // Idempotent column migration for existing databases
+  const addColumn = (table, name, type) => {
+    if (!db.prepare(`PRAGMA table_info(${table})`).all().some((c) => c.name === name)) {
+      db.exec(`ALTER TABLE ${table} ADD COLUMN ${name} ${type};`);
+    }
+  };
   const catCols = new Set(db.prepare('PRAGMA table_info(cats)').all().map((c) => c.name));
   if (!catCols.has('share_token')) {
     db.exec('ALTER TABLE cats ADD COLUMN share_token TEXT DEFAULT NULL;');
@@ -227,11 +270,24 @@ export function createDb(dbPath = ':memory:') {
     db.exec("ALTER TABLE litters ADD COLUMN icon TEXT NOT NULL DEFAULT '';");
   }
   // The owner's own wallet, if the money is not in GCash, a bank or cash.
-  // payment_method stays filled in because the column only accepts those three.
-  const txCols = new Set(db.prepare('PRAGMA table_info(transactions)').all().map((c) => c.name));
-  if (!txCols.has('wallet_id')) {
-    db.exec('ALTER TABLE transactions ADD COLUMN wallet_id INTEGER DEFAULT NULL;');
-  }
+  // payment_method stays filled in because the column only accepts the built-in ones.
+  addColumn('transactions', 'wallet_id', 'INTEGER DEFAULT NULL');
+  // Set when a due vaccine or deworming was given, so its alert goes away
+  addColumn('health_logs', 'done_at', 'TEXT DEFAULT NULL');
+
+  // Extra accounts of one owner. Money is kept per account; an empty
+  // sub_account_id is the owner's main account. Everything else is shared.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS sub_accounts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      photo_path TEXT DEFAULT NULL,
+      created_at TEXT NOT NULL
+    );
+  `);
+  addColumn('sessions', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id) ON DELETE SET NULL');
+  addColumn('transactions', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
   // Budget and goal picture and card color. NULL = never chosen, '' = no picture.
   for (const table of ['owner_budgets', 'owner_goals']) {
     const planCols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
@@ -318,7 +374,7 @@ export function createDb(dbPath = ':memory:') {
       created_at TEXT NOT NULL
     );
 
-    -- viewer_id may see the daily total (nothing else) of owner_id
+    -- No longer used. Kept so nothing saved before is lost.
     CREATE TABLE IF NOT EXISTS balance_shares (
       owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -335,7 +391,25 @@ export function createDb(dbPath = ':memory:') {
       notes TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL
     );
+
+    -- A cat is on the Pregnant list while born_at is empty
+    CREATE TABLE IF NOT EXISTS pregnancies (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      cat_id INTEGER NOT NULL REFERENCES cats(id) ON DELETE CASCADE,
+      born_at TEXT DEFAULT NULL,
+      litter_id INTEGER DEFAULT NULL REFERENCES litters(id) ON DELETE SET NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_one_pregnancy_per_cat
+      ON pregnancies(cat_id) WHERE born_at IS NULL;
   `);
+  addColumn('owner_wallets', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
+  addColumn('wallet_transfers', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
+  addColumn('custom_reminders', 'reminder_time', "TEXT NOT NULL DEFAULT ''");
+  widenChecks(db);
+  // "Unassigned" is now the app's own wallet, so a wallet an owner gave that name needs another
+  db.exec("UPDATE owner_wallets SET name = name || ' (mine)' WHERE LOWER(name) = 'unassigned';");
 
   return db;
 }
