@@ -833,49 +833,91 @@ function openGoalForm({ slotEl, goal = null, onChanged }) {
 // ============================================================================
 // 4. REPORTS SUB-VIEW (Cash Flow · Account Balances · Planned Outlook)
 // ============================================================================
+// Moves a YYYY-MM-DD date without the time zone changing the day
+function shiftIso(iso, { days = 0, months = 0 }) {
+  const d = new Date(`${iso}T00:00:00Z`);
+  d.setUTCMonth(d.getUTCMonth() + months);
+  d.setUTCDate(d.getUTCDate() + days);
+  return d.toISOString().slice(0, 10);
+}
+
+function renderReportCard({ art, label, value, sub, badge = '' }) {
+  return `
+    <div class="rep-card">
+      <div class="rep-card-art"><img src="/assets/illustrations/${art}.webp" alt="" /></div>
+      <div class="rep-card-text">
+        <div class="rep-card-label">${label}</div>
+        <div class="rep-card-value">${esc(formatPhp(value))}</div>
+        <div class="rep-card-sub"><span>${sub}</span>${badge}</div>
+      </div>
+    </div>
+  `;
+}
+
+// One group of the Cash Flow table: a total row, then a row for each category
+function renderReportGroup({ kind, title, entries, total, before, rows }) {
+  // More income or less spending is good (green); the opposite is red
+  const change = (st) => {
+    if (st.prev === 0) return ['New', kind === 'income'];
+    const pct = Math.round(((st.cur - st.prev) / st.prev) * 100);
+    return [`${pct > 0 ? '+' : ''}${pct}%`, pct === 0 ? null : (pct > 0) === (kind === 'income')];
+  };
+  return `
+    <tbody class="rep-group is-${kind}">
+      <tr class="rep-total">
+        <th scope="rowgroup">${title}<span class="rep-count" aria-hidden="true">${entries}</span></th>
+        <td class="num-col rep-entries"><span class="rep-entries-box">${entries}</span></td>
+        <td class="num-col rep-now">${esc(formatPhp(total))}</td>
+        <td class="num-col rep-before">${esc(formatPhp(before))}</td>
+        <td class="num-col rep-change">—</td>
+      </tr>
+      ${rows.map(([cat, st]) => {
+        const [text, good] = change(st);
+        return `
+          <tr>
+            <td class="rep-cat">${esc(cat)}</td>
+            <td class="num-col rep-entries">${st.entries}</td>
+            <td class="num-col rep-now">${esc(formatPhp(st.cur))}</td>
+            <td class="num-col rep-before">${esc(formatPhp(st.prev))}</td>
+            <td class="num-col rep-change"><span class="rep-badge ${good === null ? '' : good ? 'is-good' : 'is-bad'}">${text}</span></td>
+          </tr>
+        `;
+      }).join('')}
+    </tbody>
+  `;
+}
+
 export function renderReportsSection({ transactions, currentBalance, reportTab, reportRange }) {
   const activeTx = (transactions || []).filter((t) => !t.is_void);
   const today = todayLocal();
-  const nowDate = new Date();
+  const daysAgo = (n) => shiftIso(today, { days: -n });
+  const monthStart = `${today.slice(0, 7)}-01`;
+  const firstDate = activeTx.reduce((min, t) => (t.tx_date < min ? t.tx_date : min), today);
+  const daysSince = (iso) => Math.round((Date.parse(today) - Date.parse(iso)) / 86400000) + 1;
+  // "days" is what the per-day averages divide by; "before" is the period to compare with
+  const period = {
+    all: { start: firstDate, days: daysSince(firstDate) },
+    today: { start: today, days: 1, before: [daysAgo(1), daysAgo(1)] },
+    '7d': { start: daysAgo(6), days: 7, before: [daysAgo(13), daysAgo(7)] },
+    '30d': { start: daysAgo(29), days: 30, before: [daysAgo(59), daysAgo(30)] },
+    month: {
+      start: monthStart,
+      days: daysSince(monthStart),
+      before: [shiftIso(monthStart, { months: -1 }), shiftIso(monthStart, { days: -1 })]
+    }
+  }[reportRange];
+  const daysCount = period.days;
 
-  const rangeDaysMap = { today: 1, '7d': 7, '30d': 30, month: nowDate.getDate(), all: 30 };
-  const daysCount = rangeDaysMap[reportRange] || 30;
+  const periodTx = reportRange === 'all' ? activeTx : activeTx.filter((t) => t.tx_date >= period.start && t.tx_date <= today);
+  const prevTx = period.before ? activeTx.filter((t) => t.tx_date >= period.before[0] && t.tx_date <= period.before[1]) : [];
 
-  function cutoffIso(daysAgo) {
-    const d = new Date(nowDate.getTime() - daysAgo * 86400000);
-    return d.toISOString().slice(0, 10);
-  }
-
-  let startIso = '0000-01-01';
-  let prevStartIso = '0000-01-01';
-  let prevEndIso = '0000-01-01';
-  if (reportRange === 'today') {
-    startIso = today;
-    prevStartIso = cutoffIso(1);
-    prevEndIso = cutoffIso(1);
-  } else if (reportRange === '7d') {
-    startIso = cutoffIso(6);
-    prevStartIso = cutoffIso(13);
-    prevEndIso = cutoffIso(7);
-  } else if (reportRange === '30d') {
-    startIso = cutoffIso(29);
-    prevStartIso = cutoffIso(59);
-    prevEndIso = cutoffIso(30);
-  } else if (reportRange === 'month') {
-    startIso = `${today.slice(0, 7)}-01`;
-    const prevMonthDate = new Date(nowDate.getFullYear(), nowDate.getMonth() - 1, 1);
-    prevStartIso = prevMonthDate.toISOString().slice(0, 10);
-    prevEndIso = new Date(nowDate.getFullYear(), nowDate.getMonth(), 0).toISOString().slice(0, 10);
-  }
-
-  const periodTx = reportRange === 'all' ? activeTx : activeTx.filter((t) => t.tx_date >= startIso && t.tx_date <= today);
-  const prevTx = reportRange === 'all' ? [] : activeTx.filter((t) => t.tx_date >= prevStartIso && t.tx_date <= prevEndIso);
-
-  const periodInc = periodTx.filter((t) => t.tx_type === 'Income').reduce((a, t) => a + Number(t.amount_php || 0), 0);
-  const periodExp = periodTx.filter((t) => t.tx_type === 'Expense').reduce((a, t) => a + Number(t.amount_php || 0), 0);
+  const sumOf = (list, type) => list.filter((t) => t.tx_type === type).reduce((a, t) => a + Number(t.amount_php || 0), 0);
+  const periodInc = sumOf(periodTx, 'Income');
+  const periodExp = sumOf(periodTx, 'Expense');
   const cashMargin = periodInc - periodExp;
   const incPerDay = periodInc / Math.max(1, daysCount);
   const expPerDay = periodExp / Math.max(1, daysCount);
+  const avgText = `Avg across ${daysCount} day${daysCount === 1 ? '' : 's'}`;
 
   // Category comparison table
   const buildCatRows = (type) => {
@@ -1106,13 +1148,17 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
   return `
     <section style="padding:20px 0;">
       <div style="display:flex; justify-content:space-between; align-items:center; gap:14px; flex-wrap:wrap; margin-bottom:18px;">
-        <div class="cat-filter-pills">
-          <button type="button" class="cat-filter-pill ${reportTab === 'cashflow' ? 'active' : ''}" data-rep-tab="cashflow">Cash Flow</button>
-          <button type="button" class="cat-filter-pill ${reportTab === 'balances' ? 'active' : ''}" data-rep-tab="balances">Account Balances</button>
-          <button type="button" class="cat-filter-pill ${reportTab === 'outlook' ? 'active' : ''}" data-rep-tab="outlook">Planned Outlook</button>
+        <div class="rep-tabs">
+          ${[
+            ['cashflow', 'Cash Flow'],
+            ['balances', 'Account Balances'],
+            ['outlook', 'Planned Outlook']
+          ].map(([k, lbl]) => `
+            <button type="button" class="rep-tab ${reportTab === k ? 'active' : ''}" aria-pressed="${reportTab === k}" data-rep-tab="${k}">${lbl}</button>
+          `).join('')}
         </div>
         ${reportTab === 'cashflow' ? `
-          <div class="editorial-range-links">
+          <div class="rep-ranges">
             ${[
               ['all', 'All Dates'],
               ['today', 'Today'],
@@ -1120,60 +1166,48 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
               ['30d', 'Last 30 Days'],
               ['month', 'This Month']
             ].map(([k, lbl]) => `
-              <button type="button" class="range-text-btn ${reportRange === k ? 'active' : ''}" data-rep-range="${k}">${lbl}</button>
+              <button type="button" class="rep-range ${reportRange === k ? 'active' : ''}" aria-pressed="${reportRange === k}" data-rep-range="${k}">${lbl}</button>
             `).join('')}
           </div>
         ` : ''}
       </div>
 
       ${reportTab === 'cashflow' ? `
-        <div class="kpi-strip kpi-strip-3" style="margin-bottom:22px; border-bottom:1px solid var(--border-hairline);">
-          <div class="kpi-cell">
-            <div class="kpi-label">Cash Margin</div>
-            <div class="kpi-value ${cashMargin < 0 ? 'negative' : 'positive'}">${esc(formatPhp(cashMargin))}</div>
-            <div class="kpi-sub">Net over selected period</div>
-          </div>
-          <div class="kpi-cell">
-            <div class="kpi-label">Income a Day</div>
-            <div class="kpi-value positive">${esc(formatPhp(incPerDay))}</div>
-            <div class="kpi-sub">Avg across ${daysCount} day${daysCount === 1 ? '' : 's'}</div>
-          </div>
-          <div class="kpi-cell">
-            <div class="kpi-label">Expenses a Day</div>
-            <div class="kpi-value negative">${esc(formatPhp(expPerDay))}</div>
-            <div class="kpi-sub">Avg across ${daysCount} day${daysCount === 1 ? '' : 's'}</div>
-          </div>
+        <div class="rep-cards">
+          ${renderReportCard({
+            art: 'report-margin',
+            label: 'Cash Margin',
+            value: cashMargin,
+            sub: 'Net over selected period',
+            badge: cashMargin === 0 ? '' : `<span class="rep-net ${cashMargin < 0 ? 'is-loss' : ''}">${cashMargin < 0 ? 'Net Loss' : 'Net Profit'}</span>`
+          })}
+          ${renderReportCard({ art: 'report-income', label: 'Income a Day', value: incPerDay, sub: avgText })}
+          ${renderReportCard({ art: 'report-expenses', label: 'Expenses a Day', value: expPerDay, sub: avgText })}
         </div>
 
-        <div class="table-wrap">
-          <table>
+        <div class="rep-table-wrap">
+          <table class="rep-table">
+            <colgroup><col style="width:28%"><col style="width:12.5%"><col style="width:20%"><col style="width:24.6%"><col></colgroup>
             <thead>
               <tr><th>Category</th><th class="num-col">Entries</th><th class="num-col">This Period</th><th class="num-col">Period Before</th><th class="num-col">Change</th></tr>
             </thead>
-            <tbody>
-              <tr style="background:#FAF4E8;">
-                <td><strong>Income</strong></td>
-                <td class="num-col">${periodTx.filter((t) => t.tx_type === 'Income').length}</td>
-                <td class="num-col positive"><strong>${esc(formatPhp(periodInc))}</strong></td>
-                <td class="num-col muted">${esc(formatPhp(prevTx.filter((t) => t.tx_type === 'Income').reduce((a, t) => a + Number(t.amount_php || 0), 0)))}</td>
-                <td class="num-col muted">—</td>
-              </tr>
-              ${buildCatRows('Income').map(([cat, st]) => {
-                const diff = st.prev === 0 ? 'New' : `${st.cur >= st.prev ? '+' : ''}${Math.round(((st.cur - st.prev) / st.prev) * 100)}%`;
-                return `<tr><td>${esc(cat)}</td><td class="num-col">${st.entries}</td><td class="num-col">${esc(formatPhp(st.cur))}</td><td class="num-col muted">${esc(formatPhp(st.prev))}</td><td class="num-col muted">${diff}</td></tr>`;
-              }).join('')}
-              <tr style="background:#FAF4E8;">
-                <td><strong>Expenses</strong></td>
-                <td class="num-col">${periodTx.filter((t) => t.tx_type === 'Expense').length}</td>
-                <td class="num-col negative"><strong>${esc(formatPhp(periodExp))}</strong></td>
-                <td class="num-col muted">${esc(formatPhp(prevTx.filter((t) => t.tx_type === 'Expense').reduce((a, t) => a + Number(t.amount_php || 0), 0)))}</td>
-                <td class="num-col muted">—</td>
-              </tr>
-              ${buildCatRows('Expense').map(([cat, st]) => {
-                const diff = st.prev === 0 ? 'New' : `${st.cur >= st.prev ? '+' : ''}${Math.round(((st.cur - st.prev) / st.prev) * 100)}%`;
-                return `<tr><td>${esc(cat)}</td><td class="num-col">${st.entries}</td><td class="num-col">${esc(formatPhp(st.cur))}</td><td class="num-col muted">${esc(formatPhp(st.prev))}</td><td class="num-col muted">${diff}</td></tr>`;
-              }).join('')}
-            </tbody>
+            ${renderReportGroup({
+              kind: 'income',
+              title: 'Income',
+              entries: periodTx.filter((t) => t.tx_type === 'Income').length,
+              total: periodInc,
+              before: sumOf(prevTx, 'Income'),
+              rows: buildCatRows('Income')
+            })}
+            <tbody class="rep-gap" aria-hidden="true"><tr><td colspan="5"></td></tr></tbody>
+            ${renderReportGroup({
+              kind: 'expense',
+              title: 'Expenses',
+              entries: periodTx.filter((t) => t.tx_type === 'Expense').length,
+              total: periodExp,
+              before: sumOf(prevTx, 'Expense'),
+              rows: buildCatRows('Expense')
+            })}
           </table>
         </div>
       ` : reportTab === 'balances' ? renderAccountBalanceChart() : `
