@@ -38,23 +38,6 @@ const CAT_ICONS = {
   minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'
 };
 
-// The drawing of a cat that has no photo and no chosen icon
-const BREED_DRAWINGS = {
-  'scottish straight': 'cat-ginger',
-  'british shorthair': 'cat-british-blue',
-  'scottish fold': 'cat-fold-grey'
-};
-function catDrawing(c) {
-  const breed = (c.breed_name || '').trim().toLowerCase();
-  const file = breed === 'munchkin'
-    ? `cat-munchkin-${c.id % 2 ? 'cream' : 'calico'}` // two colors; a cat always keeps the same one
-    : BREED_DRAWINGS[breed] || 'cat-cream';
-  return `/assets/illustrations/${file}.svg`;
-}
-
-// The Pregnant page: the same cat, lying down ("cat-ginger" becomes "mother-ginger")
-const motherDrawing = (c) => catDrawing(c).replace('cat-munchkin-', 'cat-').replace('/cat-', '/mother-');
-
 // By Litter: cards or a list, remembered in this browser
 const VIEW_KEY = 'furvice_catalog_view';
 function savedCatalogView() {
@@ -210,7 +193,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     const picture = c.photo_path
       ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" loading="lazy" />`
       : `<div class="cat-tile-photo-placeholder ${icon ? 'has-icon' : ''}">
-          <img src="${icon || catDrawing(c)}" alt="" /><span>${esc(breedLabel(c.breed_name))}</span>
+          ${icon ? `<img src="${icon}" alt="" />` : `${CAT_ICONS.cat}<em>No picture yet</em>`}<span>${esc(breedLabel(c.breed_name))}</span>
         </div>`;
 
     return `
@@ -576,15 +559,17 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     const c = cachedCats.find((x) => x.id === p.cat_id);
     const icon = catIconSrc(c.icon);
     const picture = c.photo_path
-      ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />`
-      : `<img class="${icon ? 'is-icon' : 'is-drawing'}" src="${icon || motherDrawing(c)}" alt="" />`;
+      ? `<div class="preg-photo"><img src="${esc(c.photo_path)}" alt="${esc(c.name)}" /></div>`
+      : icon
+        ? `<div class="preg-photo"><img class="is-icon" src="${icon}" alt="" /></div>`
+        : `<button type="button" class="preg-photo is-empty edit-cat-btn" data-id="${c.id}" title="Add a photo or an icon for ${esc(c.name)}">${CAT_ICONS.cat}<span>No picture yet</span></button>`;
     return `
       <article class="preg-card">
         <div class="preg-card-top">
           <span class="preg-label">${CAT_ICONS.paw}<span>${['Expecting', c.breed_name].filter(Boolean).map(esc).join(' &middot; ')}</span></span>
           <span class="preg-added">Added ${esc(formatEditorialDate(p.created_at.slice(0, 10)))}</span>
         </div>
-        <div class="preg-photo">${picture}</div>
+        ${picture}
         <div class="preg-body">
           <h3>${esc(c.name)}</h3>
           <p>${[c.breed_name, c.sex, c.cat_code].filter(Boolean).map((v) => `<span>${esc(v)}</span>`).join(' &middot; ')}</p>
@@ -745,6 +730,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
 
   function bindPregnantView() {
     document.getElementById('btn-add-pregnant').addEventListener('click', openPregnantPicker);
+    bindCatTiles(root); // an empty picture opens the cat's profile
     root.querySelectorAll('[data-birth]').forEach((btn) => {
       btn.addEventListener('click', () => openBirthForm(cachedPregnancies.find((p) => p.id === Number(btn.dataset.birth))));
     });
@@ -1567,9 +1553,10 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
                 <div style="display:flex; gap:8px; flex-wrap:wrap;">
                   <button type="submit" class="btn btn-primary res-icon-btn">${CAT_ICONS.check}<span>${c ? 'Save Profile' : 'Create Profile'}</span></button>
                   ${c ? `<a href="/api/owner/cats/${c.id}/export?format=html" target="_blank" rel="noopener" class="btn btn-outline btn-sm res-icon-btn">${CAT_ICONS.download}<span>Export Sheet</span></a>` : ''}
-                  ${c && c.photo_path ? `<button type="button" id="modal-crop-photo" class="btn btn-quiet btn-sm">Crop Photo</button>` : ''}
+                  ${c && c.photo_path ? `<button type="button" id="modal-crop-photo" class="btn btn-quiet btn-sm">Crop Photo</button>
+                    <button type="button" id="modal-remove-photo" class="btn btn-quiet btn-sm">Remove Photo</button>` : ''}
                 </div>
-                ${c && !isReserved ? `<button type="button" id="modal-del-cat" class="btn btn-danger btn-sm">Delete Cat</button>` : ''}
+                ${c && !isReserved ? `<button type="button" id="modal-del-cat" class="btn btn-danger btn-sm" style="margin-left:auto;">Delete Cat</button>` : ''}
               </div>
             </form>
           </div>
@@ -1663,6 +1650,23 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
               render();
             }
           });
+        });
+      }
+
+      const removePhotoBtn = document.getElementById('modal-remove-photo');
+      if (removePhotoBtn) {
+        removePhotoBtn.addEventListener('click', async () => {
+          if (!window.confirm(`Remove the photo of ${c.name}?`)) return;
+          try {
+            await apiFetch(`/api/owner/cats/${c.id}/photo`, { method: 'DELETE' });
+            feedback = { ok: true, msg: `Removed the photo of ${c.name}.` };
+            editingCat = null;
+            await fetchData();
+          } catch (err) {
+            feedback = { ok: false, msg: err.message };
+          }
+          showCatModal = false;
+          render();
         });
       }
 

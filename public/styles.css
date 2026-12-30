@@ -15515,19 +15515,42 @@ select.res-inline-select:focus {
   height: 100%;
   min-height: 0;
   object-fit: cover;
-  object-position: center 30%;
-}
-
-.preg-photo img.is-drawing {
-  height: 91%;
-  object-fit: contain;
-  object-position: center;
+  object-position: top;
 }
 
 .preg-photo img.is-icon {
   height: 86%;
   object-fit: contain;
   object-position: center;
+}
+
+/* No photo and no icon: opens the cat's profile */
+.preg-photo.is-empty {
+  align-content: center;
+  gap: 8px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  color: #6B5344;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  cursor: pointer;
+}
+
+.preg-photo.is-empty:hover {
+  background: #F4E3D6;
+}
+
+.preg-photo.is-empty:focus-visible {
+  outline: 2px solid #B04A2A;
+  outline-offset: 2px;
+}
+
+.preg-photo.is-empty svg {
+  width: 72px;
+  height: 72px;
+  stroke-width: 1.3;
+  color: #A8755A;
 }
 
 .preg-body {
@@ -17749,7 +17772,7 @@ td:has(.rem-done-btn) {
 }
 
 .cat-page .cat-tile .cat-tile-photo > img {
-  object-position: 50% 35%;
+  object-position: top;
 }
 
 .cat-page .cat-tile .cat-tile-photo :is(img, .cat-tile-photo-placeholder),
@@ -17776,6 +17799,25 @@ td:has(.rem-done-btn) {
 
 .cat-tile-photo-placeholder.has-icon img {
   transform: scale(1.1);
+}
+
+/* No photo and no icon */
+.cat-page .cat-tile-photo-placeholder svg {
+  flex: 1;
+  width: auto;
+  height: auto;
+  min-height: 0;
+  max-height: 66px;
+  margin: auto 0;
+  stroke-width: 1.3;
+  color: #A8755A;
+  opacity: 1;
+}
+
+.cat-tile-photo-placeholder em {
+  font-size: 13px;
+  font-style: normal;
+  line-height: 1.3;
 }
 
 .cat-page .cat-tile-photo-placeholder span {
@@ -18018,7 +18060,7 @@ td:has(.rem-done-btn) {
   padding: 5px;
 }
 
-.is-list .cat-tile-photo-placeholder span {
+.is-list .cat-tile-photo-placeholder :is(span, em) {
   display: none;
 }
 
@@ -18154,6 +18196,11 @@ td:has(.rem-done-btn) {
 }
 
 @media (max-width: 760px) {
+  /* The small lines of the last tab must not make the page wider */
+  .cat-tabs {
+    overflow-x: clip;
+  }
+
   .cat-page {
     padding-top: 22px;
   }
@@ -18264,6 +18311,12 @@ td:has(.rem-done-btn) {
 
   .cat-page .is-list .cat-tile-photo {
     grid-row: 1 / 4;
+  }
+
+  /* The picture space is tall and narrow here: show the whole photo */
+  .cat-page .is-list .cat-tile-photo > img {
+    object-fit: contain;
+    object-position: center;
   }
 
   .cat-page .is-list .cat-tile-body {
