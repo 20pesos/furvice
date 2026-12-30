@@ -463,10 +463,11 @@ function renderMethodIcon(method, walletIcon = '') {
 // With a transaction id, an unassigned badge can be clicked to choose a wallet
 function renderMethodBadge(method, walletIcon = '', txId = null) {
   if (method === UNASSIGNED && txId) {
-    return `<button type="button" class="pm-badge pm-bank pm-assign" data-assign-tx="${txId}" title="Choose a wallet">${renderMethodIcon(method)}<span>${UNASSIGNED}</span></button>`;
+    return `<button type="button" class="pm-badge pm-bank pm-assign" data-wallet="unassigned" data-assign-tx="${txId}" title="Choose a wallet">${renderMethodIcon(method)}<span>${UNASSIGNED}</span></button>`;
   }
   const cls = walletIcon || method === UNASSIGNED ? 'pm-bank' : method === 'GCash' ? 'pm-gcash' : method === 'Bank Transfer' ? 'pm-bank' : 'pm-cash';
-  return `<span class="pm-badge ${cls}">${renderMethodIcon(method, walletIcon)}<span>${esc(method)}</span></span>`;
+  const icon = method === UNASSIGNED ? 'unassigned' : walletIcon || BUILT_IN_WALLETS.find((w) => w.key === method)?.icon || 'cash';
+  return `<span class="pm-badge ${cls}" data-wallet="${esc(icon)}">${renderMethodIcon(method, walletIcon)}<span>${esc(method)}</span></span>`;
 }
 
 function formatAuditJson(raw) {
@@ -550,6 +551,11 @@ const ICO = {
   goldcat: '<svg width="16" height="16" viewBox="0 0 18 18" aria-hidden="true"><path fill="#F9D574" stroke="#D6A24A" stroke-width=".7" d="M1.2 1.6C1.2.7 2 .4 2.7.9l3.4 2.5h5.8L15.3.9c.7-.5 1.5-.2 1.5.7v6.2c.5 1 .8 2 .8 3.1 0 4.2-3.6 6.3-8.6 6.3S.4 15.1.4 10.9c0-1.1.3-2.1.8-3.1z"/><path fill="#B98434" d="M1.8 1.9 5.4 4.4 1.9 6.7ZM16.2 1.9 12.6 4.4l3.5 2.3Z"/><g fill="#8A6018"><ellipse cx="5.5" cy="10.2" rx="1.2" ry="1.6"/><ellipse cx="12.5" cy="10.2" rx="1.2" ry="1.6"/></g><path fill="#B07A34" d="M7.9 12.7h2.2L9 13.9Z"/><path fill="none" stroke="#B07A34" stroke-width=".8" stroke-linecap="round" d="M7 14.7c.8.7 1.5.5 2-.3.5.8 1.2 1 2 .3"/></svg>',
   goldstars: '<svg width="16" height="17" viewBox="0 0 16 17" fill="#EBCF77" aria-hidden="true"><path d="M10.2 2.2Q10.9 8.3 15.6 9.3 10.9 10.3 10.2 16.3 9.5 10.3 4.8 9.3 9.5 8.3 10.2 2.2Z"/><path d="M2.7.7Q3 3.4 5.2 3.9 3 4.4 2.7 7.1 2.4 4.4.2 3.9 2.4 3.4 2.7.7Z" opacity=".8"/><path d="M4 11.3Q4.2 12.9 5.6 13.2 4.2 13.5 4 15.1 3.8 13.5 2.4 13.2 3.8 12.9 4 11.3Z" opacity=".7"/></svg>',
   okdot: '<svg width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><circle cx="7" cy="7" r="7" fill="#3E9468"/><path d="m3.9 7.2 2.2 2.2 4-4.3" fill="none" stroke="#F1FAF3" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  search: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="7" cy="7" r="5.2"/><path d="m11 11 3.6 3.6"/></svg>',
+  file: '<svg width="14" height="15" viewBox="0 0 14 15" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8.3.9H3.2c-.8 0-1.4.6-1.4 1.4v10.4c0 .8.6 1.4 1.4 1.4h7.6c.8 0 1.4-.6 1.4-1.4V4.8Z"/><path d="M8.3.9v3.9h3.9M4.6 8h4.8v3.6H4.6ZM4.6 9.8h4.8M7 8v3.6"/></svg>',
+  list: '<svg width="14" height="12" viewBox="0 0 14 12" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" aria-hidden="true"><path d="M4.6 1.5h8.6M4.6 6h8.6M4.6 10.5h8.6M1 1.5h.6M1 6h.6M1 10.5h.6"/></svg>',
+  pencil: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m1.8 14.2.9-3.7 8.7-8.7c.6-.6 1.5-.6 2.1 0l.7.7c.6.6.6 1.5 0 2.1l-8.7 8.7Z"/><path d="m9.9 3.3 2.8 2.8"/></svg>',
+  ban: '<svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="6.4"/><path d="m3.5 3.5 9 9"/></svg>',
   trophy: '<svg width="13" height="15" viewBox="0 0 13 15" aria-hidden="true"><path d="M3 1.8H1.1c-.2 2.7 1 4.1 2.7 4.3M10 1.8h1.9c.2 2.7-1 4.1-2.7 4.3" fill="none" stroke="#B5862F" stroke-width="1.3"/><path d="M2.8.6h7.4c.1 4.3-.9 7.5-3.7 7.9C3.7 8.1 2.7 4.9 2.8.6Z" fill="#D59A35"/><path d="M4.2 1.5c0 2.7.4 4.5 1.3 5.6" fill="none" stroke="#F2CC72" stroke-width="1" stroke-linecap="round"/><path d="M5.8 8.3h1.4l.7 3.3H5.1Z" fill="#8A6018"/><path d="M3.2 11.4h6.6l.6 2.9H2.6Z" fill="#7A5414"/></svg>'
 };
 const BAR_PAW = '<svg width="16" height="15" viewBox="0 0 20 19" fill="currentColor" aria-hidden="true"><path d="M2.2 13.6C1.2 10.6 4 7.3 7.4 7.5c3.3.2 5.3 3 4.9 6-.3 2.3-1.7 4-3.6 3.6-2.2-.5-5.5-.9-6.5-3.5Z"/><g stroke="currentColor" stroke-width="2.3" stroke-linecap="round"><path d="m1.7 3.9.6 1.5M5.2 1.6l.6 2.5M9.1.9 9 3.3M13.4 1.9l-1 2.4M16.2 5.4l-1.7 1M17 9.7l-1.5.3"/></g></svg>';
@@ -1103,7 +1109,7 @@ export async function renderOwnerFinances({ root }) {
         ` : ''}
 
         ${activeSubView === 'transactions' ? `
-          <section style="padding:26px 0;">
+          <section class="ledger">
             ${cameFromOverviewDrilldown && filterCategory !== 'all' ? `
               <div class="drilldown-banner">
                 <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
@@ -1117,39 +1123,49 @@ export async function renderOwnerFinances({ root }) {
               </div>
             ` : ''}
 
-            <div class="ledger-filter-bar" style="margin-bottom:14px;">
-              <div class="chip-group">
-                ${['all', 'Expense', 'Income'].map((t) => `
-                  <button type="button" class="chip ledger-type-chip ${filterType === t ? 'active' : ''}" data-type="${t}">
-                    ${t === 'all' ? 'All' : t === 'Expense' ? 'Expenses' : 'Income'}
-                  </button>
-                `).join('')}
-                <span style="width:1px; height:20px; background:var(--border-hairline); margin:0 2px;"></span>
-                ${[
-                  { id: 'all', label: 'All Time' },
-                  { id: 'month', label: 'This Month' },
-                  { id: '7d', label: 'Last 7 Days' }
-                ].map((d) => `
-                  <button type="button" class="chip ledger-date-chip ${filterDateRange === d.id ? 'active' : ''}" data-drange="${d.id}">${d.label}</button>
-                `).join('')}
+            <div class="ledger-head">
+              <div>
+                <h2 class="ledger-title">${pawIcon(27)}Transactions</h2>
+                <p id="ledger-summary-line" class="ledger-count"></p>
               </div>
-              <div class="ledger-filter-inputs">
-                <input type="search" id="ledger-search" value="${esc(filterSearch)}" placeholder="Search notes, cat, litter..." style="width:190px;" />
-                <select id="ledger-cat-filter" style="width:155px;">
+              <p id="ledger-totals" class="ledger-totals"></p>
+            </div>
+
+            <div class="ledger-bar">
+              <div class="ledger-filters">
+                <div class="ledger-group" role="group" aria-label="Type">
+                  ${['all', 'Expense', 'Income'].map((t) => `
+                    <button type="button" class="ledger-btn ledger-type-chip ${filterType === t ? 'active' : ''}" data-type="${t}" aria-pressed="${filterType === t}">${t === 'all' ? 'All' : t === 'Expense' ? 'Expenses' : 'Income'}</button>
+                  `).join('')}
+                </div>
+                <div class="ledger-group is-dates" role="group" aria-label="Date">
+                  ${[
+                    { id: 'all', label: 'All Time' },
+                    { id: 'month', label: 'This Month' },
+                    { id: '7d', label: 'Last 7 Days' }
+                  ].map((d) => `
+                    <button type="button" class="ledger-btn ledger-date-chip ${filterDateRange === d.id ? 'active' : ''}" data-drange="${d.id}" aria-pressed="${filterDateRange === d.id}">${d.label}</button>
+                  `).join('')}
+                </div>
+              </div>
+              <div class="ledger-tools">
+                <label class="ledger-search">
+                  ${ICO.search}
+                  <input type="search" id="ledger-search" value="${esc(filterSearch)}" placeholder="Search notes, cat, litter" aria-label="Search notes, cat, litter" />
+                </label>
+                <select id="ledger-cat-filter" class="ledger-btn" aria-label="Category">
                   <option value="all">All Categories</option>
                   ${allCategories.map((c) => `<option value="${esc(c)}" ${filterCategory === c ? 'selected' : ''}>${esc(c)}</option>`).join('')}
                 </select>
-                <select id="ledger-method-filter" style="width:125px;">
+                <select id="ledger-method-filter" class="ledger-btn" aria-label="Method">
                   <option value="all">All Methods</option>
                   ${[...new Set([...PAYMENT_METHODS, ...cachedTransactions.map((t) => t.payment_method), ...ownWallets().map((w) => w.name)])].map((m) => `<option value="${esc(m)}" ${filterMethod === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
                 </select>
-                <button type="button" id="btn-export-csv" class="btn btn-outline btn-sm">Export CSV</button>
-                <button type="button" id="toggle-void" class="btn btn-quiet btn-sm">${showVoid ? 'Hide Voided' : 'Voided'}</button>
-                <button type="button" id="open-audit-modal" class="btn btn-quiet btn-sm">Audit Log</button>
+                <button type="button" id="btn-export-csv" class="ledger-btn">${ICO.file}Export CSV</button>
+                <button type="button" id="toggle-void" class="ledger-link" role="switch" aria-checked="${showVoid}"><span class="ledger-switch"></span>Voided</button>
+                <button type="button" id="open-audit-modal" class="ledger-link">${ICO.list}Audit Log</button>
               </div>
             </div>
-
-            <div id="ledger-summary-line" class="muted tabular" style="font-size:13px; margin-bottom:12px;"></div>
 
             <div class="mobile-scroll-hint">Swipe horizontally to view all columns.</div>
             <div class="table-wrap">
@@ -1212,9 +1228,12 @@ export async function renderOwnerFinances({ root }) {
       const sumOut = activeFiltered.filter((t) => t.tx_type === 'Expense').reduce((s, t) => s + Number(t.amount_php || 0), 0);
 
       if (summaryLine) {
+        const totals = document.getElementById('ledger-totals');
         const hasFilter = filterType !== 'all' || filterCategory !== 'all' || filterMethod !== 'all' || filterDateRange !== 'all' || q;
-        summaryLine.innerHTML = `Showing <strong>${filtered.length}</strong> of ${cachedTransactions.length} entries`
-          + (hasFilter ? ` &nbsp;&middot;&nbsp; Filtered In: <span class="positive">${esc(formatPhp(sumIn))}</span> &middot; Out: <span class="negative">${esc(formatPhp(sumOut))}</span>` : '');
+        summaryLine.textContent = `Showing ${filtered.length} of ${cachedTransactions.length} entries`;
+        totals.innerHTML = hasFilter
+          ? `Filtered In: <span class="positive">${esc(formatPhp(sumIn))}</span> &middot; Out: <span class="negative">${esc(formatPhp(sumOut))}</span>`
+          : '';
       }
 
       tbody.innerHTML = filtered.map((t) => {
@@ -1224,16 +1243,20 @@ export async function renderOwnerFinances({ root }) {
             ? `Shared (${t.activity_label || t.category}): ${t.allocations.map((a) => a.cat_name).join(', ')}`
             : (t.litter_name ? `Litter: ${t.litter_name}` : (t.cat_name ? `Cat: ${t.cat_name}` : 'General Cattery'));
         return `
-          <tr style="${t.is_void ? 'opacity:0.55;' : ''}">
-            <td class="tabular">${esc(t.tx_date)}</td>
+          <tr class="${t.is_void ? 'is-void' : ''}">
+            <td class="ledger-date">${esc(t.tx_date)}</td>
             <td>
-              <strong>${esc(t.category)}</strong>
-              ${t.is_void ? ' <span class="negative">(VOID)</span>' : ''}
-              <div class="muted" style="font-size:12px;">${esc(t.tx_type)}</div>
+              <div class="ledger-cat">
+                <strong>${esc(t.category)}</strong>
+                ${t.is_void ? ' <span class="negative">(VOID)</span>' : ''}
+                <div class="ledger-sub ${t.tx_type === 'Income' ? 'is-income' : 'is-expense'}">${esc(t.tx_type)}</div>
+              </div>
             </td>
             <td>
-              <div>${esc(t.description || '—')}</div>
-              <div class="muted" style="font-size:12px;">${esc(groupDesc)}</div>
+              <div class="ledger-notes">
+                <div>${esc(t.description || '—')}</div>
+                <div class="ledger-sub">${esc(groupDesc)}</div>
+              </div>
             </td>
             <td>${renderMethodBadge(t.payment_method, t.wallet_icon, t.is_void ? null : t.id)}</td>
             <td class="num-col ${t.tx_type === 'Income' ? 'positive' : 'negative'}">
@@ -1241,31 +1264,21 @@ export async function renderOwnerFinances({ root }) {
             </td>
             <td>
               ${t.is_void
-                ? `<div style="display:flex; flex-direction:column; gap:6px; align-items:flex-start;">
-                     <span class="muted" style="font-size:12px;">${esc(t.void_reason)}</span>
-                     ${!t.is_reservation_linked ? `<button type="button" class="btn btn-outline btn-sm restore-tx-btn" data-id="${t.id}">Undo Void</button>` : ''}
+                ? `<div class="ledger-void">
+                     <span class="ledger-sub">${esc(t.void_reason)}</span>
+                     ${!t.is_reservation_linked ? `<button type="button" class="ledger-act restore-tx-btn" data-id="${t.id}">Undo Void</button>` : ''}
                    </div>`
                 : t.is_reservation_linked
-                  ? `<span class="muted" style="font-size:12px;">Reservation #${t.linked_reservation_id}</span>`
-                  : `<div class="tx-actions">
-                       <button type="button" class="btn btn-quiet btn-sm dup-tx-btn" data-id="${t.id}" title="Duplicate with today's date">Duplicate</button>
-                       <button type="button" class="btn btn-quiet btn-icon edit-tx-btn" data-id="${t.id}" title="Edit transaction" aria-label="Edit transaction">
-                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                           <path d="M12 20h9" />
-                           <path d="M16.5 3.5a2.121 2.121 0 1 1 3 3L7 19l-4 1 1-4Z" />
-                         </svg>
-                       </button>
-                       <button type="button" class="btn btn-danger btn-icon void-tx-btn" data-id="${t.id}" title="Void transaction" aria-label="Void transaction">
-                         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-                           <circle cx="12" cy="12" r="9" />
-                           <path d="m5.6 5.6 12.8 12.8" />
-                         </svg>
-                       </button>
+                  ? `<span class="ledger-res">Reservation #${t.linked_reservation_id}</span>`
+                  : `<div class="ledger-acts">
+                       <button type="button" class="ledger-act dup-tx-btn" data-id="${t.id}" title="Duplicate with today's date">Duplicate</button>
+                       <button type="button" class="ledger-act is-icon edit-tx-btn" data-id="${t.id}" title="Edit transaction" aria-label="Edit transaction">${ICO.pencil}</button>
+                       <button type="button" class="ledger-act is-icon is-void-act void-tx-btn" data-id="${t.id}" title="Void transaction" aria-label="Void transaction">${ICO.ban}</button>
                      </div>`}
             </td>
           </tr>
         `;
-      }).join('') || '<tr><td colspan="6" class="muted">No transactions match the current filter.</td></tr>';
+      }).join('') || '<tr><td colspan="6"><div class="ledger-empty">No transactions match the current filter.</div></td></tr>';
 
       tbody.querySelectorAll('.dup-tx-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
@@ -2471,20 +2484,18 @@ export async function renderOwnerFinances({ root }) {
         });
       }
 
-      root.querySelectorAll('.ledger-type-chip').forEach((btn) => {
+      const pickOne = (sel, onPick) => root.querySelectorAll(sel).forEach((btn) => {
         btn.addEventListener('click', () => {
-          filterType = btn.dataset.type;
-          root.querySelectorAll('.ledger-type-chip').forEach((b) => b.classList.toggle('active', b === btn));
+          onPick(btn.dataset);
+          root.querySelectorAll(sel).forEach((b) => {
+            b.classList.toggle('active', b === btn);
+            b.setAttribute('aria-pressed', b === btn);
+          });
           renderLedgerRows();
         });
       });
-      root.querySelectorAll('.ledger-date-chip').forEach((btn) => {
-        btn.addEventListener('click', () => {
-          filterDateRange = btn.dataset.drange;
-          root.querySelectorAll('.ledger-date-chip').forEach((b) => b.classList.toggle('active', b === btn));
-          renderLedgerRows();
-        });
-      });
+      pickOne('.ledger-type-chip', (d) => { filterType = d.type; });
+      pickOne('.ledger-date-chip', (d) => { filterDateRange = d.drange; });
       document.getElementById('ledger-search').addEventListener('input', (e) => {
         filterSearch = e.target.value;
         renderLedgerRows();
@@ -2503,6 +2514,7 @@ export async function renderOwnerFinances({ root }) {
       document.getElementById('toggle-void').addEventListener('click', async () => {
         showVoid = !showVoid;
         await loadAndRender();
+        document.getElementById('toggle-void')?.focus({ preventScroll: true });
       });
       document.getElementById('open-audit-modal').addEventListener('click', () => {
         modalMode = 'audit';
