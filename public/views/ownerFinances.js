@@ -2559,7 +2559,7 @@ export async function renderOwnerFinances({ root }) {
       lastRenderedBalance = bal;
     }
 
-    const activeSection = root.querySelector('.editorial-analytics-split, .lit-view, .kpi-strip, #ledger-tbody');
+    const activeSection = root.querySelector('.editorial-analytics-split, .lit-view, .kpi-strip, .rep-cards, #ledger-tbody');
     if (activeSection) {
       animateEntrance(activeSection, { y: 10, duration: 260 });
     }
