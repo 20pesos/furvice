@@ -13818,6 +13818,19 @@ select.res-inline-select:focus {
 }
 
 /* Cat cards */
+/* All boxes in Reports: the same cream, border and shadow as the Top Performing Litter box */
+.rep-card,
+.rep-table-wrap,
+.bal-person,
+.bal-chart-card,
+.bal-wallet,
+.bal-moves,
+.out-card {
+  border: 1px solid #EEDAC5;
+  background: #FEFAEE;
+  box-shadow: 0 3px 9px rgba(150, 100, 60, 0.13);
+}
+
 .rep-cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -13831,10 +13844,7 @@ select.res-inline-select:focus {
   gap: 17px;
   min-height: 117px;
   padding: 14px 18px;
-  border: 1px solid #E9DDD0;
   border-radius: 14px;
-  background: #FFFDF8;
-  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.12);
 }
 
 .rep-card-art {
@@ -13898,10 +13908,7 @@ select.res-inline-select:focus {
 /* Income and expenses table */
 .rep-table-wrap {
   overflow: hidden;
-  border: 1px solid #E4DACB;
   border-radius: 14px;
-  background: #FFFEFC;
-  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.1);
 }
 
 .rep-table {
@@ -13921,7 +13928,7 @@ select.res-inline-select:focus {
 .rep-table thead th {
   height: 43px;
   border-color: #E0D8CA;
-  background: #FBF9F4;
+  background: #FAF1E0;
   color: #2D1610;
   font-size: 13px;
   font-weight: 600;
@@ -14085,7 +14092,7 @@ select.res-inline-select:focus {
   height: 15px;
   padding: 0;
   border-color: #E0D8CA;
-  background: #FDF7EC;
+  background: #FAF1E0;
 }
 
 @media (max-width: 1240px) {
@@ -14444,10 +14451,7 @@ select.res-inline-select:focus {
   gap: 17px;
   min-height: 117px;
   padding: 16px 20px;
-  border: 1px solid #E9DDD0;
   border-radius: 14px;
-  background: #FFFDF8;
-  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.12);
 }
 
 .bal-avatar {
@@ -14485,10 +14489,7 @@ select.res-inline-select:focus {
 
 .bal-chart-card {
   padding: 24px 26px 20px;
-  border: 1px solid #E4DACB;
   border-radius: 14px;
-  background: #FFFDF8;
-  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.1);
 }
 
 .bal-head {
@@ -14613,7 +14614,7 @@ select.res-inline-select:focus {
 }
 
 .bal-chart circle {
-  stroke: #FFFDF8;
+  stroke: #FEFAEE;
   stroke-width: 2;
 }
 
@@ -14732,10 +14733,7 @@ select.res-inline-select:focus {
   display: flex;
   flex-direction: column;
   padding: 18px 20px;
-  border: 1px solid #E9DDD0;
   border-radius: 14px;
-  background: #FFFDF8;
-  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.12);
 }
 
 .bal-wallet-top {
@@ -14813,9 +14811,7 @@ select.res-inline-select:focus {
 .bal-moves {
   margin-top: 20px;
   padding: 18px 22px;
-  border: 1px solid #E4DACB;
   border-radius: 14px;
-  background: #FFFEFC;
 }
 
 .bal-moves h3 {
@@ -14860,6 +14856,8 @@ select.res-inline-select:focus {
   padding: 0;
   overflow: auto;
   border: none;
+  background: #FFFEFC;
+  box-shadow: none;
 }
 
 .bal-move-icon {
