@@ -7720,7 +7720,8 @@ select.res-inline-select:focus {
 .rem-type-others { --bg: #FFF6EC; --line: #E8DACA; --ink: #67452F; --chip: #F1E4D7; --bar: #A97F63; --chip-ink: #5F4433; }
 
 .rem-page,
-.fin-week {
+.fin-week,
+.fin-week-popup {
   --rem-cream: #FEFAEE;
   --rem-line: #EEDAC5;
   --rem-soft: #5D5046;
@@ -19320,175 +19321,225 @@ td:has(.rem-done-btn) {
 
 /* ============================================================
    FINANCES > OVERVIEW: THE WEEK
-   The days, events and buttons use the styles of the Reminders calendar (.rem-...).
+   The day boxes, buttons and events use the styles of the Reminders calendar (.rem-...).
    ============================================================ */
 .fin-page .fin-week {
-  container: fin-week / inline-size;
+  container: rem-cal / inline-size;
   margin-top: 24px;
-  padding-bottom: 20px;
+  padding: 16px 20px 20px;
 }
 
+/* The middle has a fixed width, so Prev and Next never move */
 .fin-week-head {
-  display: flex;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto 236px auto minmax(0, 1fr);
   align-items: center;
-  flex-wrap: wrap;
-  gap: 12px 20px;
   margin-bottom: 14px;
+  text-align: center;
 }
 
-.fin-week-head > :first-child {
-  flex: 1;
+.fin-week-head > * {
+  grid-area: 1 / 5 / 3 / 6;
 }
 
-.fin-week-head .editorial-col-title {
-  display: flex;
-  align-items: center;
-  gap: 8px;
+.fin-week-head > [data-week-go="prev"] {
+  grid-area: 1 / 2 / 3 / 3;
+}
+
+.fin-week-head > [data-week-go="next"] {
+  grid-area: 1 / 4 / 3 / 5;
+}
+
+.fin-week-head > .editorial-col-title {
+  grid-area: 1 / 3;
   margin: 0;
   white-space: nowrap;
 }
 
-.fin-week-head .fin-paw {
-  color: #6B4A3A;
+.fin-week-head > .fin-col-sub {
+  grid-area: 2 / 3;
+  white-space: nowrap;
 }
 
-.fin-week-nav {
-  display: flex;
+.fin-week .rem-cal-cell {
+  align-items: center;
+  justify-content: center;
   gap: 8px;
+  min-height: 84px;
+  font-family: var(--font-sans);
+}
+
+.fin-week .rem-cal-cell:is(:hover, :focus-visible) {
+  border-color: #DB7444;
+  background: #FEF6EE;
+  box-shadow: 0 0 0 0.6px #DB7444;
+}
+
+.fin-week .rem-cal-cell:focus-visible {
+  outline: 2px solid #DB7444;
+  outline-offset: 1px;
+}
+
+.fin-week .is-today .rem-cal-day-num {
+  margin: 0;
+}
+
+.fin-week-dots {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  height: 10px;
+}
+
+.fin-week-dots i {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  background: var(--bar);
+}
+
+.fin-week-empty {
+  max-width: none;
+  margin: 0;
+  color: var(--rem-soft);
+  font-size: 15px;
+  text-align: center;
+}
+
+/* The pop-up of a day: only the events scroll, so Close and Open Reminders stay in view */
+.modal-box.fin-week-popup {
+  display: flex;
+  flex-direction: column;
+  outline: none;
+}
+
+.fin-week-popup > :not(.rem-day-list) {
+  flex: none;
+}
+
+.fin-week-popup .rem-day-list {
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  scrollbar-color: #D9B596 transparent;
+}
+
+.fin-week-popup .rem-day-item {
+  flex: none;
+}
+
+.fin-week-popup .fin-week-empty {
+  text-align: left;
 }
 
 .fin-week-open {
   display: inline-flex;
   align-items: center;
   gap: 8px;
-  margin-right: 5px;
 }
 
-.fin-week-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr);
-  gap: 24px;
-}
-
-/* The day boxes are as tall as the events on their right */
-.fin-week-cal {
-  container: rem-cal / inline-size;
-  display: flex;
-  flex-direction: column;
-}
-
-.fin-week-cal .rem-cal-grid {
-  flex: 1;
-}
-
-.fin-week-cal .rem-cal-cell {
-  min-height: 148px;
-}
-
-.fin-week-day {
-  container: rem-day / inline-size;
-  padding-left: 24px;
-  border-left: 1px solid var(--rem-line);
-}
-
-.fin-week-day .rem-day-list {
-  margin-top: 14px;
-}
-
-/* On a computer a day with many events scrolls inside the box, so the box stays small */
-@container fin-week (min-width: 861px) {
-  .fin-week-day .rem-day-list {
-    max-height: 372px;
-    overflow-y: auto;
-    scrollbar-width: thin;
-    scrollbar-color: #D9B596 transparent;
+/* Below the menu bar of small screens */
+@media (max-width: 960px) {
+  .modal-box.fin-week-popup {
+    max-height: calc(100dvh - 150px);
   }
 }
 
-.fin-week-empty {
-  margin: 0;
-  color: var(--rem-soft);
-  font-size: 15px;
-}
-
-/* These boxes are taller than in Reminders, so every name may use two lines
-   where the boxes are wide enough for whole words */
-@container rem-cal (min-width: 800px) {
-  .fin-week-cal .rem-cal-chip-txt {
-    display: -webkit-box;
-    -webkit-box-orient: vertical;
-    -webkit-line-clamp: 2;
-    white-space: normal;
-    overflow-wrap: anywhere;
-  }
-}
-
-/* Tablets and phones: the events of the day are below the seven days */
-@container fin-week (max-width: 860px) {
-  .fin-week-body {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 20px;
-  }
-
-  .fin-week-day {
-    padding: 18px 0 0;
-    border-top: 1px solid var(--rem-line);
-    border-left: 0;
-  }
-}
-
-/* Phones: the title and Open Reminders, then the dates, then the buttons over the full width */
-@container fin-week (max-width: 640px) {
+/* Narrow day boxes: smaller dots, and "+2" is below them */
+@container rem-cal (max-width: 700px) {
   .fin-week-head {
-    gap: 6px 12px;
+    grid-template-columns: minmax(0, 1fr) auto 196px auto minmax(0, 1fr);
   }
 
-  .fin-week-head > :first-child {
-    display: contents;
+  .fin-week .rem-cal-cell {
+    justify-content: flex-start;
+    gap: 5px;
+    min-height: 68px;
+    padding-top: 7px;
   }
 
-  .fin-week-head .editorial-col-title {
-    flex: 1;
+  .fin-week-dots {
+    display: grid;
+    grid-auto-flow: column;
+    gap: 3px;
+    height: auto;
   }
 
-  .fin-week-open {
-    margin-left: auto;
+  .fin-week-dots i {
+    width: 6px;
+    height: 6px;
   }
 
-  .fin-week-head .fin-col-sub {
-    order: 1;
-    flex: 1 0 100%;
-  }
-
-  .fin-week-nav {
-    order: 2;
-    flex: 1 0 100%;
-    margin-top: 6px;
-  }
-
-  .fin-week-nav .rem-nav-btn {
-    flex: 1;
-    height: 42px;
-  }
-
-  .fin-week-cal .rem-cal-cell {
-    min-height: 92px;
-  }
-
-  .fin-week-cal .rem-cal-more {
+  .fin-week-dots .rem-cal-more {
+    grid-area: 2 / 1 / 3 / 5;
     font-size: 11.5px;
-    line-height: 1.25;
+    line-height: 1;
+  }
+}
+
+/* Phones: the dates and Today are below the title */
+@container rem-cal (max-width: 520px) {
+  .fin-week-head {
+    grid-template: 42px 32px / auto minmax(0, 1fr) auto;
+    margin-bottom: 10px;
+  }
+
+  .fin-week-head > * {
+    grid-area: 2 / 1 / 3 / 4;
+  }
+
+  .fin-week-head > [data-week-go="prev"] {
+    grid-area: 1 / 1;
+  }
+
+  .fin-week-head > [data-week-go="next"] {
+    grid-area: 1 / 3;
+  }
+
+  .fin-week-head > .editorial-col-title {
+    grid-area: 1 / 2;
+  }
+
+  .fin-week-head > .fin-col-sub {
+    grid-area: 2 / 1 / 3 / 4;
+    font-size: 12.5px;
+  }
+
+  .fin-week-head > .is-today-btn {
+    width: auto;
+    height: 28px;
+    padding: 0 7px;
+    font-size: 13px;
   }
 }
 
 /* Very small phones */
-@container fin-week (max-width: 310px) {
-  .fin-week-nav .rem-nav-btn {
+@container rem-cal (max-width: 300px) {
+  .fin-page .fin-week-head > .editorial-col-title {
+    font-size: 16px;
+  }
+
+  .fin-week-head > .rem-nav-btn {
     gap: 5px;
     padding: 0 6px;
   }
 
-  .fin-week-cal .rem-cal-more {
-    font-size: 9.5px;
+  .fin-week-head > .fin-col-sub {
+    font-size: 11.5px;
+  }
+
+  .fin-week-head > .is-today-btn {
+    padding: 0 3px;
+    font-size: 12px;
+  }
+
+  .fin-week-dots {
+    gap: 2px;
+  }
+
+  .fin-week-dots i {
+    width: 5px;
+    height: 5px;
   }
 }
