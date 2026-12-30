@@ -7,6 +7,9 @@ import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createAppServer } from '../server.js';
 import { applyCatFilters, emptyCatFilters } from '../public/views/ownerCats.js';
+import {
+  cardAge, cityFact, dewormFact, messengerUrl, paperFact, parentFact, personalityFacts, phoneUrl, vaccineFact
+} from '../public/cardFacts.js';
 import { projectBalance } from '../public/views/financeModules.js';
 import { createDb } from '../src/db.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from '../src/validators.js';
@@ -1490,4 +1493,68 @@ test('28. An unpaid handover needs the accepted warning, a paid one does not', a
   await t.pay('Full Balance');
   assert.equal((await t.owner('POST', t.url('/complete'), {}, 200)).reservation.status, 'Completed');
   await t.check(23000);
+});
+
+test('Shared card facts: saved notes become short text, and nothing is made up', async () => {
+  const today = '2026-12-30';
+  const vacc = (text, logs = []) => vaccineFact(text, logs, today)?.short ?? null;
+  const worm = (text) => dewormFact(text, [], today)?.short ?? null;
+  const paper = (text) => paperFact(text)?.short ?? null;
+
+  // Every demo cat has three short facts and a note that can be read
+  const cookie = await login('hannah', 'hannya2026');
+  const { cats } = (await api('GET', '/api/owner/cats', { cookie })).data;
+  for (const cat of cats.filter((c) => c.vaccination_summary && c.personality && c.deworming_summary)) {
+    for (const short of [vacc(cat.vaccination_summary), worm(cat.deworming_summary)]) assert.ok(short && short.length <= 13, `${cat.name}: ${short}`);
+    const { nickname, traits } = personalityFacts(cat.personality);
+    assert.ok(nickname || traits.length, cat.name);
+    assert.ok(traits.length <= 3);
+  }
+
+  assert.equal(vacc('1st 4-in-1 completed; 2nd booster scheduled'), '1 of 2');
+  assert.equal(vacc('2x 4-in-1 Core Vaccine completed'), '2 doses');
+  assert.equal(vacc('Complete 4-in-1 + Anti-Rabies (Annual booster up to date)'), 'Up to date');
+  assert.equal(vacc('4-in-1'), 'Done');
+  assert.equal(vaccineFact('1st 4-in-1 completed; 2nd booster scheduled', [
+    { log_type: 'Vaccination', title: '4-in-1 Core Booster #2', administered_date: '2026-12-12' }
+  ], today).detail, 'Dose 1 done · booster Dec 12');
+  assert.equal(worm('3x Dewormed (Pyrantel)'), '3×');
+  assert.equal(worm('Quarterly deworming completed'), 'Done');
+  assert.equal(paper('Clinic Vaccination Card + Pedigree Copy'), 'Pedigree');
+  assert.deepEqual(paperFact('Official Clinic Vaccination Card (No registry papers)'), { short: 'Clinic card', items: ['Official clinic vaccine card'] });
+  assert.equal(paper('CFA Slip Available'), 'CFA slip');
+
+  // Not there, or not done yet
+  for (const text of ['', null, 'None', 'N/A', '—', 'Unknown', 'Pending', 'not yet', 'Pending 1st dose', 'No vaccine yet', 'Unvaccinated']) {
+    assert.equal(vacc(text), null, `vaccine: ${text}`);
+    assert.equal(worm(text), null, `deworming: ${text}`);
+  }
+  for (const text of ['', 'none', 'No papers', 'No registry papers', 'Pending final booster before release', 'Papers to follow']) {
+    assert.equal(paper(text), null, `papers: ${text}`);
+  }
+
+  const matcha = personalityFacts('Calm observer, enjoys afternoon window naps and gentle brushing.');
+  assert.equal(matcha.nickname, 'Calm Observer Kitten');
+  assert.deepEqual(matcha.traits.map((t) => t.title), ['Window nap', 'Gentle brush']);
+  assert.deepEqual(personalityFacts(''), { nickname: '', traits: [] });
+  // A "not" is never turned into a nice habit
+  for (const text of ['Does not like brushing', 'Calm, but does not like naps, brushing or laps', 'Never sleeps near windows', 'Hates being picked up', "Doesn't purr", 'Not friendly']) {
+    const { nickname, traits } = personalityFacts(text);
+    assert.deepEqual(traits.map((t) => t.title), ['Good to know'], text);
+    assert.doesNotMatch(nickname, /friendly/i);
+    assert.match(traits[0].line, /not|never|hates|n't/i);
+  }
+
+  assert.deepEqual(parentFact('Kiki (Scottish Fold)'), { name: 'Kiki', breed: 'Scottish Fold' });
+  assert.equal(parentFact('Unknown'), null);
+  assert.equal(cityFact('Quezon City — Vertis North / Katipunan'), 'Quezon City');
+  assert.deepEqual([5, 102, 400, 1100].map((d) => Object.values(cardAge(d)).join(' ')), ['5 days', '14 wk', '13 mo', '3 yrs']);
+
+  // Only real Messenger, Facebook and phone links can open
+  assert.equal(messengerUrl('m.me/hannyacattery.hannah'), 'https://m.me/hannyacattery.hannah');
+  assert.equal(phoneUrl('+63 917 820 4110'), 'tel:+639178204110');
+  for (const bad of ['javascript:alert(1)//m.me/x', 'https://evil.com/m.me/x', 'https://m.me@evil.com/x', 'm.me.evil.com/a', 'data:text/html,x', 'http://notfacebook.com/x']) {
+    assert.equal(messengerUrl(bad), '', bad);
+    assert.equal(phoneUrl(bad), '', bad);
+  }
 });
