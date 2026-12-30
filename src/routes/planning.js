@@ -32,6 +32,55 @@ function readLook(body, isKnownImage) {
   return { image, color };
 }
 
+// Who a budget is for. The table and the word used in messages; whole cattery has no list.
+const BUDGET_SCOPES = {
+  litters: { table: 'litters', word: 'litter' },
+  cats: { table: 'cats', word: 'cat' }
+};
+
+const parseIds = (json) => {
+  try {
+    const ids = JSON.parse(json);
+    return Array.isArray(ids) ? ids : [];
+  } catch {
+    return [];
+  }
+};
+
+const ownIds = (db, ownerId, scope) => new Set(
+  db.prepare(`SELECT id FROM ${BUDGET_SCOPES[scope].table} WHERE owner_id = ?`).all(ownerId).map((r) => r.id)
+);
+
+// The chosen cats or litters must be the owner's own
+function readBudgetScope(db, ownerId, body, existing) {
+  if (body.scope === undefined && body.scope_ids === undefined) {
+    return { scope: existing?.scope || 'all', scopeIdsJson: existing?.scope_ids_json || '[]' };
+  }
+  const scope = body.scope ?? existing?.scope ?? 'all';
+  if (scope === 'all') return { scope, scopeIdsJson: '[]' };
+  if (!Object.hasOwn(BUDGET_SCOPES, scope)) {
+    return { error: 'Choose who the budget is for: Whole Cattery, Litters, or Cats.' };
+  }
+  const { word } = BUDGET_SCOPES[scope];
+  const ids = Array.isArray(body.scope_ids) ? [...new Set(body.scope_ids)] : [];
+  if (ids.length === 0) return { error: `Choose at least one ${word}, or choose Whole Cattery.` };
+  const own = ownIds(db, ownerId, scope);
+  if (!ids.every((id) => own.has(id))) {
+    return { error: `One of the chosen ${word}s was not found in your records.`, status: 404 };
+  }
+  return { scope, scopeIdsJson: JSON.stringify(ids) };
+}
+
+// A deleted cat or litter leaves the list. The budget never becomes whole cattery by itself.
+function sendableBudget(db, { scope_ids_json: savedIds, ...row }) {
+  const own = BUDGET_SCOPES[row.scope] ? ownIds(db, row.owner_id, row.scope) : null;
+  return {
+    ...row,
+    categories: parseCategories(row.categories_json),
+    scope_ids: own ? parseIds(savedIds).filter((id) => own.has(id)) : []
+  };
+}
+
 function readBudgetFields(body) {
   const name = cleanText(body.name, 80);
   const limitPhp = roundMoney(body.limit_php);
@@ -138,7 +187,7 @@ export function registerPlanningRoutes(router) {
       SELECT * FROM owner_budgets WHERE owner_id = ? ORDER BY id DESC
     `).all(ctx.user.id);
     sendJson(ctx.res, 200, {
-      budgets: rows.map((b) => ({ ...b, categories: parseCategories(b.categories_json) }))
+      budgets: rows.map((b) => sendableBudget(ctx.db, b))
     });
   });
 
@@ -147,17 +196,19 @@ export function registerPlanningRoutes(router) {
     const body = await readJsonBody(ctx.req);
     const { error, values } = readBudgetFields(body);
     if (error) return sendError(ctx.res, 400, error);
+    const who = readBudgetScope(ctx.db, ctx.user.id, body);
+    if (who.error) return sendError(ctx.res, who.status || 400, who.error);
 
     const res = ctx.db.prepare(`
-      INSERT INTO owner_budgets (owner_id, name, categories_json, limit_php, period, image, color, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+      INSERT INTO owner_budgets (owner_id, name, categories_json, limit_php, period, image, color, scope, scope_ids_json, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       ctx.user.id, values.name, JSON.stringify(values.categories), values.limitPhp, values.period,
-      values.image, values.color, new Date().toISOString()
+      values.image, values.color, who.scope, who.scopeIdsJson, new Date().toISOString()
     );
 
     const row = ctx.db.prepare('SELECT * FROM owner_budgets WHERE id = ?').get(res.lastInsertRowid);
-    sendJson(ctx.res, 201, { budget: { ...row, categories: parseCategories(row.categories_json) } });
+    sendJson(ctx.res, 201, { budget: sendableBudget(ctx.db, row) });
   });
 
   router.add('PATCH', '/api/owner/budgets/:id', async (ctx) => {
@@ -172,17 +223,19 @@ export function registerPlanningRoutes(router) {
       ...body
     });
     if (error) return sendError(ctx.res, 400, error);
+    const who = readBudgetScope(ctx.db, ctx.user.id, body, existing);
+    if (who.error) return sendError(ctx.res, who.status || 400, who.error);
 
     ctx.db.prepare(`
       UPDATE owner_budgets
-      SET name = ?, categories_json = ?, limit_php = ?, period = ?, image = ?, color = ?
+      SET name = ?, categories_json = ?, limit_php = ?, period = ?, image = ?, color = ?, scope = ?, scope_ids_json = ?
       WHERE id = ? AND owner_id = ?
     `).run(
       values.name, JSON.stringify(values.categories), values.limitPhp, values.period,
-      values.image, values.color, id, ctx.user.id
+      values.image, values.color, who.scope, who.scopeIdsJson, id, ctx.user.id
     );
     const row = ctx.db.prepare('SELECT * FROM owner_budgets WHERE id = ?').get(id);
-    sendJson(ctx.res, 200, { budget: { ...row, categories: parseCategories(row.categories_json) } });
+    sendJson(ctx.res, 200, { budget: sendableBudget(ctx.db, row) });
   });
 
   router.add('DELETE', '/api/owner/budgets/:id', async (ctx) => {

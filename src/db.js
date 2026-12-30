@@ -405,6 +405,9 @@ export function createDb(dbPath = ':memory:') {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_one_pregnancy_per_cat
       ON pregnancies(cat_id) WHERE born_at IS NULL;
   `);
+  // Who a budget is for: 'all' (whole cattery), 'litters' or 'cats', with the chosen ids
+  addColumn('owner_budgets', 'scope', "TEXT NOT NULL DEFAULT 'all'");
+  addColumn('owner_budgets', 'scope_ids_json', "TEXT NOT NULL DEFAULT '[]'");
   addColumn('owner_wallets', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
   addColumn('wallet_transfers', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
   addColumn('custom_reminders', 'reminder_time', "TEXT NOT NULL DEFAULT ''");

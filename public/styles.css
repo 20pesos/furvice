@@ -13148,6 +13148,59 @@ select.res-inline-select:focus {
   color: var(--bud-fill);
 }
 
+.bud-chip.is-who {
+  max-width: 100%;
+  height: auto;
+  min-height: 25px;
+  border-radius: 13px;
+  border: 1px solid var(--bud-paw);
+  background: #FFFDF9;
+}
+
+.bud-chip.is-who > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  white-space: normal;
+}
+
+.bud-chip.is-who svg {
+  flex: none;
+}
+
+.bud-choose-again {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  align-self: flex-start;
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 16px;
+  border: 1.2px dashed #C5522B;
+  border-radius: 12px;
+  background: #FFFDF9;
+  color: #A8431F;
+  font-family: var(--font-sans);
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bud-choose-again svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+}
+
+.bud-choose-again:hover {
+  background: #FBE9DA;
+}
+
+.bud-choose-again:focus-visible {
+  outline: 2px solid #C5522B;
+  outline-offset: 2px;
+}
+
 .bud-amount-row {
   display: flex;
   align-items: center;
@@ -13373,6 +13426,185 @@ select.res-inline-select:focus {
 .bud-confirm-btns {
   display: flex;
   gap: 8px;
+}
+
+/* Who the budget is for: whole cattery, litters or cats */
+.bud-who-row {
+  display: flex;
+  gap: 6px;
+}
+
+.field .bud-who,
+.field .bud-who-pick {
+  position: relative;
+  display: flex;
+  align-items: center;
+  margin: 0;
+  border: 1.5px solid #EADCC8;
+  border-radius: 12px;
+  background: #FEFAEE;
+  color: #5F4A3B;
+  cursor: pointer;
+}
+
+.field .bud-who {
+  flex: 1 1 auto;
+  justify-content: center;
+  min-height: 44px;
+  padding: 4px 10px;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.field .bud-who input,
+.field .bud-who-pick input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.bud-who-panel[hidden],
+.field .bud-who-pick[hidden],
+.bud-who-empty[hidden] {
+  display: none;
+}
+
+.bud-who-panel input[type="search"] {
+  margin-bottom: 8px;
+}
+
+.bud-who-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 7px;
+  max-height: 262px;
+  padding: 3px;
+  margin: 1px -3px 0;
+  overflow-y: auto;
+}
+
+.field .bud-who-pick {
+  gap: 9px;
+  min-height: 56px;
+  padding: 6px 9px 6px 7px;
+}
+
+.bud-who-thumb {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 40px;
+  overflow: hidden;
+  border-radius: 50%;
+  background: #F5E4C8;
+  color: #A8743A;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.bud-who-thumb img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.bud-who-thumb img.is-icon {
+  object-fit: contain;
+}
+
+.bud-who-thumb svg {
+  width: 20px;
+  height: 20px;
+}
+
+.bud-who-text {
+  flex: 1;
+  min-width: 0;
+  line-height: 1.3;
+}
+
+.bud-who-text strong,
+.bud-who-text > span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.bud-who-text strong {
+  font-size: 13.5px;
+  color: #2A1A12;
+}
+
+.bud-who-text > span {
+  font-size: 12px;
+  font-weight: 500;
+  color: #7A6F64;
+}
+
+.bud-who-text em {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 999px;
+  background: #EADCCF;
+  font-size: 11px;
+  font-style: normal;
+  font-weight: 600;
+  white-space: nowrap;
+  color: #5F4A3B;
+}
+
+.bud-who-check {
+  flex: none;
+  width: 17px;
+  height: 17px;
+  color: #C5522B;
+  visibility: hidden;
+}
+
+.bud-who-pick:has(input:checked) .bud-who-check {
+  visibility: visible;
+}
+
+.bud-who:hover,
+.bud-who-pick:hover {
+  border-color: #D9A585;
+}
+
+.field .bud-who:has(input:checked),
+.field .bud-who-pick:has(input:checked) {
+  border-color: #C5522B;
+  background: #FBE9DA;
+  box-shadow: 0 0 0 1px #C5522B;
+}
+
+.bud-who:has(input:focus-visible),
+.bud-who-pick:has(input:focus-visible) {
+  outline: 2px solid #C5522B;
+  outline-offset: 1px;
+}
+
+.field .bud-who-empty {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: #7A6F64;
+}
+
+@media (max-width: 600px) {
+  .bud-who-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 430px) {
+  .bud-who-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 /* Picture and color choices in the budget and goal forms */
