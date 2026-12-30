@@ -3,6 +3,7 @@ import { catIconSrc, catThumb } from '../catIcons.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindNotice, renderNotice } from '../notice.js';
 import { openPopup, savePopup } from '../popup.js';
+import { showReceiptAnimation } from '../receipt.js';
 import { UNASSIGNED, paymentName, walletIconSvg } from '../walletLooks.js';
 
 const MONTH_NAMES = [
@@ -154,6 +155,8 @@ export async function renderOwnerReservations({ root, state }) {
     cachedReservations = resData.reservations || [];
     cachedCats = catsData.cats || [];
   }
+
+  const activeReservation = (id) => cachedReservations.find((r) => r.id === id && r.status === 'Confirmed');
 
   function getAvailableCats() {
     return cachedCats.filter((c) => c.status === 'Available');
@@ -533,24 +536,52 @@ export async function renderOwnerReservations({ root, state }) {
     // ignore storage restrictions
   }
 
-  // Everything about payments: the buttons, where the money goes, and what was recorded
-  function renderPayments(r) {
+  const walletOf = (payment) => cachedWallets.find((w) => paymentName(w) === payment.payment_method)
+    || { name: payment.payment_method, icon: payment.payment_method === UNASSIGNED ? 'unassigned' : 'box' };
+  const paymentTitle = (payment) => `${kindName(payment.payment_kind)} of ${formatPhp(payment.amount_php)}`;
+  const acceptedPayments = (r) => r.payments.filter((p) => p.verified && !p.is_void);
+  const pendingPayments = (r) => r.payments.filter((p) => !p.verified && !p.is_void);
+
+  // One recorded payment, on the card (pending) or in the Payment History window
+  function renderPaymentItem(payment) {
+    const wallet = walletOf(payment);
+    const title = esc(paymentTitle(payment));
+    return `
+      <li class="res-money-item ${payment.verified ? '' : 'is-pending'}">
+        ${walletIconSvg(wallet.icon)}
+        <span class="res-money-text">
+          <strong>${esc(kindName(payment.payment_kind))}</strong>
+          <strong class="tabular">${esc(formatPhp(payment.amount_php))}</strong>
+          <span>${esc(wallet.name)}</span>
+          <span class="tabular">${esc(formatLongDate(payment.paid_date))}</span>
+          ${payment.verified ? '' : '<em>Pending</em>'}
+        </span>
+        ${payment.verified ? '' : `<button type="button" class="res-money-confirm" data-confirm="${payment.id}" aria-label="Confirm ${title}">Confirm</button>`}
+        <button type="button" class="res-money-x" data-remove="${payment.id}" aria-label="Remove ${title}" title="Remove">&times;</button>
+      </li>
+    `;
+  }
+
+  // Left half of the card: the payment buttons, then where the money goes and the history
+  function renderPaymentHalf(r) {
     const draft = paymentDraft?.id === r.id ? paymentDraft : null;
     const choices = cachedWallets.filter((w) => w.key !== UNASSIGNED);
-    const recorded = r.payments.filter((p) => !p.is_void);
     const typing = Boolean(draft?.installment);
+    const isPaid = r.remaining_balance_php === 0;
 
     return `
-      <div class="res-money" tabindex="-1">
-        ${r.remaining_balance_php > 0 ? `
-          <div class="res-money-btns">
+      <div class="res-half res-money" role="group" aria-label="Payment" tabindex="-1">
+        <div class="res-row is-main">
+          ${isPaid ? `<div class="res-money-done">${ICONS.check}<span>Paid in Full</span></div>` : `
             ${r.fee_due_php > 0 ? `
               <button type="button" class="res-money-btn" data-pay="Reservation Fee">
-                ${ICONS.card}<span>Reservation Fee <strong class="tabular">${esc(formatPhp(r.fee_due_php))}</strong></span>
+                <span>Reservation Fee</span><strong class="tabular">${esc(formatPhp(r.fee_due_php))}</strong>
               </button>
             ` : ''}
             ${r.unlogged_php > 0 ? `
-              <button type="button" class="res-money-btn is-light" data-installment ${typing ? 'hidden' : ''}>${ICONS.plus}<span>Installment</span></button>
+              <button type="button" class="res-money-btn is-light" data-installment ${typing ? 'hidden' : ''}>
+                <span>Installment</span><strong>Any amount</strong>
+              </button>
               <form class="res-money-form" ${typing ? '' : 'hidden'}>
                 <input type="number" step="0.01" min="0.01" max="${r.unlogged_php}" required placeholder="Amount" aria-label="Installment amount (PHP)" value="${esc(draft?.amount || '')}" />
                 <button type="submit" class="res-money-btn">Save</button>
@@ -558,10 +589,12 @@ export async function renderOwnerReservations({ root, state }) {
               </form>
             ` : ''}
             <button type="button" class="res-money-btn" data-pay="Full Balance">
-              ${ICONS.check}<span>Full Payment <strong class="tabular">${esc(formatPhp(r.remaining_balance_php))}</strong></span>
+              <span>Full Payment</span><strong class="tabular">${esc(formatPhp(r.remaining_balance_php))}</strong>
             </button>
-          </div>
-          <div class="res-money-where">
+          `}
+        </div>
+        <div class="res-row">
+          ${isPaid ? '' : `
             <label class="res-money-field">
               <span>Paid To</span>
               <select data-paid-to>
@@ -573,33 +606,13 @@ export async function renderOwnerReservations({ root, state }) {
               <span>Date</span>
               ${renderEditorialDateField({ id: `pay-date-${r.id}`, value: draft?.date || todayLocal() })}
             </div>
-          </div>
-        ` : `<span class="res-badge-confirmed res-money-done">${ICONS.check} Paid in Full</span>`}
-        ${recorded.length > 0 ? `
-          <ul class="res-money-list" aria-label="Recorded payments">
-            ${recorded.map((p) => {
-              const wallet = cachedWallets.find((w) => paymentName(w) === p.payment_method)
-                || { name: p.payment_method, icon: p.payment_method === UNASSIGNED ? 'unassigned' : 'box' };
-              const what = `${kindName(p.payment_kind)} of ${formatPhp(p.amount_php)}`;
-              return `
-                <li class="res-money-item ${p.verified ? '' : 'is-pending'}">
-                  ${walletIconSvg(wallet.icon)}
-                  <span class="res-money-text">
-                    <strong>${esc(kindName(p.payment_kind))}</strong>
-                    <strong class="tabular">${esc(formatPhp(p.amount_php))}</strong>
-                    <span>${esc(wallet.name)}</span>
-                    <span class="tabular">${esc(formatLongDate(p.paid_date))}</span>
-                    ${p.verified ? '' : '<em>Pending</em>'}
-                  </span>
-                  ${p.verified ? '' : `<button type="button" class="res-money-confirm" data-confirm="${p.id}" aria-label="Confirm ${esc(what)}">Confirm</button>`}
-                  <button type="button" class="res-money-x" data-remove="${p.id}" aria-label="Remove ${esc(what)}" title="Remove">&times;</button>
-                </li>
-              `;
-            }).join('')}
-          </ul>
-        ` : ''}
+          `}
+          <button type="button" class="res-outline-chip-btn res-action-btn" data-history aria-haspopup="dialog">
+            ${ICONS.clock}
+            <span>History (${acceptedPayments(r).length})</span>
+          </button>
+        </div>
       </div>
-      ${cardNotice?.id === r.id ? renderNotice(cardNotice) : ''}
     `;
   }
 
@@ -686,30 +699,35 @@ export async function renderOwnerReservations({ root, state }) {
                   <img class="res-card-cat" src="/assets/illustrations/sleeping-cat.svg" alt="" aria-hidden="true" />
                 </div>
 
-                ${renderPayments(r)}
-
-                <div class="res-actions-outer">
-                  <button type="button" class="btn btn-primary res-action-main complete-res-btn ${isPaid ? '' : 'is-dim'}" data-id="${r.id}">
-                    ${ICONS.check}
-                    <span>Complete Handover</span>
-                  </button>
-                  ${isPaid ? '' : `
-                    <button type="button" class="res-outline-chip-btn res-action-btn res-warn-cancel" hidden>Cancel</button>
-                    <p class="res-warn" role="alert" data-text="${esc(formatPhp(r.remaining_balance_php))} is still unpaid. After the handover you cannot record payments unless you press Undo Handover in History."></p>
-                  `}
-                  <button type="button" class="res-outline-chip-btn res-action-btn reschedule-cal-btn" data-id="${r.id}">
-                    ${ICONS.calendar}
-                    <span>Reschedule</span>
-                  </button>
-                  <button type="button" class="res-outline-chip-btn res-action-btn edit-res-btn" data-id="${r.id}">
-                    ${ICONS.edit}
-                    <span>Edit Details</span>
-                  </button>
-                  <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}">
-                    ${ICONS.undo}
-                    <span>Refund &amp; Cancel</span>
-                  </button>
+                <div class="res-halves">
+                  ${renderPaymentHalf(r)}
+                  <div class="res-half res-handover" role="group" aria-label="Handover">
+                    <div class="res-row is-main">
+                      <button type="button" class="btn btn-primary res-action-main complete-res-btn ${isPaid ? '' : 'is-dim'}" data-id="${r.id}">
+                        ${ICONS.check}
+                        <span>Complete Handover</span>
+                      </button>
+                      ${isPaid ? '' : '<button type="button" class="res-outline-chip-btn res-action-btn res-warn-cancel" hidden>Cancel</button>'}
+                    </div>
+                    <div class="res-row">
+                      <button type="button" class="res-outline-chip-btn res-action-btn reschedule-cal-btn" data-id="${r.id}">
+                        ${ICONS.calendar}
+                        <span>Reschedule</span>
+                      </button>
+                      <button type="button" class="res-outline-chip-btn res-action-btn edit-res-btn" data-id="${r.id}">
+                        ${ICONS.edit}
+                        <span>Edit Details</span>
+                      </button>
+                      <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}">
+                        ${ICONS.undo}
+                        <span>Refund &amp; Cancel</span>
+                      </button>
+                    </div>
+                  </div>
                 </div>
+                ${isPaid ? '' : `<p class="res-warn" role="alert" data-text="${esc(formatPhp(r.remaining_balance_php))} is still unpaid. After the handover you cannot record payments unless you press Undo Handover in the History tab."></p>`}
+                ${pendingPayments(r).length > 0 ? `<ul class="res-money-list" aria-label="Pending payments">${pendingPayments(r).map(renderPaymentItem).join('')}</ul>` : ''}
+                ${cardNotice?.id === r.id ? renderNotice(cardNotice) : ''}
               </article>
           `;
         }).join('')}
@@ -756,16 +774,19 @@ export async function renderOwnerReservations({ root, state }) {
     `;
   }
 
-  // Sends one change for a reservation, then shows the result inside its card.
+  // Sends one change for a reservation and redraws the page. A msg or an error is shown inside
+  // the card; "after" runs last, with what the server answered (or nothing if it failed).
   // Clicks are ignored while it is saving and for a moment after, because the buttons move:
   // the second click of a double click would press whatever is there then.
-  async function changeReservation(id, request, msg) {
+  async function changeReservation(id, request, { msg = '', after = () => {} }) {
     if (saving) return;
     saving = true;
     root.querySelector(`.res-showcase-card[data-id="${id}"]`)?.setAttribute('aria-busy', 'true');
     feedback = null;
+    let result = null;
     try {
-      cardNotice = { id, ok: true, msg: msg(await request()) };
+      result = await request();
+      cardNotice = msg ? { id, ok: true, msg } : null;
       paymentDraft = null;
     } catch (err) {
       cardNotice = { id, ok: false, msg: err.message };
@@ -775,7 +796,7 @@ export async function renderOwnerReservations({ root, state }) {
     } catch {
       // The page keeps showing what it had
     }
-    if (!cachedReservations.some((r) => r.id === id && r.status === 'Confirmed')) {
+    if (!activeReservation(id)) {
       feedback = cardNotice;
       cardNotice = null;
     }
@@ -783,29 +804,90 @@ export async function renderOwnerReservations({ root, state }) {
     ignoreClicksUntil = performance.now() + 500;
     render();
     root.querySelector(`.res-showcase-card[data-id="${id}"] .res-money`)?.focus({ preventScroll: true });
+    after(result);
   }
 
-  function openRemovePayment(r, payment) {
+  // The same receipt as in Finances. Pending payments that a full payment confirmed are listed on it.
+  function printReceipt(r, { reservation: saved }, { kind, amount, paymentIds }) {
+    const lines = saved.payments.filter((p) => paymentIds.includes(p.id)).sort((a, b) => a.id - b.id);
+    const main = lines[lines.length - 1];
+    const others = lines.slice(0, -1).map((p) => `${formatPhp(p.amount_php)} (${walletOf(p).name})`);
+    const isPaid = saved.remaining_balance_php === 0;
+    showReceiptAnimation({
+      txType: 'Income',
+      category: kindName(kind),
+      amountPhp: amount,
+      description: `${r.cat_name} · ${r.buyer_name}`,
+      txDate: main.paid_date,
+      paymentMethod: walletOf(main).name,
+      splitText: others.length > 0 ? `Includes ${others.join(' and ')} that was pending` : '',
+      newBalance: isPaid ? saved.verified_paid_php : saved.remaining_balance_php,
+      balanceLabel: isPaid ? 'Paid in Full' : 'Still Unpaid'
+    });
+  }
+
+  // A small window about one reservation: Escape closes it too, and onClose runs after closing
+  function openCardPopup(title, body, onClose) {
     const slotEl = document.getElementById('res-modal-slot');
+    const $ = openPopup(slotEl, title, body);
+    const closeBtn = $('.bal-close');
+    closeBtn.addEventListener('click', onClose);
+    $('.modal-backdrop').addEventListener('keydown', (e) => {
+      if (e.key !== 'Escape') return;
+      ignoreClicksUntil = 0;
+      closeBtn.click();
+    });
+    closeBtn.focus();
+    ignoreClicksUntil = performance.now() + 400;
+    return $;
+  }
+
+  function openPaymentHistory(id, notice = null) {
+    const r = activeReservation(id);
+    const accepted = acceptedPayments(r).sort((a, b) => b.paid_date.localeCompare(a.paid_date) || b.id - a.id);
+    const $ = openCardPopup('Payment History', `
+      <p class="bal-hint"><strong>${esc(r.cat_name)}</strong> &middot; ${esc(r.buyer_name)}</p>
+      ${renderNotice(notice)}
+      ${accepted.length > 0
+        ? `<ul class="res-money-list res-history-list">${accepted.map(renderPaymentItem).join('')}</ul>`
+        : '<p class="res-history-empty">No payments yet.</p>'}
+      <div class="bal-after">
+        <div><span>Total paid</span><strong>${esc(formatPhp(r.verified_paid_php))}</strong></div>
+        <div><span>Still unpaid</span><strong>${esc(formatPhp(r.remaining_balance_php))}</strong></div>
+      </div>
+    `, () => root.querySelector(`.res-showcase-card[data-id="${id}"] [data-history]`)?.focus({ preventScroll: true }));
+    bindNotice($('.modal-box'));
+    $('.modal-box').querySelectorAll('[data-remove]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        openRemovePayment(r, accepted.find((p) => p.id === Number(btn.dataset.remove)), (msg) => openPaymentHistory(id, msg));
+      });
+    });
+  }
+
+  // backTo opens the window this came from again, with a message about what happened
+  function openRemovePayment(r, payment, backTo = null) {
     const opener = document.activeElement;
-    const what = `${kindName(payment.payment_kind)} of ${formatPhp(payment.amount_php)}`;
-    const $ = openPopup(slotEl, 'Remove Payment', `
-      <p class="bal-hint">Remove the <strong>${esc(what)}</strong> from ${esc(r.cat_name)} &middot; ${esc(r.buyer_name)}? ${payment.verified
+    const $ = openCardPopup('Remove Payment', `
+      <p class="bal-hint">Remove the <strong>${esc(paymentTitle(payment))}</strong> from ${esc(r.cat_name)} &middot; ${esc(r.buyer_name)}? ${payment.verified
         ? 'It is also taken out of Finances, and the buyer owes this amount again.'
         : 'It was still pending, so the balance stays the same.'}</p>
       <div class="bud-form-foot"><button type="button" class="btn btn-danger" id="remove-payment-btn">Remove Payment</button></div>
-    `);
-    ignoreClicksUntil = performance.now() + 400;
-    const closeBtn = $('.bal-close');
-    closeBtn.focus();
-    closeBtn.addEventListener('click', () => opener?.focus({ preventScroll: true }));
-    $('.modal-backdrop').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBtn.click(); });
+    `, () => (backTo ? backTo(null) : opener?.focus({ preventScroll: true })));
     $('#remove-payment-btn').addEventListener('click', () => {
-      slotEl.innerHTML = '';
+      document.getElementById('res-modal-slot').innerHTML = '';
       changeReservation(
         r.id,
         () => apiFetch(`/api/owner/reservations/${r.id}/payments/${payment.id}`, { method: 'DELETE', body: {} }),
-        () => `${what} removed.`
+        {
+          msg: `${paymentTitle(payment)} removed.`,
+          after: () => {
+            if (!backTo || !activeReservation(r.id)) return;
+            const notice = cardNotice;
+            cardNotice = null;
+            root.querySelector(`.res-showcase-card[data-id="${r.id}"] .notice`)?.remove();
+            backTo(notice);
+          }
+        }
       );
     });
   }
@@ -823,6 +905,8 @@ export async function renderOwnerReservations({ root, state }) {
       warning.textContent = on ? warning.dataset.text : '';
     };
     const onClick = (e) => {
+      // Cancel appears next to the button, maybe right under the second click of a double click
+      if (performance.now() < ignoreClicksUntil) return;
       const path = e.composedPath();
       if (!path.includes(mainBtn) && !path.includes(warning)) clearHandoverWarning();
     };
@@ -836,6 +920,7 @@ export async function renderOwnerReservations({ root, state }) {
       if (hadFocus) mainBtn.focus();
     };
     show(true);
+    warning.scrollIntoView({ block: 'nearest' });
     ignoreClicksUntil = performance.now() + 500;
     // Capture: some buttons, such as the date, keep their click to themselves
     document.addEventListener('click', onClick, true);
@@ -876,7 +961,13 @@ export async function renderOwnerReservations({ root, state }) {
               ...(kind === 'Installment' ? { amount_php: Number(amount) } : {})
             }
           }),
-          (result) => `${kindName(kind)} of ${formatPhp(result.recorded_php)} recorded.`
+          {
+            after: (result) => {
+              if (!result) return;
+              const confirmed = kind === 'Full Balance' ? pendingPayments(r).map((p) => p.id) : [];
+              printReceipt(r, result, { kind, amount: result.recorded_php, paymentIds: [...confirmed, result.payment_id] });
+            }
+          }
         );
       };
       card.querySelectorAll('[data-pay]').forEach((btn) => btn.addEventListener('click', () => pay(btn.dataset.pay)));
@@ -920,13 +1011,19 @@ export async function renderOwnerReservations({ root, state }) {
           changeReservation(
             r.id,
             () => apiFetch(`${url}/payments/${payment.id}/verify`, { method: 'POST', body: {} }),
-            () => `${kindName(payment.payment_kind)} of ${formatPhp(payment.amount_php)} confirmed.`
+            {
+              after: (result) => {
+                if (result) printReceipt(r, result, { kind: payment.payment_kind, amount: payment.amount_php, paymentIds: [payment.id] });
+              }
+            }
           );
         });
       });
       card.querySelectorAll('[data-remove]').forEach((btn) => {
         btn.addEventListener('click', () => openRemovePayment(r, paymentOf(btn, 'remove')));
       });
+
+      $('[data-history]').addEventListener('click', () => openPaymentHistory(r.id));
 
       $('.complete-res-btn').addEventListener('click', () => {
         const unpaid = r.remaining_balance_php > 0;
@@ -937,7 +1034,7 @@ export async function renderOwnerReservations({ root, state }) {
         changeReservation(
           r.id,
           () => apiFetch(`${url}/complete`, { method: 'POST', body: { accept_unpaid: unpaid } }),
-          () => 'Handover completed and kitten marked Rehomed.'
+          { msg: 'Handover completed and kitten marked Rehomed.' }
         );
       });
     });
