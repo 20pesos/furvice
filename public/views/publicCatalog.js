@@ -62,6 +62,8 @@ export function renderPrivateLanding({ root, state }) {
   const isAdmin = state?.user?.role === 'superuser';
   const primaryHref = isOwner ? '/owner/finances' : isAdmin ? '/admin' : '/login';
   const primaryLabel = isOwner ? 'Open Workspace' : isAdmin ? 'Admin Console' : 'Owner Sign-In';
+  const visitorHref = state?.visitor ? '/visitor' : '/login?mode=visitor';
+  const isVisitor = state?.visitor && !state?.user; // a visitor account does not belong to a cattery
   if (activeWallRaf) {
     window.cancelAnimationFrame(activeWallRaf);
     activeWallRaf = null;
@@ -108,9 +110,7 @@ export function renderPrivateLanding({ root, state }) {
             <span class="cat-wall-brand-word">Furvice</span>
           </a>
           <nav class="cat-wall-header-nav">
-            <a href="/terms" data-link="/terms" class="nav-link">Meetup &amp; Delivery Terms</a>
-            <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary btn-sm">${primaryLabel}</a>
-            ${state?.user ? `<button type="button" id="btn-logout" class="btn btn-quiet btn-sm">Sign Out</button>` : ''}
+            <a href="/about" data-link="/about" class="btn btn-primary btn-sm">About Us</a>
           </nav>
         </div>
       </header>
@@ -130,7 +130,7 @@ export function renderPrivateLanding({ root, state }) {
 
           <div class="cat-hero-cta-row">
             <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary cat-hero-btn-primary">${primaryLabel} &rarr;</a>
-            <a href="/terms" data-link="/terms" class="btn btn-outline cat-hero-btn-secondary">Meetup &amp; Delivery Terms</a>
+            <a href="${visitorHref}" data-link="${visitorHref}" class="btn btn-outline cat-hero-btn-secondary">${state?.visitor ? 'My Saved Cards' : 'Visitor Sign-In'}</a>
           </div>
 
           <div class="cat-hero-highlights">
@@ -273,7 +273,7 @@ export function renderPrivateLanding({ root, state }) {
             <p class="fold-ch3-sub">Open Hannya Cattery's live workspace to manage finances, collectible litter shelves, and handover bookings.</p>
             <div style="display:flex; gap:12px; flex-wrap:wrap;">
               <a href="${primaryHref}" data-link="${primaryHref}" class="btn btn-primary">${primaryLabel} &rarr;</a>
-              <a href="/terms" data-link="/terms" class="btn btn-outline">Meetup &amp; Delivery Terms</a>
+              ${isVisitor ? '' : '<a href="/terms" data-link="/terms" class="btn btn-outline">Meetup &amp; Delivery Terms</a>'}
             </div>
           </div>
         </div>
@@ -281,7 +281,7 @@ export function renderPrivateLanding({ root, state }) {
     </section>
 
     <footer class="landing-footer-strip">
-      Furvice Platform &mdash; Hosting Hannya Cattery
+      Furvice Platform${isVisitor ? '' : ' &mdash; Hosting Hannya Cattery'}
     </footer>
   `;
 

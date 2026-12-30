@@ -4,6 +4,7 @@ import {
   messengerUrl, paperFact, parentFact, personalityFacts, phoneUrl, softCase, vaccineFact, vaccineRecord
 } from '../cardFacts.js';
 import { catIconSrc } from '../catIcons.js';
+import { renderCatWall, renderMotionButton, startCatWall } from '../catWall.js';
 
 const line = (size, paths, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
@@ -11,6 +12,9 @@ const PAW = '<g fill="currentColor" stroke="none"><ellipse cx="5.4" cy="11" rx="
 const HOUSE = '<path d="M3 11 12 3.5 21 11"/><path d="M5 9.500V20.500h14V9.5"/><path d="M9.5 20.500v-6h5v6"/>';
 const CHAT = '<path d="M21 11.500a8.4 8.4 0 0 1-12.3 7.500L3 21l2-5.500A8.4 8.4 0 1 1 21 11.500z"/>';
 const PHONE = '<path d="M21.5 16.700v2.800a2 2 0 0 1-2.2 2 19 19 0 0 1-8.3-3 18.7 18.7 0 0 1-5.7-5.7 19 19 0 0 1-3-8.400A2 2 0 0 1 4.3 2.300h2.900a2 2 0 0 1 2 1.700c.1.9.4 1.8.7 2.700a2 2 0 0 1-.5 2.100L8.2 10a15.3 15.3 0 0 0 5.7 5.700l1.2-1.200a2 2 0 0 1 2.1-.4c.9.3 1.8.5 2.7.7a2 2 0 0 1 1.6 1.900z"/>';
+const BOOKMARK = '<path d="M6 3.500h12a1 1 0 0 1 1 1V21l-7-4.500L5 21V4.500a1 1 0 0 1 1-1z"/>';
+const CARDS = '<rect x="3" y="7" width="12" height="14" rx="2"/><path d="M8 3.500h11a2 2 0 0 1 2 2V17"/>';
+const TERMS = '<path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/>';
 const CAT_FACE = '<path d="M5.2 10.2 5.8 4.6 9.5 7a9.5 9.5 0 0 1 5 0l3.7-2.4.6 5.600a6.6 6.6 0 0 1 .9 3.400c0 3.9-3.4 6.6-7.7 6.600s-7.7-2.7-7.7-6.600c0-1.3.3-2.4.9-3.400z"/><path d="M9.2 12.800v.1M14.8 12.800v.1" stroke-width="2.4"/><path d="m11.3 15.3.7.6.7-.6"/>';
 
 const ICONS = {
@@ -225,17 +229,6 @@ function cardHtml(c) {
       </div>
     </div>`;
 
-  // The hints only name what is really on the other side
-  const listed = (items) => (items.length > 1 ? `${items.slice(0, -1).join(', ')} and ${items.at(-1)}` : items[0]);
-  const hints = {
-    front: `Flip for the ${listed([
-      ticket.steps && c.status === 'Available' ? 'go-home date' : 'latest news',
-      health.length && 'health record',
-      parents.length && 'parents'
-    ].filter(Boolean))}.`,
-    back: `Flip back for the ${listed([c.photo_path ? 'photo' : 'age', (traits.length || nickname) && 'personality'].filter(Boolean))}.`
-  };
-
   const available = c.status === 'Available';
   const action = messenger
     ? `<a class="fc-main-btn" href="${esc(messenger)}" target="_blank" rel="noopener noreferrer">${line(18, CHAT)}<span>${available ? 'Reserve on Messenger' : 'Ask on Messenger'}</span></a>`
@@ -243,7 +236,7 @@ function cardHtml(c) {
       ? `<a class="fc-main-btn" href="${esc(phone)}">${line(18, PHONE)}<span>${available ? 'Call to Reserve' : 'Call to Ask'}</span></a>`
       : `<p class="fc-ask">${esc(c.fallback_contact || 'Contact the cattery to ask about this cat.')} <a href="/terms" data-link="/terms">See Meetup &amp; Delivery Terms</a></p>`;
 
-  return { front, back, hints, action };
+  return { front, back, action };
 }
 
 // Real photos fill the frame. When that would hide too much, the whole photo is shown.
@@ -293,9 +286,8 @@ export async function renderSharedCatCard({ root, state }, token) {
     }
   }
 
-  const { front, back, hints, action } = cardHtml(c);
+  const { front, back, action } = cardHtml(c);
   const signIn = `/login?mode=visitor&next=${encodeURIComponent(`/card/${token}`)}`;
-  const saveText = () => (isSaved ? '✓ Saved in My Collection' : '+ Save to My Collection');
 
   root.innerHTML = `
     <section class="fc-stage">
@@ -306,7 +298,6 @@ export async function renderSharedCatCard({ root, state }, token) {
         </div>
       </article>
 
-      <p class="fc-serif fc-hint" id="fc-hint" aria-live="polite">${esc(hints.front)}</p>
       <div class="fc-actions">
         <div class="fc-switch" role="group" aria-label="Side of the card">
           <button type="button" data-side="front" aria-pressed="true">Front</button>
@@ -316,19 +307,24 @@ export async function renderSharedCatCard({ root, state }, token) {
       </div>
 
       <div class="fc-more">
-        <p>Adoption pricing is shared directly in chat with the co-owner.</p>
-        <div class="fc-links">
-          ${state?.visitor
-            ? `<button type="button" id="btn-save-collectible" class="fc-link">${saveText()}</button>
-               <a href="/visitor" data-link="/visitor" class="fc-link">My Saved Cards</a>`
-            : `<a href="${signIn}" data-link="${signIn}" class="fc-link">Visitor Sign-In to Save Card</a>`}
-          <a href="/terms" data-link="/terms" class="fc-link">Meetup &amp; Delivery Terms</a>
-        </div>
+        ${state?.visitor
+          ? `<button type="button" id="btn-save-collectible" class="fc-btn"></button>
+             <a href="/visitor" data-link="/visitor" class="fc-btn">${line(18, CARDS)}<span>My Saved Cards</span></a>`
+          : `<a href="${signIn}" data-link="${signIn}" class="fc-btn is-wide">${line(18, BOOKMARK)}<span>Visitor Sign-In to Save Card</span></a>`}
+        <a href="/terms" data-link="/terms" class="fc-btn is-wide">${line(18, TERMS)}<span>Meetup &amp; Delivery Terms</span></a>
       </div>
     </section>
+    ${renderMotionButton()}
   `;
 
   fitPhoto(root);
+
+  // Behind the card, and after it, so the card shows first
+  const wall = document.createElement('div');
+  wall.className = 'cat-wall-stage fc-wall';
+  wall.innerHTML = renderCatWall({ small: true });
+  root.append(wall);
+  startCatWall(wall, { calm: window.matchMedia('(prefers-reduced-motion: reduce)').matches });
 
   const card = root.querySelector('#fc-card');
   const show = (side) => {
@@ -336,7 +332,6 @@ export async function renderSharedCatCard({ root, state }, token) {
     card.classList.toggle('is-back', isBack);
     root.querySelector('#fc-front').inert = isBack;
     root.querySelector('#fc-back').inert = !isBack;
-    root.querySelector('#fc-hint').textContent = hints[side];
     root.querySelectorAll('.fc-switch button').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.side === side)));
   };
   root.querySelectorAll('.fc-switch button').forEach((b) => b.addEventListener('click', () => show(b.dataset.side)));
@@ -348,6 +343,13 @@ export async function renderSharedCatCard({ root, state }, token) {
 
   const saveBtn = root.querySelector('#btn-save-collectible');
   if (saveBtn) {
+    const showSaved = () => {
+      saveBtn.classList.toggle('is-saved', isSaved);
+      saveBtn.innerHTML = isSaved
+        ? `${line(18, '<path d="m4 12.5 5.5 5.500L20 6.500"/>', 2.6)}<span>Saved in My Collection</span>`
+        : `${line(18, BOOKMARK)}<span>Save to My Collection</span>`;
+    };
+    showSaved();
     saveBtn.addEventListener('click', async () => {
       try {
         if (isSaved) {
@@ -357,7 +359,7 @@ export async function renderSharedCatCard({ root, state }, token) {
           await apiFetch('/api/visitor/cards', { method: 'POST', body: { share_token: token } });
           isSaved = true;
         }
-        saveBtn.textContent = saveText();
+        showSaved();
       } catch (err) {
         window.alert(err.message);
       }
