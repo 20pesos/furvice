@@ -23,6 +23,15 @@ export function generateUniqueCatCode(db) {
   return `CAT-${seq}`;
 }
 
+// Shown where a cat has no photo yet
+export const photoLabel = (name, breedName) => `Photo Placeholder — ${name}${breedName ? ` (${breedName})` : ''}`;
+
+// The chosen breed of this owner. No breed is fine; undefined means it is not one of theirs.
+function findBreed(ctx, breedId) {
+  if (breedId === undefined || breedId === null || breedId === '') return { id: null, name: '' };
+  return ctx.db.prepare('SELECT id, name FROM breeds WHERE id = ? AND owner_id = ?').get(Number(breedId), ctx.user.id);
+}
+
 function enrichOwnerCat(row, minDays, refToday) {
   const age = computeAge(row.birth_date, refToday);
   return {
@@ -54,7 +63,7 @@ export function registerCatRoutes(router) {
         (SELECT r.id FROM reservations r WHERE r.cat_id = c.id AND r.status = 'Confirmed' LIMIT 1) AS active_reservation_id,
         (SELECT COUNT(*) FROM health_logs h WHERE h.cat_id = c.id) AS health_log_count
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.owner_id = ?
       ORDER BY c.id DESC
@@ -71,7 +80,6 @@ export function registerCatRoutes(router) {
     const body = await readJsonBody(ctx.req);
 
     const name = cleanText(body.name, 80);
-    const breedId = Number(body.breed_id);
     const birthDate = cleanText(body.birth_date, 20);
     const vaccinationSummary = cleanText(body.vaccination_summary, 240);
     const status = body.status ? cleanText(body.status, 24) : 'Available';
@@ -79,8 +87,8 @@ export function registerCatRoutes(router) {
     const motherId = body.mother_id ? Number(body.mother_id) : null;
     const fatherId = body.father_id ? Number(body.father_id) : null;
 
-    if (!name || !Number.isInteger(breedId) || !birthDate || !vaccinationSummary) {
-      return sendError(ctx.res, 400, 'Name, breed, birth date, and vaccination status summary are required.');
+    if (!name || !birthDate || !vaccinationSummary) {
+      return sendError(ctx.res, 400, 'Name, birth date, and vaccination status summary are required.');
     }
     if (!isValidIsoDate(birthDate) || birthDate > todayIso()) {
       return sendError(ctx.res, 400, 'Birth date must be a valid date on or before today.');
@@ -89,7 +97,7 @@ export function registerCatRoutes(router) {
       return sendError(ctx.res, 400, 'New cats can only be created as Available, Adult, Rehomed, or Passed Away (use Reservations for Reserved).');
     }
 
-    const breed = ctx.db.prepare('SELECT id, name FROM breeds WHERE id = ? AND owner_id = ?').get(breedId, ctx.user.id);
+    const breed = findBreed(ctx, body.breed_id);
     if (!breed) return sendError(ctx.res, 404, 'Selected breed does not belong to your account.');
 
     if (litterId !== null) {
@@ -145,7 +153,7 @@ export function registerCatRoutes(router) {
     }
 
     const catCode = generateUniqueCatCode(ctx.db);
-    const placeholderLabel = cleanText(body.placeholder_label, 140) || `Photo Placeholder — ${name} (${breed.name})`;
+    const placeholderLabel = cleanText(body.placeholder_label, 140) || photoLabel(name, breed.name);
     const now = new Date().toISOString();
 
     const res = ctx.db.prepare(`
@@ -160,7 +168,7 @@ export function registerCatRoutes(router) {
       ctx.user.id,
       litterId,
       name,
-      breedId,
+      breed.id,
       cleanText(body.color, 80),
       sex,
       birthDate,
@@ -186,7 +194,7 @@ export function registerCatRoutes(router) {
     const created = ctx.db.prepare(`
       SELECT c.*, b.name AS breed_name, l.litter_name AS litter_name
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.id = ?
     `).get(res.lastInsertRowid);
@@ -235,8 +243,7 @@ export function registerCatRoutes(router) {
       return sendError(ctx.res, 409, 'Create a reservation in Reservations to mark a kitten as Reserved.');
     }
 
-    const nextBreedId = body.breed_id !== undefined ? Number(body.breed_id) : existing.breed_id;
-    const breed = ctx.db.prepare('SELECT id, name FROM breeds WHERE id = ? AND owner_id = ?').get(nextBreedId, ctx.user.id);
+    const breed = findBreed(ctx, body.breed_id !== undefined ? body.breed_id : existing.breed_id);
     if (!breed) return sendError(ctx.res, 404, 'Selected breed not found in your account.');
 
     const nextName = body.name !== undefined ? cleanText(body.name, 80) : existing.name;
@@ -312,6 +319,15 @@ export function registerCatRoutes(router) {
     `).get(ctx.user.id, nextName, nextBirthDate, id);
     if (dup) return sendError(ctx.res, 409, 'Another cat with that name and birth date already exists.');
 
+    // The photo label can name the breed, so it must follow when the breed changes
+    const oldBreed = findBreed(ctx, existing.breed_id);
+    let nextLabel = existing.placeholder_label;
+    if (body.placeholder_label !== undefined) {
+      nextLabel = cleanText(body.placeholder_label, 140) || photoLabel(nextName, breed.name);
+    } else if (oldBreed?.name && oldBreed.id !== breed.id && nextLabel.includes(oldBreed.name)) {
+      nextLabel = photoLabel(nextName, breed.name);
+    }
+
     const now = new Date().toISOString();
     ctx.db.prepare(`
       UPDATE cats SET
@@ -324,7 +340,7 @@ export function registerCatRoutes(router) {
     `).run(
       nextLitterId,
       nextName,
-      nextBreedId,
+      breed.id,
       body.color !== undefined ? cleanText(body.color, 80) : existing.color,
       nextSex,
       nextBirthDate,
@@ -341,7 +357,7 @@ export function registerCatRoutes(router) {
       body.registration_papers !== undefined ? cleanText(body.registration_papers, 160) : existing.registration_papers,
       body.medical_notes !== undefined ? cleanText(body.medical_notes, 600) : existing.medical_notes,
       nextPrice,
-      body.placeholder_label !== undefined ? (cleanText(body.placeholder_label, 140) || `Photo Placeholder — ${nextName} (${breed.name})`) : existing.placeholder_label,
+      nextLabel,
       nextIcon,
       now,
       id,
@@ -355,7 +371,7 @@ export function registerCatRoutes(router) {
     const updated = ctx.db.prepare(`
       SELECT c.*, b.name AS breed_name, l.litter_name AS litter_name
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.id = ?
     `).get(id);
@@ -692,7 +708,7 @@ export function registerCatRoutes(router) {
         c.vaccination_summary, c.deworming_summary, c.diet, c.registration_papers,
         u.display_name AS owner_display_name, u.cattery_name
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       JOIN users u ON u.id = c.owner_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.id = ? AND c.owner_id = ?
@@ -715,7 +731,7 @@ export function registerCatRoutes(router) {
       owner: row.owner_display_name,
       cat_code: row.cat_code,
       name: row.name,
-      breed: row.breed_name,
+      breed: row.breed_name || undefined, // left out when Unassigned
       color: row.color,
       sex: row.sex,
       birth_date: row.birth_date,
@@ -753,8 +769,8 @@ export function registerCatRoutes(router) {
   <h1>${escapeHtml(exportRecord.name)} (${escapeHtml(exportRecord.cat_code)})</h1>
   <p class="meta">${escapeHtml(exportRecord.cattery_name)} — Managed by ${escapeHtml(exportRecord.owner)} | Exported ${escapeHtml(exportRecord.exported_at.slice(0, 10))} (Prices Excluded)</p>
   <table>
-    <tr><th>Breed</th><td>${escapeHtml(exportRecord.breed)}</td></tr>
-    <tr><th>Color / Sex</th><td>${escapeHtml(exportRecord.color || '—')} / ${escapeHtml(exportRecord.sex || '—')}</td></tr>
+    ${exportRecord.breed ? `<tr><th>Breed</th><td>${escapeHtml(exportRecord.breed)}</td></tr>
+    ` : ''}<tr><th>Color / Sex</th><td>${escapeHtml(exportRecord.color || '—')} / ${escapeHtml(exportRecord.sex || '—')}</td></tr>
     <tr><th>Birth Date / Age</th><td>${escapeHtml(exportRecord.birth_date)} (${escapeHtml(exportRecord.age_label)})</td></tr>
     <tr><th>Litter</th><td>${escapeHtml(exportRecord.litter_name || '—')}</td></tr>
     <tr><th>Parents</th><td>Dam: ${escapeHtml(exportRecord.mother)} | Sire: ${escapeHtml(exportRecord.father)}</td></tr>

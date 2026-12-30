@@ -1,4 +1,4 @@
-import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { apiFetch, breedLabel, esc, formatPhp, todayLocal } from '../api.js';
 import { catIconSrc, catThumb } from '../catIcons.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindNotice, renderNotice } from '../notice.js';
@@ -310,7 +310,7 @@ export async function renderOwnerReservations({ root, state }) {
                           .filter((c) => {
                             if (!kittenSearch) return true;
                             const q = kittenSearch.toLowerCase();
-                            return `${c.name} ${c.cat_code} ${c.breed_name || ''}`.toLowerCase().includes(q);
+                            return `${c.name} ${c.cat_code} ${breedLabel(c.breed_name)}`.toLowerCase().includes(q);
                           })
                           .map((c) => `
                             <button type="button" class="res-picker-option ${c.id === booker.catId ? 'active' : ''}" data-cat-id="${c.id}">
@@ -319,7 +319,7 @@ export async function renderOwnerReservations({ root, state }) {
                               </span>
                               <span class="res-picker-info">
                                 <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
-                                <div class="res-picker-meta">${esc(c.breed_name || 'Kitten')}</div>
+                                <div class="res-picker-meta">${esc(breedLabel(c.breed_name))}</div>
                               </span>
                               <span class="res-picker-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
                             </button>
@@ -555,7 +555,7 @@ export async function renderOwnerReservations({ root, state }) {
                     <div class="res-showcase-titles">
                       <div class="res-showcase-badges">
                         <span class="res-badge-confirmed">${ICONS.paw} Confirmed</span>
-                        <span class="res-badge-pill">${esc(r.breed_name)}</span>
+                        <span class="res-badge-pill">${esc(breedLabel(r.breed_name))}</span>
                         <span class="res-badge-pill tabular">${esc(r.cat_code)}</span>
                         ${!r.release_ready
                           ? `<span class="res-badge-pill is-warn">Under ${minDays}d (${r.cat_age_days}d)</span>`
@@ -1065,7 +1065,7 @@ export async function renderOwnerReservations({ root, state }) {
           const listEl = document.getElementById('bk-cat-list');
           if (!listEl) return;
           const q = kittenSearch.toLowerCase();
-          const matches = availCats.filter((c) => !q || `${c.name} ${c.cat_code} ${c.breed_name || ''}`.toLowerCase().includes(q));
+          const matches = availCats.filter((c) => !q || `${c.name} ${c.cat_code} ${breedLabel(c.breed_name)}`.toLowerCase().includes(q));
           listEl.innerHTML = matches.map((c) => `
             <button type="button" class="res-picker-option ${c.id === booker.catId ? 'active' : ''}" data-cat-id="${c.id}">
               <span class="res-picker-thumb">
@@ -1073,7 +1073,7 @@ export async function renderOwnerReservations({ root, state }) {
               </span>
               <span class="res-picker-info">
                 <div class="res-picker-name">${esc(c.name)} <span class="muted" style="font-weight:400;">(${esc(c.cat_code)})</span></div>
-                <div class="res-picker-meta">${esc(c.breed_name || 'Kitten')}</div>
+                <div class="res-picker-meta">${esc(breedLabel(c.breed_name))}</div>
               </span>
               <span class="res-picker-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
             </button>

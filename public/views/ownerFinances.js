@@ -1,4 +1,4 @@
-import { apiFetch, esc, formatPhp, statusKey, todayLocal } from '../api.js';
+import { apiFetch, breedLabel, esc, formatPhp, statusKey, todayLocal } from '../api.js';
 import { catIconSrc } from '../catIcons.js';
 import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
 import { BUILT_IN_WALLETS, UNASSIGNED, walletIconSvg } from '../walletLooks.js';
@@ -811,7 +811,7 @@ function renderLitterComparison(litters) {
               <img src="${litterFace(l, litters)}" alt="">
               <div>
                 <div class="lit-name">${esc(l.litter_name)}</div>
-                <div class="lit-meta">${kittenCount(l.cat_count)} &middot; ${esc(l.parent_breeds)} &middot; <span class="lit-date">${esc(formatDisplayDate(l.litter_date))}</span></div>
+                <div class="lit-meta">${kittenCount(l.cat_count)} &middot; ${esc(breedLabel(l.parent_breeds))} &middot; <span class="lit-date">${esc(formatDisplayDate(l.litter_date))}</span></div>
               </div>
             </div>
             <div class="lit-bars">
@@ -1152,7 +1152,7 @@ export async function renderOwnerFinances({ root }) {
                               <img src="${litterFace(l, profLitters)}" alt="">
                               <div>
                                 <div class="lit-name">${esc(l.litter_name)}</div>
-                                <div class="lit-meta">${esc(l.parent_breeds)} &middot; <span class="lit-date">${esc(l.litter_date)}</span></div>
+                                <div class="lit-meta">${esc(breedLabel(l.parent_breeds))} &middot; <span class="lit-date">${esc(l.litter_date)}</span></div>
                                 ${hasTopProfit && l === topLitter ? `<span class="lit-pill">${ICO.trophy}Top Profit</span>` : ''}
                               </div>
                             </div>
@@ -1473,7 +1473,7 @@ export async function renderOwnerFinances({ root }) {
               <div class="modal-header">
                 <div>
                   <h2 style="font-size:24px;">${litterProf ? esc(litterProf.litter_name) : 'Litter Breakdown'}</h2>
-                  ${litterProf ? `<div class="muted" style="font-size:13px; margin-top:2px;">${esc(litterProf.parent_breeds)} &middot; ${esc(litterProf.litter_date)}</div>` : ''}
+                  ${litterProf ? `<div class="muted" style="font-size:13px; margin-top:2px;">${esc(breedLabel(litterProf.parent_breeds))} &middot; ${esc(litterProf.litter_date)}</div>` : ''}
                 </div>
                 <button type="button" id="close-fin-modal" class="btn btn-quiet btn-sm">Close</button>
               </div>

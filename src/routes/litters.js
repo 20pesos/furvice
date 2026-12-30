@@ -22,7 +22,7 @@ export function registerLitterRoutes(router) {
     const cats = ctx.db.prepare(`
       SELECT c.id, c.cat_code, c.name, c.litter_id, c.status, b.name AS breed_name
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE c.owner_id = ? AND c.litter_id IS NOT NULL
       ORDER BY c.id ASC
     `).all(ctx.user.id);
@@ -52,8 +52,8 @@ export function registerLitterRoutes(router) {
     const motherId = body.mother_id ? Number(body.mother_id) : null;
     const fatherId = body.father_id ? Number(body.father_id) : null;
 
-    if (!litterName || !litterDate || !parentBreeds) {
-      return sendError(ctx.res, 400, 'Litter name, litter date, and breed of parents are required.');
+    if (!litterName || !litterDate) {
+      return sendError(ctx.res, 400, 'Litter name and litter date are required.');
     }
     if (icon && !isCatIcon(icon)) {
       return sendError(ctx.res, 400, 'Choose an icon from the list, or no icon.');
@@ -106,8 +106,8 @@ export function registerLitterRoutes(router) {
     const motherId = body.mother_id !== undefined ? (body.mother_id ? Number(body.mother_id) : null) : existing.mother_id;
     const fatherId = body.father_id !== undefined ? (body.father_id ? Number(body.father_id) : null) : existing.father_id;
 
-    if (!litterName || !litterDate || !parentBreeds) {
-      return sendError(ctx.res, 400, 'Litter name, litter date, and breed of parents are required.');
+    if (!litterName || !litterDate) {
+      return sendError(ctx.res, 400, 'Litter name and litter date are required.');
     }
     if (icon && !isCatIcon(icon)) {
       return sendError(ctx.res, 400, 'Choose an icon from the list, or no icon.');

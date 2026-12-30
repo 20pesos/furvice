@@ -2,6 +2,9 @@ import { requireOwner } from '../auth.js';
 import { sendError, sendJson } from '../http.js';
 import { VALID_CAT_STATUSES, cleanText, computeAge, todayIso } from '../validators.js';
 
+// For the owner's own filters. Cards for visitors leave a missing breed out.
+const BREED = "LOWER(COALESCE(b.name, 'Unassigned'))";
+
 function mapSanitizedCat(row, refToday, { includeShareMeta = false } = {}) {
   const age = computeAge(row.birth_date, refToday);
   const out = {
@@ -65,7 +68,7 @@ export function registerPublicRoutes(router) {
     }
 
     if (breedParam && breedParam !== 'all') {
-      conditions.push('LOWER(b.name) = ?');
+      conditions.push(`${BREED} = ?`);
       args.push(breedParam);
     }
 
@@ -75,7 +78,7 @@ export function registerPublicRoutes(router) {
     }
 
     if (searchParam) {
-      conditions.push('(LOWER(c.name) LIKE ? OR LOWER(b.name) LIKE ? OR LOWER(c.color) LIKE ? OR LOWER(c.cat_code) LIKE ?)');
+      conditions.push(`(LOWER(c.name) LIKE ? OR ${BREED} LIKE ? OR LOWER(c.color) LIKE ? OR LOWER(c.cat_code) LIKE ?)`);
       const like = `%${searchParam}%`;
       args.push(like, like, like, like);
     }
@@ -91,7 +94,7 @@ export function registerPublicRoutes(router) {
         u.display_name AS owner_display_name, u.cattery_name, u.pickup_area_note,
         u.contact_messenger, u.contact_phone, u.rehoming_min_days
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       JOIN users u ON u.id = c.owner_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE ${conditions.join(' AND ')}
@@ -123,7 +126,7 @@ export function registerPublicRoutes(router) {
         u.display_name AS owner_display_name, u.cattery_name, u.pickup_area_note,
         u.contact_messenger, u.contact_phone, u.rehoming_min_days
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       JOIN users u ON u.id = c.owner_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.id = ? AND c.owner_id = ? AND u.is_active = 1
@@ -176,7 +179,7 @@ export function registerPublicRoutes(router) {
         u.display_name AS owner_display_name, u.cattery_name, u.pickup_area_note,
         u.contact_messenger, u.contact_phone, u.rehoming_min_days
       FROM cats c
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       JOIN users u ON u.id = c.owner_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.share_token = ? AND c.share_enabled = 1 AND u.is_active = 1

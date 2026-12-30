@@ -163,7 +163,7 @@ export function registerAuthRoutes(router) {
         b.name AS breed_name, u.cattery_name, u.display_name AS owner_display_name
       FROM visitor_saved_cards sc
       JOIN cats c ON c.id = sc.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       JOIN users u ON u.id = c.owner_id
       WHERE sc.visitor_id = ? AND c.share_enabled = 1
       ORDER BY sc.saved_at DESC

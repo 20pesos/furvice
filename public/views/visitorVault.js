@@ -58,7 +58,7 @@ export async function renderVisitorVault({ root, state, navigate }) {
                       <h3 class="cat-tile-name">${esc(c.name)}</h3>
                       <span class="muted tabular" style="font-size:11.5px;">${esc(c.cat_code)}</span>
                     </div>
-                    <div class="cat-tile-sub">${esc(c.breed_name)} &middot; ${esc(c.cattery_name)}</div>
+                    <div class="cat-tile-sub">${c.breed_name ? `${esc(c.breed_name)} &middot; ` : ''}${esc(c.cattery_name)}</div>
                   </div>
                   <div class="cat-tile-actions">
                     <a href="/card/${esc(c.share_token)}" data-link="/card/${esc(c.share_token)}" class="cat-tile-action-btn primary-action" style="text-decoration:none;">

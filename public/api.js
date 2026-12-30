@@ -49,6 +49,9 @@ export function todayLocal() {
   return `${y}-${m}-${day}`;
 }
 
+// For the owner's own pages. Pages for visitors leave a missing breed out.
+export const breedLabel = (name) => name || 'Unassigned';
+
 // "Passed Away" -> "passed-away", for class names
 export const statusKey = (status) => status.toLowerCase().replaceAll(' ', '-');
 
@@ -56,7 +59,7 @@ export function renderPhotoBox(cat) {
   if (cat.photo_path) {
     return `<div class="photo-frame"><img src="${esc(cat.photo_path)}" alt="${esc(cat.name)}" /></div>`;
   }
-  const label = cat.placeholder_label || `Photo Placeholder — ${cat.name} (${cat.breed_name || ''})`;
+  const label = cat.placeholder_label || `Photo Placeholder — ${cat.name}${cat.breed_name ? ` (${cat.breed_name})` : ''}`;
   return `<div class="photo-frame"><div class="photo-placeholder">${esc(label)}</div></div>`;
 }
 
