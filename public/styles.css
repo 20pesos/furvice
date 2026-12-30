@@ -964,6 +964,12 @@ th {
   height: auto;
 }
 
+/* Slightly blurred, so the card stands out */
+.fc-wall .cat-wall-tile {
+  filter: blur(2px);
+  will-change: auto; /* blurred once, not again in every frame */
+}
+
 #app:has(.fc-wall) :is(.site-header, .site-footer) {
   position: relative;
   z-index: 2;
