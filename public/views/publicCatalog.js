@@ -6,10 +6,12 @@ const STATUS_FILTERS = [
   { key: 'Available', label: 'Available Only' },
   { key: 'Reserved', label: 'Reserved' },
   { key: 'Rehomed', label: 'Rehomed' },
-  { key: 'Passed Away', label: 'Passed Away' },
   { key: 'Adult', label: 'Adult Cats' },
   { key: 'all', label: 'All' }
 ];
+
+// "Passed Away" is hidden for now: such a cat stays in the list without a label
+const statusLabel = (k) => (k.status === 'Passed Away' ? '' : `<span class="status-label status-${statusKey(k.status)}">${esc(k.status)}</span>`);
 
 const HERO_CATS = [
   { src: '/assets/hero-cats/whimsy-wave.jpg', breed: 'Domestic Shorthair', ratio: 'wide', cutout: false },
@@ -471,13 +473,12 @@ export async function renderPublicCatalog({ root, navigate }) {
       listEl.innerHTML = `
         <div class="catalog-grid">
           ${kittens.map((k) => {
-            const statusClass = `status-${statusKey(k.status)}`;
             return `
               <article class="catalog-grid-card">
                 ${renderPhotoBox(k)}
                 <div class="catalog-grid-body">
                   <div class="catalog-row-meta" style="margin-bottom:0;">
-                    <span class="status-label ${statusClass}">${esc(k.status)}</span>
+                    ${statusLabel(k)}
                     <span class="flair-tag">${esc(breedLabel(k.breed_name))}</span>
                     <span class="muted tabular" style="font-size:12px;">${esc(k.cat_code)}</span>
                     ${k.share_enabled ? '<span class="flair-tag positive">Shared</span>' : ''}
@@ -516,7 +517,6 @@ export async function renderPublicCatalog({ root, navigate }) {
       listEl.innerHTML = `
         <div class="catalog-list">
           ${kittens.map((k) => {
-            const statusClass = `status-${statusKey(k.status)}`;
             return `
               <article class="catalog-row">
                 <div>
@@ -524,7 +524,7 @@ export async function renderPublicCatalog({ root, navigate }) {
                 </div>
                 <div>
                   <div class="catalog-row-meta">
-                    <span class="status-label ${statusClass}">${esc(k.status)}</span>
+                    ${statusLabel(k)}
                     <span class="flair-tag">${esc(breedLabel(k.breed_name))}</span>
                     <span class="muted tabular">${esc(k.cat_code)}</span>
                     ${k.share_enabled ? '<span class="flair-tag positive">Shared</span>' : ''}
@@ -707,7 +707,6 @@ export async function renderPublicKittenDetail({ root, navigate }, kittenId) {
   }
 
   const k = data.kitten;
-  const statusClass = `status-${statusKey(k.status)}`;
   const timeline = k.public_health_timeline || [];
 
   root.innerHTML = `
@@ -740,7 +739,7 @@ export async function renderPublicKittenDetail({ root, navigate }, kittenId) {
 
           <div>
             <div class="catalog-row-meta">
-              <span class="status-label ${statusClass}">${esc(k.status)}</span>
+              ${statusLabel(k)}
               <span class="flair-tag">${esc(breedLabel(k.breed_name))}</span>
               <span class="muted tabular">${esc(k.cat_code)}</span>
             </div>

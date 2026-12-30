@@ -645,7 +645,7 @@ function renderWhoFields({ scope, chosen, cats, litters }) {
       return tile('litters', l.id, icon ? `<img class="is-icon" src="${icon}" alt="" />` : budPaw(), l.litter_name, `${count} cat${count === 1 ? '' : 's'}`);
     }))}
     ${panel('cats', 'Choose Cats (one or several)', sortedCats.map((c) => tile(
-      'cats', c.id, catThumb(c), c.name, c.litter_name ? shortLitterName(c.litter_name) : 'No litter', isGone(c) ? c.status : ''
+      'cats', c.id, catThumb(c), c.name, c.litter_name ? shortLitterName(c.litter_name) : 'No litter', c.status === 'Rehomed' ? c.status : ''
     )), cats.length >= SEARCH_CATS_FROM ? `
       <input type="search" id="bg-cat-search" placeholder="Search cats or litters" aria-label="Search cats" autocomplete="off" />
       <p class="bud-who-empty" id="bg-cat-none" hidden>No cats found.</p>` : '')}
