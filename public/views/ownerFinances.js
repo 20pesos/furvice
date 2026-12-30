@@ -1,6 +1,8 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { catIconSrc } from '../catIcons.js';
 import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
+import { BUILT_IN_WALLETS, walletIconSvg } from '../walletLooks.js';
+import { bindBalancesSection } from './balancesView.js';
 import {
   closeFloatingCalculator,
   mountFloatingCalculator,
@@ -17,7 +19,7 @@ const EXPENSE_CATS = [
   'Cleaning Supplies', 'Grooming Items', 'Registration Papers', 'Buyer Freebies',
   'Refund', 'Other Expense'
 ];
-const PAYMENT_METHODS = ['GCash', 'Bank Transfer', 'Cash'];
+const PAYMENT_METHODS = BUILT_IN_WALLETS.map((w) => w.key);
 const SHARED_ACTIVE_CATS = new Set(['Food - Wet', 'Food - Dry', 'Food - Treats', 'Potty Litter', 'Grooming Items']);
 const DEFAULT_EXPENSE_PRESETS = [
   { id: 'preset-wet', label: 'Wet Food', tx_type: 'Expense', category: 'Food - Wet', amount_php: 1200, payment_method: 'GCash', mode: 'Activity', desc: 'Wet food pouches', activity_label: 'Wet Food' },
@@ -528,7 +530,8 @@ function renderAllocIcon(mode) {
   return `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4" width="16" height="16" rx="3" /><path d="M9 12h6" /></svg>`;
 }
 
-function renderMethodIcon(method) {
+function renderMethodIcon(method, walletIcon = '') {
+  if (walletIcon) return walletIconSvg(walletIcon);
   if (method === 'GCash') {
     return `<svg class="pm-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M12 18h.01" /></svg>`;
   }
@@ -538,9 +541,9 @@ function renderMethodIcon(method) {
   return `<svg class="pm-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01" /><path d="M18 12h.01" /></svg>`;
 }
 
-function renderMethodBadge(method) {
-  const cls = method === 'GCash' ? 'pm-gcash' : method === 'Bank Transfer' ? 'pm-bank' : 'pm-cash';
-  return `<span class="pm-badge ${cls}">${renderMethodIcon(method)}<span>${esc(method)}</span></span>`;
+function renderMethodBadge(method, walletIcon = '') {
+  const cls = walletIcon ? 'pm-bank' : method === 'GCash' ? 'pm-gcash' : method === 'Bank Transfer' ? 'pm-bank' : 'pm-cash';
+  return `<span class="pm-badge ${cls}">${renderMethodIcon(method, walletIcon)}<span>${esc(method)}</span></span>`;
 }
 
 function formatAuditJson(raw) {
@@ -861,16 +864,21 @@ export async function renderOwnerFinances({ root }) {
   let donutRange = '30d'; // '30d' | '7d' | '1d'
   let reportTab = 'cashflow'; // 'cashflow' | 'balances' | 'outlook'
   let reportRange = '30d';
+  let balanceRange = 'all';
+  let cachedBalances = null; // people's totals, wallets and transfers
+
+  const ownWallets = () => (cachedBalances?.wallets || []).filter((w) => w.id !== null);
 
   async function loadAndRender() {
-    const [summary, prof, txData, littersData, catsData, budgetsRes, goalsRes] = await Promise.all([
+    const [summary, prof, txData, littersData, catsData, budgetsRes, goalsRes, balances] = await Promise.all([
       apiFetch('/api/owner/finances/summary'),
       apiFetch('/api/owner/finances/profitability'),
       apiFetch(`/api/owner/finances/transactions?include_void=${showVoid ? '1' : '0'}`),
       apiFetch('/api/owner/litters'),
       apiFetch('/api/owner/cats'),
       apiFetch('/api/owner/budgets').catch(() => ({ budgets: [] })),
-      apiFetch('/api/owner/goals').catch(() => ({ goals: [] }))
+      apiFetch('/api/owner/goals').catch(() => ({ goals: [] })),
+      apiFetch('/api/owner/finances/balances').catch(() => null)
     ]);
 
     cachedSummary = summary;
@@ -880,6 +888,7 @@ export async function renderOwnerFinances({ root }) {
     cachedTransactions = txData.transactions || [];
     cachedBudgets = budgetsRes.budgets || [];
     cachedGoals = goalsRes.goals || [];
+    cachedBalances = balances;
 
     const bal = summary.current_balance_php;
     const totalIncome = Number(summary.total_income_php || 0);
@@ -1046,7 +1055,7 @@ export async function renderOwnerFinances({ root }) {
                     <tr>
                       <td class="tabular muted" style="width:104px;">${esc(t.tx_date)}</td>
                       <td><strong>${esc(t.category)}</strong> <span class="muted">&mdash; ${esc(t.description || 'General')}</span></td>
-                      <td style="width:140px;">${renderMethodBadge(t.payment_method)}</td>
+                      <td style="width:140px;">${renderMethodBadge(t.payment_method, t.wallet_icon)}</td>
                       <td class="num-col ${t.tx_type === 'Income' ? 'positive' : 'negative'}" style="width:120px;">
                         <strong>${t.tx_type === 'Income' ? '+' : '-'}${esc(formatPhp(t.amount_php))}</strong>
                       </td>
@@ -1207,7 +1216,7 @@ export async function renderOwnerFinances({ root }) {
                 </select>
                 <select id="ledger-method-filter" style="width:125px;">
                   <option value="all">All Methods</option>
-                  ${PAYMENT_METHODS.map((m) => `<option value="${esc(m)}" ${filterMethod === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
+                  ${[...new Set([...PAYMENT_METHODS, ...cachedTransactions.map((t) => t.payment_method), ...ownWallets().map((w) => w.name)])].map((m) => `<option value="${esc(m)}" ${filterMethod === m ? 'selected' : ''}>${esc(m)}</option>`).join('')}
                 </select>
                 <button type="button" id="btn-export-csv" class="btn btn-outline btn-sm">Export CSV</button>
                 <button type="button" id="toggle-void" class="btn btn-quiet btn-sm">${showVoid ? 'Hide Voided' : 'Voided'}</button>
@@ -1238,7 +1247,7 @@ export async function renderOwnerFinances({ root }) {
 
         ${activeSubView === 'budgets' ? renderBudgetsSection({ budgets: cachedBudgets, transactions: cachedTransactions }) : ''}
         ${activeSubView === 'goals' ? renderGoalsSection({ goals: cachedGoals, transactions: cachedTransactions }) : ''}
-        ${activeSubView === 'reports' ? renderReportsSection({ transactions: cachedTransactions, currentBalance: bal, reportTab, reportRange }) : ''}
+        ${activeSubView === 'reports' ? renderReportsSection({ transactions: cachedTransactions, currentBalance: bal, reportTab, reportRange, balances, balanceRange }) : ''}
 
         <div id="finance-modal-slot"></div>
       </div>
@@ -1301,7 +1310,7 @@ export async function renderOwnerFinances({ root }) {
               <div>${esc(t.description || '—')}</div>
               <div class="muted" style="font-size:12px;">${esc(groupDesc)}</div>
             </td>
-            <td>${renderMethodBadge(t.payment_method)}</td>
+            <td>${renderMethodBadge(t.payment_method, t.wallet_icon)}</td>
             <td class="num-col ${t.tx_type === 'Income' ? 'positive' : 'negative'}">
               <strong>${t.tx_type === 'Income' ? '+' : '-'}${esc(formatPhp(t.amount_php))}</strong>
             </td>
@@ -1628,6 +1637,11 @@ export async function renderOwnerFinances({ root }) {
       let selectedCategory = src.category && catsList.includes(src.category) ? src.category : catsList[0];
       let curMode = src.grouping_mode || src.mode || (txType === 'Expense' && !isEdit && !draftPreset && !editingPresetObj && SHARED_ACTIVE_CATS.has(selectedCategory) ? 'Activity' : 'None');
       let selectedMethod = src.payment_method || '';
+      const methodChoices = [...PAYMENT_METHODS.map((name) => ({ name })), ...ownWallets()];
+      // An old transaction can still use a wallet that was removed later
+      if (isEdit && !methodChoices.some((m) => m.name === selectedMethod)) {
+        methodChoices.push({ name: selectedMethod, icon: src.wallet_icon });
+      }
       const initialCatIds = isEdit
         ? (editingTx.allocations || []).map((a) => a.cat_id)
         : (src.cat_ids || (curMode === 'Activity' ? cachedCats.filter((c) => c.status !== 'Rehomed').map((c) => c.id) : []));
@@ -1728,9 +1742,9 @@ export async function renderOwnerFinances({ root }) {
                 <div class="field">
                   <label>Payment Method <span class="muted" style="font-weight:400;">(Optional)</span></label>
                   <div class="icon-opt-row" id="method-pills">
-                    ${PAYMENT_METHODS.map((m) => `
+                    ${methodChoices.map(({ name: m, icon }) => `
                       <button type="button" class="icon-opt-btn ${selectedMethod === m ? 'active' : ''}" data-method="${esc(m)}">
-                        <span class="icon-opt-circle icon-opt-circle-sm">${renderMethodIcon(m)}</span>
+                        <span class="icon-opt-circle icon-opt-circle-sm">${renderMethodIcon(m, icon)}</span>
                         <span class="icon-opt-label">${esc(m === 'Bank Transfer' ? 'Bank' : m)}</span>
                       </button>
                     `).join('')}
@@ -2459,6 +2473,24 @@ export async function renderOwnerFinances({ root }) {
           loadAndRender();
         });
       });
+      root.querySelectorAll('[data-bal-range]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          balanceRange = btn.dataset.balRange;
+          loadAndRender();
+        });
+      });
+      if (reportTab === 'balances') {
+        bindBalancesSection({
+          root,
+          slotEl: document.getElementById('finance-modal-slot'),
+          balances: cachedBalances,
+          balanceRange,
+          onChanged: async (result) => {
+            feedback = result;
+            await loadAndRender();
+          }
+        });
+      }
     }
 
     // Per-Litter Profit bindings (clickable deep-dive)
@@ -2559,7 +2591,7 @@ export async function renderOwnerFinances({ root }) {
       lastRenderedBalance = bal;
     }
 
-    const activeSection = root.querySelector('.editorial-analytics-split, .lit-view, .kpi-strip, .rep-cards, #ledger-tbody');
+    const activeSection = root.querySelector('.editorial-analytics-split, .lit-view, .kpi-strip, .rep-cards, .bal-people, #ledger-tbody');
     if (activeSection) {
       animateEntrance(activeSection, { y: 10, duration: 260 });
     }

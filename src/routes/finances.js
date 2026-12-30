@@ -5,7 +5,6 @@ import {
   VALID_EXPENSE_CATEGORIES,
   VALID_GROUPING_MODES,
   VALID_INCOME_CATEGORIES,
-  VALID_PAYMENT_METHODS,
   addDaysIso,
   cleanText,
   isValidIsoDate,
@@ -13,6 +12,19 @@ import {
   splitAmountEvenly,
   todayIso
 } from '../validators.js';
+import { resolvePaymentWallet } from './wallets.js';
+
+// One transaction, with the owner's own wallet name in place of the built-in method
+function getTransaction(db, id, ownerId) {
+  const row = db.prepare(`
+    SELECT t.*, w.name AS wallet_name FROM transactions t
+    LEFT JOIN owner_wallets w ON w.id = t.wallet_id
+    WHERE t.id = ? AND t.owner_id = ?
+  `).get(id, ownerId);
+  if (!row) return row;
+  const { wallet_name: walletName, ...tx } = row;
+  return walletName ? { ...tx, payment_method: walletName } : tx;
+}
 
 function validateTxPayload(db, ownerId, body, fallback = null) {
   const txType = body.tx_type !== undefined ? cleanText(body.tx_type, 16) : fallback?.tx_type;
@@ -32,9 +44,9 @@ function validateTxPayload(db, ownerId, body, fallback = null) {
   }
 
   const rawMethod = body.payment_method !== undefined ? cleanText(body.payment_method, 32) : (fallback?.payment_method || '');
-  const paymentMethod = rawMethod || 'Cash';
-  if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
-    return { error: 'Payment method must be GCash, Bank Transfer, or Cash.' };
+  const wallet = resolvePaymentWallet(db, ownerId, rawMethod || 'Cash', fallback);
+  if (!wallet) {
+    return { error: 'Payment method must be GCash, Bank Transfer, Cash, or one of your wallets.' };
   }
 
   const txDate = body.tx_date !== undefined ? cleanText(body.tx_date, 20) : (fallback?.tx_date || todayIso());
@@ -99,7 +111,7 @@ function validateTxPayload(db, ownerId, body, fallback = null) {
       txType,
       amountPhp,
       category,
-      paymentMethod,
+      ...wallet,
       txDate,
       description,
       groupingMode,
@@ -297,11 +309,14 @@ export function registerFinanceRoutes(router) {
         t.*,
         l.litter_name,
         c.name AS cat_name,
+        w.name AS wallet_name,
+        w.icon AS wallet_icon,
         rp.id AS linked_payment_id,
         rp.reservation_id AS linked_reservation_id
       FROM transactions t
       LEFT JOIN litters l ON l.id = t.litter_id
       LEFT JOIN cats c ON c.id = t.cat_id
+      LEFT JOIN owner_wallets w ON w.id = t.wallet_id
       LEFT JOIN reservation_payments rp ON rp.linked_transaction_id = t.id
       WHERE ${conditions.join(' AND ')}
       ORDER BY t.tx_date DESC, t.id DESC
@@ -318,6 +333,7 @@ export function registerFinanceRoutes(router) {
     sendJson(ctx.res, 200, {
       transactions: rows.map((r) => ({
         ...r,
+        payment_method: r.wallet_name || r.payment_method,
         is_reservation_linked: Boolean(r.linked_payment_id),
         allocations: allocStmt.all(r.id)
       }))
@@ -350,8 +366,8 @@ export function registerFinanceRoutes(router) {
         INSERT INTO transactions (
           owner_id, tx_type, amount_php, category, payment_method, tx_date,
           description, grouping_mode, litter_id, activity_label, cat_id,
-          is_void, void_reason, created_at, updated_at
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?)
+          wallet_id, is_void, void_reason, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, '', ?, ?)
       `).run(
         ctx.user.id,
         v.txType,
@@ -364,6 +380,7 @@ export function registerFinanceRoutes(router) {
         v.litterId,
         v.activityLabel,
         v.catId,
+        v.walletId,
         now,
         now
       );
@@ -388,7 +405,7 @@ export function registerFinanceRoutes(router) {
       return newId;
     });
 
-    const created = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(txId);
+    const created = getTransaction(ctx.db, txId, ctx.user.id);
     const allocations = ctx.db.prepare('SELECT * FROM transaction_allocations WHERE transaction_id = ?').all(txId);
     sendJson(ctx.res, 201, { transaction: { ...created, allocations } });
   });
@@ -398,7 +415,7 @@ export function registerFinanceRoutes(router) {
     const id = Number(ctx.params.id);
     if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid transaction ID.');
 
-    const existing = ctx.db.prepare('SELECT * FROM transactions WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    const existing = getTransaction(ctx.db, id, ctx.user.id);
     if (!existing) return sendError(ctx.res, 404, 'Transaction not found.');
     if (existing.is_void === 1) return sendError(ctx.res, 400, 'Voided transactions cannot be edited.');
 
@@ -431,7 +448,7 @@ export function registerFinanceRoutes(router) {
       ctx.db.prepare(`
         UPDATE transactions SET
           tx_type = ?, amount_php = ?, category = ?, payment_method = ?, tx_date = ?,
-          description = ?, grouping_mode = ?, litter_id = ?, activity_label = ?, cat_id = ?, updated_at = ?
+          description = ?, grouping_mode = ?, litter_id = ?, activity_label = ?, cat_id = ?, wallet_id = ?, updated_at = ?
         WHERE id = ? AND owner_id = ?
       `).run(
         v.txType,
@@ -444,6 +461,7 @@ export function registerFinanceRoutes(router) {
         v.litterId,
         v.activityLabel,
         v.catId,
+        v.walletId,
         now,
         id,
         ctx.user.id
@@ -451,7 +469,7 @@ export function registerFinanceRoutes(router) {
 
       writeAllocations(ctx.db, id, v.amountPhp, targetCats);
 
-      const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+      const after = getTransaction(ctx.db, id, ctx.user.id);
       logAudit(ctx.db, {
         ownerId: ctx.user.id,
         entityType: 'transaction',
@@ -462,7 +480,7 @@ export function registerFinanceRoutes(router) {
       });
     });
 
-    const updated = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+    const updated = getTransaction(ctx.db, id, ctx.user.id);
     const allocations = ctx.db.prepare('SELECT * FROM transaction_allocations WHERE transaction_id = ?').all(id);
     sendJson(ctx.res, 200, { transaction: { ...updated, allocations } });
   });
@@ -472,7 +490,7 @@ export function registerFinanceRoutes(router) {
     const id = Number(ctx.params.id);
     if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid transaction ID.');
 
-    const existing = ctx.db.prepare('SELECT * FROM transactions WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    const existing = getTransaction(ctx.db, id, ctx.user.id);
     if (!existing) return sendError(ctx.res, 404, 'Transaction not found.');
     if (existing.is_void === 1) return sendError(ctx.res, 400, 'Transaction is already void.');
 
@@ -494,7 +512,7 @@ export function registerFinanceRoutes(router) {
         UPDATE transactions SET is_void = 1, void_reason = ?, updated_at = ? WHERE id = ? AND owner_id = ?
       `).run(reason, now, id, ctx.user.id);
 
-      const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+      const after = getTransaction(ctx.db, id, ctx.user.id);
       logAudit(ctx.db, {
         ownerId: ctx.user.id,
         entityType: 'transaction',
@@ -514,7 +532,7 @@ export function registerFinanceRoutes(router) {
     const id = Number(ctx.params.id);
     if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid transaction ID.');
 
-    const existing = ctx.db.prepare('SELECT * FROM transactions WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
+    const existing = getTransaction(ctx.db, id, ctx.user.id);
     if (!existing) return sendError(ctx.res, 404, 'Transaction not found.');
     if (existing.is_void !== 1) return sendError(ctx.res, 400, 'Only voided transactions can be restored.');
 
@@ -533,7 +551,7 @@ export function registerFinanceRoutes(router) {
         UPDATE transactions SET is_void = 0, void_reason = '', updated_at = ? WHERE id = ? AND owner_id = ?
       `).run(now, id, ctx.user.id);
 
-      const after = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+      const after = getTransaction(ctx.db, id, ctx.user.id);
       logAudit(ctx.db, {
         ownerId: ctx.user.id,
         entityType: 'transaction',
@@ -545,7 +563,7 @@ export function registerFinanceRoutes(router) {
       });
     });
 
-    const restored = ctx.db.prepare('SELECT * FROM transactions WHERE id = ?').get(id);
+    const restored = getTransaction(ctx.db, id, ctx.user.id);
     sendJson(ctx.res, 200, { transaction: restored });
   });
 

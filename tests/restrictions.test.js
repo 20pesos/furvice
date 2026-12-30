@@ -791,3 +791,99 @@ test('9. Goals save a picture and color, can be edited, and stay private to thei
   assert.equal((await api('PATCH', url, { cookie: other, body: { name: 'Taken' } })).status, 404);
   assert.equal((await api('DELETE', url, { cookie })).status, 200);
 });
+
+test('10. Wallets and transfers stay private and never change income, expenses or the balance', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const other = await login('claire', 'hannya2026');
+  const admin = await login('admin', 'admin2026');
+  const base = '/api/owner/finances';
+  const summary = async () => (await api('GET', `${base}/summary`, { cookie })).data;
+  const wallets = async (who = cookie) => (await api('GET', `${base}/balances`, { cookie: who })).data.wallets;
+  const balanceOf = async (name) => (await wallets()).find((w) => w.name === name)?.balance_php;
+  const move = (from, to, amount, who = cookie) => api('POST', `${base}/transfers`, { cookie: who, body: { from_key: from, to_key: to, amount_php: amount } });
+  const record = (type, category, method, amount) => api('POST', `${base}/transactions`, {
+    cookie, body: { tx_type: type, category, payment_method: method, amount_php: amount, description: `wallet test ${method}` }
+  });
+
+  assert.equal((await api('GET', `${base}/balances`, { cookie: admin })).status, 403);
+  assert.deepEqual((await wallets()).map((w) => w.name), ['GCash', 'Bank', 'Cash on Hand']);
+  assert.equal((await record('Income', 'Other Income', 'GCash', 1000)).status, 201);
+
+  // Names: required, unique, and not one of the built-in wallets
+  for (const name of ['', 'cash on hand', 'GCASH']) {
+    assert.equal((await api('POST', `${base}/wallets`, { cookie, body: { name, icon: 'phone' } })).status, 400);
+  }
+  const made = await api('POST', `${base}/wallets`, { cookie, body: { name: 'Maya', icon: 'phone' } });
+  assert.equal(made.status, 201);
+  assert.equal((await api('POST', `${base}/wallets`, { cookie, body: { name: 'maya', icon: 'phone' } })).status, 400);
+  const key = `wallet:${made.data.id}`;
+  const url = `${base}/wallets/${made.data.id}`;
+
+  // A transfer moves money between wallets and changes nothing else
+  const before = await summary();
+  const gcash = await balanceOf('GCash');
+  const moved = await move('GCash', key, 300.5);
+  assert.equal(moved.status, 201);
+  assert.equal(await balanceOf('Maya'), 300.5);
+  assert.equal(await balanceOf('GCash'), Math.round((gcash - 300.5) * 100) / 100);
+  assert.deepEqual(await summary(), before);
+  assert.equal((await move('GCash', 'GCash', 1)).status, 400);
+  assert.equal((await move(key, 'Cash', 300.51)).status, 400);
+  assert.equal((await move(key, 'Cash', -5)).status, 400);
+
+  // The new wallet can be chosen for a transaction, and an edit keeps it
+  const tx = await record('Expense', 'Vet Care', 'Maya', 100);
+  assert.equal(tx.data.transaction.payment_method, 'Maya');
+  const txUrl = `${base}/transactions/${tx.data.transaction.id}`;
+  assert.equal((await api('PATCH', txUrl, { cookie, body: { amount_php: 50.5 } })).data.transaction.payment_method, 'Maya');
+  assert.equal(await balanceOf('Maya'), 250);
+  assert.equal((await record('Expense', 'Vet Care', 'Unknown', 5)).status, 400);
+
+  // Another owner cannot see, use, change or undo any of it
+  assert.equal((await wallets(other)).some((w) => w.name === 'Maya'), false);
+  assert.equal((await move(key, 'Cash', 1, other)).status, 400);
+  assert.equal((await api('PATCH', url, { cookie: other, body: { name: 'Taken', icon: 'box' } })).status, 404);
+  assert.equal((await api('DELETE', url, { cookie: other })).status, 404);
+  assert.equal((await api('DELETE', `${base}/transfers/${moved.data.id}`, { cookie: other })).status, 404);
+
+  // Only an empty wallet can be removed, and old transactions keep its name
+  assert.equal((await api('DELETE', url, { cookie })).status, 409);
+  assert.equal((await move(key, 'Cash', 250)).status, 201);
+  assert.equal((await api('DELETE', url, { cookie })).status, 200);
+  assert.equal(await balanceOf('Maya'), undefined);
+  assert.equal((await record('Expense', 'Vet Care', 'Maya', 5)).status, 400);
+  const listed = (await api('GET', `${base}/transactions`, { cookie })).data.transactions;
+  assert.equal(listed.find((t) => t.id === tx.data.transaction.id).payment_method, 'Maya');
+
+  // Money left in a removed wallet brings it back, so the wallets always add up
+  assert.equal((await api('DELETE', txUrl, { cookie, body: {} })).status, 200);
+  assert.equal(await balanceOf('Maya'), 50.5);
+  const total = (await wallets()).reduce((sum, w) => sum + w.balance_php, 0);
+  assert.equal(Math.round(total * 100) / 100, (await summary()).current_balance_php);
+});
+
+test('11. An owner total is only visible to people the owner chose', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const other = await login('claire', 'hannya2026');
+  const base = '/api/owner/finances';
+  const people = async (who) => (await api('GET', `${base}/balances`, { cookie: who })).data.people;
+  const share = (who, ids) => api('PUT', `${base}/balance-shares`, { cookie: who, body: { viewer_ids: ids } });
+  const me = (await people(cookie)).find((p) => p.is_me);
+  const claire = (await people(other)).find((p) => p.is_me);
+  const seenByHannah = async () => (await people(cookie)).find((p) => p.id === claire.id);
+
+  assert.equal((await seenByHannah()).daily_totals, null);
+  assert.equal((await share(other, [me.id])).status, 200);
+  const shared = await seenByHannah();
+  assert.deepEqual(shared.daily_totals, claire.daily_totals);
+  assert.deepEqual(Object.keys(shared.daily_totals[0]), ['date', 'total_php']);
+
+  assert.equal(shared.color_index, claire.color_index);
+
+  // Sharing is one way, and ends as soon as it is turned off
+  assert.equal((await people(other)).find((p) => p.id === me.id).daily_totals, null);
+  assert.equal((await share(other, [])).status, 200);
+  assert.equal((await seenByHannah()).daily_totals, null);
+  assert.equal((await share(other, [claire.id])).status, 400);
+  assert.equal((await share(other, [9999])).status, 400);
+});
