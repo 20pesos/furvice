@@ -226,6 +226,12 @@ export function createDb(dbPath = ':memory:') {
   if (!litterCols.has('icon')) {
     db.exec("ALTER TABLE litters ADD COLUMN icon TEXT NOT NULL DEFAULT '';");
   }
+  // The owner's own wallet, if the money is not in GCash, a bank or cash.
+  // payment_method stays filled in because the column only accepts those three.
+  const txCols = new Set(db.prepare('PRAGMA table_info(transactions)').all().map((c) => c.name));
+  if (!txCols.has('wallet_id')) {
+    db.exec('ALTER TABLE transactions ADD COLUMN wallet_id INTEGER DEFAULT NULL;');
+  }
   // Budget and goal picture and card color. NULL = never chosen, '' = no picture.
   for (const table of ['owner_budgets', 'owner_goals']) {
     const planCols = new Set(db.prepare(`PRAGMA table_info(${table})`).all().map((c) => c.name));
@@ -287,6 +293,37 @@ export function createDb(dbPath = ':memory:') {
       created_at TEXT NOT NULL,
       image TEXT DEFAULT NULL,
       color TEXT DEFAULT NULL
+    );
+
+    -- Extra places an owner keeps money. GCash, Bank and Cash on Hand are built in.
+    CREATE TABLE IF NOT EXISTS owner_wallets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      name TEXT NOT NULL,
+      icon TEXT NOT NULL,
+      archived INTEGER NOT NULL DEFAULT 0 CHECK(archived IN (0, 1)),
+      created_at TEXT NOT NULL
+    );
+
+    -- Money moved between an owner's wallets. Never income or an expense.
+    -- A key is 'GCash', 'Bank Transfer', 'Cash' or 'wallet:<owner_wallets.id>'.
+    CREATE TABLE IF NOT EXISTS wallet_transfers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      from_key TEXT NOT NULL,
+      to_key TEXT NOT NULL CHECK(to_key <> from_key),
+      amount_php REAL NOT NULL CHECK(amount_php > 0),
+      transfer_date TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    -- viewer_id may see the daily total (nothing else) of owner_id
+    CREATE TABLE IF NOT EXISTS balance_shares (
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      viewer_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      created_at TEXT NOT NULL,
+      PRIMARY KEY (owner_id, viewer_id)
     );
 
     CREATE TABLE IF NOT EXISTS custom_reminders (

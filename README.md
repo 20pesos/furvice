@@ -24,7 +24,7 @@ npm test
 | Role | Username | Password | Scope |
 |---|---|---|---|
 | Co-Owner 1 (Hannah Reyes) | `hannah` | `hannya2026` | Full access to Hannah's cats, litters, reservations, reminders, and finances |
-| Co-Owner 2 (Claire Reyes) | `claire` | `hannya2026` | Separate-home co-owner; strictly isolated from Hannah's private data |
+| Co-Owner 2 (Claire Reyes) | `claire` | `hannya2026` | Separate-home co-owner; strictly isolated from Hannah's private data (each owner can choose to share only their daily total balance) |
 | Superuser (Platform Admin) | `admin` | `admin2026` | Account provisioning & shared terms only (`403` on all owner finances/records) |
 
 ## Authoritative Spec & Design Compliance

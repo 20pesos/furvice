@@ -15,6 +15,7 @@ import { registerPublicRoutes } from './src/routes/public.js';
 import { registerReminderRoutes } from './src/routes/reminders.js';
 import { registerReservationRoutes } from './src/routes/reservations.js';
 import { registerSettingRoutes } from './src/routes/settings.js';
+import { registerWalletRoutes } from './src/routes/wallets.js';
 import { seedDatabase } from './src/seed.js';
 
 const ROOT_DIR = path.dirname(fileURLToPath(import.meta.url));
@@ -68,6 +69,7 @@ export function createAppServer({
   registerReservationRoutes(router);
   registerFinanceRoutes(router);
   registerPlanningRoutes(router);
+  registerWalletRoutes(router);
   registerReminderRoutes(router);
   registerSettingRoutes(router);
 

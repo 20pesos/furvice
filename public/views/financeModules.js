@@ -3,6 +3,7 @@ import { BUDGET_COLORS, BUDGET_IMAGES, budgetImageSrc, budgetLook } from '../bud
 import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { GOAL_IMAGES, goalImageSrc, goalLook } from '../goalLooks.js';
 import { showErrorNotice } from '../notice.js';
+import { BALANCE_RANGES, renderBalancesSection } from './balancesView.js';
 
 const EXPENSE_CATEGORIES = [
   'Food - Wet', 'Food - Dry', 'Food - Treats', 'Potty Litter', 'Vet Care',
@@ -887,7 +888,7 @@ function renderReportGroup({ kind, title, entries, total, before, rows }) {
   `;
 }
 
-export function renderReportsSection({ transactions, currentBalance, reportTab, reportRange }) {
+export function renderReportsSection({ transactions, currentBalance, reportTab, reportRange, balances, balanceRange }) {
   const activeTx = (transactions || []).filter((t) => !t.is_void);
   const today = todayLocal();
   const daysAgo = (n) => shiftIso(today, { days: -n });
@@ -936,33 +937,6 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
     return [...map.entries()].sort((a, b) => b[1].cur - a[1].cur);
   };
 
-  // Account Balances over time (full-width multi-series chart with Y/X axes, gridlines & account breakdown)
-  const sortedAsc = [...activeTx].sort((a, b) => a.tx_date.localeCompare(b.tx_date) || a.id - b.id);
-  const methodSeries = { GCash: [], 'Bank Transfer': [], Cash: [] };
-  const methodStats = {
-    GCash: { in: 0, out: 0, count: 0 },
-    'Bank Transfer': { in: 0, out: 0, count: 0 },
-    Cash: { in: 0, out: 0, count: 0 }
-  };
-  const running = { GCash: 0, 'Bank Transfer': 0, Cash: 0 };
-  const dateLabels = [];
-  for (const t of sortedAsc) {
-    const m = running[t.payment_method] !== undefined ? t.payment_method : 'Cash';
-    const amt = Number(t.amount_php || 0);
-    if (t.tx_type === 'Income') {
-      running[m] += amt;
-      methodStats[m].in += amt;
-    } else {
-      running[m] -= amt;
-      methodStats[m].out += amt;
-    }
-    methodStats[m].count += 1;
-    dateLabels.push(t.tx_date);
-    methodSeries.GCash.push({ date: t.tx_date, val: running.GCash, label: t.category });
-    methodSeries['Bank Transfer'].push({ date: t.tx_date, val: running['Bank Transfer'], label: t.category });
-    methodSeries.Cash.push({ date: t.tx_date, val: running.Cash, label: t.category });
-  }
-
   function shortPeso(v) {
     const sign = v < 0 ? '-' : '';
     const abs = Math.abs(v);
@@ -975,113 +949,6 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
     const d = new Date(`${iso.slice(0, 10)}T00:00:00`);
     if (Number.isNaN(d.getTime())) return iso;
     return d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
-  }
-
-  function renderAccountBalanceChart() {
-    const ptsCount = Math.max(2, sortedAsc.length);
-    const allVals = [
-      ...methodSeries.GCash.map((p) => p.val),
-      ...methodSeries['Bank Transfer'].map((p) => p.val),
-      ...methodSeries.Cash.map((p) => p.val),
-      0, 1000
-    ];
-    const rawMin = Math.min(...allVals);
-    const rawMax = Math.max(...allVals);
-    const padVal = Math.max(500, (rawMax - rawMin) * 0.12);
-    const minV = Math.floor((rawMin - padVal) / 1000) * 1000;
-    const maxV = Math.ceil((rawMax + padVal) / 1000) * 1000;
-    const span = Math.max(1000, maxV - minV);
-
-    const W = 1040;
-    const H = 320;
-    const padL = 74;
-    const padR = 28;
-    const padT = 22;
-    const padB = 40;
-    const chartW = W - padL - padR;
-    const chartH = H - padT - padB;
-
-    const xOf = (i) => padL + (i / Math.max(1, ptsCount - 1)) * chartW;
-    const yOf = (v) => padT + chartH - ((v - minV) / span) * chartH;
-
-    const yTicks = [0, 0.25, 0.5, 0.75, 1].map((t) => minV + t * span);
-    const zeroY = minV <= 0 && maxV >= 0 ? yOf(0) : null;
-
-    const toPath = (arr) => {
-      if (arr.length === 0) return `M ${padL} ${yOf(0)} L ${W - padR} ${yOf(0)}`;
-      return arr.map((p, i) => `${i === 0 ? 'M' : 'L'} ${xOf(i).toFixed(1)} ${yOf(p.val).toFixed(1)}`).join(' ');
-    };
-
-    const renderDots = (arr, color, acctName) => arr.map((p, i) => `
-      <circle cx="${xOf(i).toFixed(1)}" cy="${yOf(p.val).toFixed(1)}" r="4.5" fill="#FFFDF9" stroke="${color}" stroke-width="2.5">
-        <title>${esc(acctName)} · ${esc(p.date)}: ${esc(formatPhp(p.val))} (${esc(p.label)})</title>
-      </circle>
-    `).join('');
-
-    // Pick ~5 evenly spaced X labels
-    const xTickIndices = [];
-    const tickStep = Math.max(1, Math.floor((ptsCount - 1) / 4));
-    for (let i = 0; i < ptsCount; i += tickStep) xTickIndices.push(i);
-    if (xTickIndices[xTickIndices.length - 1] !== ptsCount - 1) xTickIndices.push(ptsCount - 1);
-
-    const acctCards = [
-      { key: 'GCash', label: 'GCash', color: '#244637' },
-      { key: 'Bank Transfer', label: 'Bank Transfer', color: '#AE5932' },
-      { key: 'Cash', label: 'Cash on Hand', color: '#B68328' }
-    ];
-
-    return `
-      <div class="fin-report-kpis" style="margin-top:0;">
-        ${acctCards.map((a) => `
-          <div class="fin-report-kpi" style="border-left:4px solid ${a.color};">
-            <div class="fin-report-kpi-label" style="display:flex; justify-content:space-between;">
-              <span>${a.label}</span>
-              <span>${methodStats[a.key].count} tx</span>
-            </div>
-            <div class="fin-report-kpi-val ${running[a.key] < 0 ? 'negative' : ''}">${esc(formatPhp(running[a.key]))}</div>
-            <div style="font-size:12px; color:#57534E; margin-top:4px;">
-              In <strong class="positive">${esc(formatPhp(methodStats[a.key].in))}</strong> &middot; Out <strong class="negative">${esc(formatPhp(methodStats[a.key].out))}</strong>
-            </div>
-          </div>
-        `).join('')}
-      </div>
-
-      <div class="fin-report-card">
-        <div style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:12px; margin-bottom:14px;">
-          <div>
-            <div class="spec-label">Money Throughout Time by Account</div>
-            <h3 style="font-family:var(--font-serif); font-size:22px; margin:2px 0 0;">Account Balances Over Time</h3>
-          </div>
-          <div style="display:flex; gap:18px; font-size:12.5px; font-weight:600;">
-            <span style="color:#244637;">● GCash (${esc(formatPhp(running.GCash))})</span>
-            <span style="color:#AE5932;">● Bank (${esc(formatPhp(running['Bank Transfer']))})</span>
-            <span style="color:#B68328;">● Cash (${esc(formatPhp(running.Cash))})</span>
-          </div>
-        </div>
-        <div style="font-size:12px; color:#78716C; margin-bottom:10px;">Hover any point to inspect exact date, category, and running account balance.</div>
-        <svg viewBox="0 0 ${W} ${H}" style="width:100%; height:auto; max-height:340px; display:block;">
-          ${yTicks.map((val) => {
-            const y = yOf(val);
-            return `
-              <line x1="${padL}" y1="${y.toFixed(1)}" x2="${W - padR}" y2="${y.toFixed(1)}" stroke="#EFEAE1" stroke-width="1" stroke-dasharray="4 4" />
-              <text x="${padL - 10}" y="${(y + 4).toFixed(1)}" font-size="11.5" fill="#78716C" text-anchor="end">${esc(shortPeso(val))}</text>
-            `;
-          }).join('')}
-          ${zeroY !== null ? `
-            <line x1="${padL}" y1="${zeroY.toFixed(1)}" x2="${W - padR}" y2="${zeroY.toFixed(1)}" stroke="#C9BBA4" stroke-width="1.4" />
-          ` : ''}
-          <path d="${toPath(methodSeries.GCash)}" fill="none" stroke="#244637" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="${toPath(methodSeries['Bank Transfer'])}" fill="none" stroke="#AE5932" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" />
-          <path d="${toPath(methodSeries.Cash)}" fill="none" stroke="#B68328" stroke-width="2.75" stroke-linecap="round" stroke-linejoin="round" />
-          ${renderDots(methodSeries.GCash, '#244637', 'GCash')}
-          ${renderDots(methodSeries['Bank Transfer'], '#AE5932', 'Bank Transfer')}
-          ${renderDots(methodSeries.Cash, '#B68328', 'Cash')}
-          ${xTickIndices.map((idx) => `
-            <text x="${xOf(idx).toFixed(1)}" y="${H - 12}" font-size="11.5" fill="#78716C" text-anchor="middle">${esc(shortDateLabel(dateLabels[idx] || today))}</text>
-          `).join('')}
-        </svg>
-      </div>
-    `;
   }
 
   // Planned Outlook (Next 30 Days projection with Y/X axes)
@@ -1169,6 +1036,12 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
               <button type="button" class="rep-range ${reportRange === k ? 'active' : ''}" aria-pressed="${reportRange === k}" data-rep-range="${k}">${lbl}</button>
             `).join('')}
           </div>
+        ` : reportTab === 'balances' ? `
+          <div class="rep-ranges">
+            ${BALANCE_RANGES.map(([k, lbl]) => `
+              <button type="button" class="rep-range ${balanceRange === k ? 'active' : ''}" aria-pressed="${balanceRange === k}" data-bal-range="${k}">${lbl}</button>
+            `).join('')}
+          </div>
         ` : ''}
       </div>
 
@@ -1210,7 +1083,7 @@ export function renderReportsSection({ transactions, currentBalance, reportTab, 
             })}
           </table>
         </div>
-      ` : reportTab === 'balances' ? renderAccountBalanceChart() : `
+      ` : reportTab === 'balances' ? renderBalancesSection({ balances, balanceRange, currentBalance }) : `
         <div class="kpi-strip kpi-strip-3" style="margin-bottom:22px; border-bottom:1px solid var(--border-hairline);">
           <div class="kpi-cell">
             <div class="kpi-label">Cash Now</div>
