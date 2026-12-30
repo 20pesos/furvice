@@ -13940,20 +13940,21 @@ select.res-inline-select:focus {
   border-bottom: none;
 }
 
+/* The green and orange of the Incoming and Outgoing cards */
 .rep-group.is-income {
-  --rep-ink: #0A3B1E;
-  --rep-amount: #0A3B1E;
-  --rep-bar: #1C4527;
-  --rep-tint: #EEF5F1;
-  --rep-count: #D8EADF;
+  --rep-ink: #1E3B28;
+  --rep-amount: #1E3B28;
+  --rep-bar: #244637;
+  --rep-tint: #CCD9CE;
+  --rep-count: #B4C7B7;
 }
 
 .rep-group.is-expense {
-  --rep-ink: #4A140D;
-  --rep-amount: #94231C;
-  --rep-bar: #94281F;
-  --rep-tint: #FCF1ED;
-  --rep-count: #F6D8CF;
+  --rep-ink: #772F17;
+  --rep-amount: #772F17;
+  --rep-bar: #C5522B;
+  --rep-tint: #EED0B8;
+  --rep-count: #E3B798;
 }
 
 .rep-total,
@@ -14078,13 +14079,13 @@ select.res-inline-select:focus {
 }
 
 .rep-badge.is-good {
-  background: #EEF5F2;
-  color: #0F4425;
+  background: #CCD9CE;
+  color: #1E3B28;
 }
 
 .rep-badge.is-bad {
-  background: #FDEFEB;
-  color: #7E211A;
+  background: #EED0B8;
+  color: #772F17;
 }
 
 .rep-gap td,
@@ -14205,6 +14206,11 @@ select.res-inline-select:focus {
     color: #685C54;
     font-size: 12.5px;
     font-weight: 500;
+  }
+
+  .rep-group .rep-total .rep-entries,
+  .rep-group .rep-total .rep-before {
+    color: var(--rep-ink);
   }
 
   .rep-entries::before {
