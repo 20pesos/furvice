@@ -12,8 +12,6 @@ const CAT_ICONS = {
   chevron: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="18 15 12 9 6 15"/></svg>',
   share: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><line x1="8.59" y1="13.51" x2="15.42" y2="17.49"/><line x1="15.41" y1="6.51" x2="8.59" y2="10.49"/></svg>',
   heart: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 12h-4l-3 9L9 3l-3 9H2"/></svg>',
-  heartShape: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20.8 5.6a5.4 5.4 0 0 0-7.7 0L12 6.7l-1.1-1.1a5.4 5.4 0 1 0-7.7 7.7L12 22l8.8-8.7a5.4 5.4 0 0 0 0-7.7Z"/></svg>',
-  camera: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 4h-5L7 7H4a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V9a2 2 0 0 0-2-2h-3l-2.5-3z"/><circle cx="12" cy="13" r="3"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
   trash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
@@ -29,8 +27,44 @@ const CAT_ICONS = {
   droplet: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2.69l5.66 5.66a8 8 0 1 1-11.31 0z"/></svg>',
   chevronDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>',
   filter: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M7 12h10M10 18h4"/></svg>',
+  paw: '<svg class="cat-paw" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/></svg>',
+  arrowUp: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 18 18 6M8.5 6H18v9.5"/></svg>',
+  arrowDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 6l12 12M18 8.5V18H8.5"/></svg>',
+  bubble: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5a8.5 8.5 0 1 1-4 16L3.5 20.5l1-4.4A8.5 8.5 0 0 1 12 3.5Z"/></svg>',
+  picture: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2.6"/><circle cx="8.4" cy="10" r="1.5"/><path d="m5.5 16.5 3.2-3 2.3 2 3.8-4 3.7 4"/></svg>',
+  cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></svg>',
+  list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
+  addCat: '<svg viewBox="0 0 64 50" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 5.5c.1-1.9 1.7-2.5 3.1-1.5l8.2 5.9c6.6-1.7 14.4-1.7 21 0L50.7 4c1.4-1 3-.4 3.1 1.5.3 4.6-.2 8.7-1 12.5 1.8 3 2.6 6 2.4 9.2C54.4 39 44.5 46.5 32 46.5S9.6 39 8.8 27.2c-.2-3.2.6-6.2 2.4-9.2-.8-3.8-1.3-7.9-1-12.5Z"/><path d="M32 20v14M25 27h14M2 26.5l11 1.3M3.5 36.5l10.5-3.3M62 26.5l-11 1.3M60.5 36.5 50 33.2"/></svg>',
   minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'
 };
+
+// The drawing of a cat that has no photo and no chosen icon
+const BREED_DRAWINGS = {
+  'scottish straight': 'cat-ginger',
+  'british shorthair': 'cat-british-blue',
+  'scottish fold': 'cat-fold-grey'
+};
+function catDrawing(c) {
+  const breed = (c.breed_name || '').trim().toLowerCase();
+  const file = breed === 'munchkin'
+    ? `cat-munchkin-${c.id % 2 ? 'cream' : 'calico'}` // two colors; a cat always keeps the same one
+    : BREED_DRAWINGS[breed] || 'cat-cream';
+  return `/assets/illustrations/${file}.svg`;
+}
+
+// By Litter: cards or a list, remembered in this browser
+const VIEW_KEY = 'furvice_catalog_view';
+function savedCatalogView() {
+  try {
+    return window.localStorage.getItem(VIEW_KEY) === 'list' ? 'list' : 'cards';
+  } catch {
+    return 'cards';
+  }
+}
+
+// The statuses people see and can choose. "Passed Away" is hidden for now: a cat that
+// already has it keeps it, without a label.
+const CAT_STATUSES = ['Available', 'Reserved', 'Rehomed', 'Adult'];
 
 // --- All Cats: what the filter bar can choose ---
 const FILTERS = [
@@ -111,28 +145,12 @@ function animateIntCount(el, targetVal, suffix = '', duration = 480) {
   window.requestAnimationFrame(frame);
 }
 
-function renderProgressRing(done, total) {
-  const r = 18;
-  const circ = 2 * Math.PI * r;
-  const ratio = total > 0 ? Math.min(1, done / total) : 0;
-  const targetOffset = (circ * (1 - ratio)).toFixed(2);
-  const strokeColor = ratio >= 1 ? '#A7F3D0' : '#F5C29B';
-  return `
-    <div class="litter-progress-ring" title="${done} of ${total} placed (Reserved or Rehomed)">
-      <svg viewBox="0 0 46 46">
-        <circle cx="23" cy="23" r="${r}" fill="none" stroke="rgba(255,255,255,0.22)" stroke-width="4" />
-        <circle class="litter-ring-arc" cx="23" cy="23" r="${r}" fill="none" stroke="${strokeColor}" stroke-width="4" stroke-linecap="round" stroke-dasharray="${circ.toFixed(2)}" stroke-dashoffset="${targetOffset}" data-circ="${circ.toFixed(2)}" data-target="${targetOffset}" />
-      </svg>
-      <span class="litter-progress-label">${done}/${total}</span>
-    </div>
-  `;
-}
-
 export async function renderOwnerCats({ root, state, refreshAuth }) {
   let feedback = null;
   let activeSubtab = 'litters'; // 'litters' | 'all' | 'pregnant'
   let statusFilter = 'All';
   let searchQuery = '';
+  let catalogView = savedCatalogView(); // 'cards' | 'list'
   let filters = emptyCatFilters(); // for All Cats
   let closeFilterList = () => {};
   const collapsedGroups = new Set();
@@ -183,32 +201,30 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
 
   function renderCatTile(c, minDays) {
     const statusLower = statusKey(c.status);
-    const isRehomed = c.status === 'Rehomed';
-    const passedAway = c.status === 'Passed Away';
+    const passedAway = c.status === 'Passed Away'; // hidden for now: such a cat has no label
     const icon = catIconSrc(c.icon);
-    const ageBadge = c.status === 'Adult' || passedAway
-      ? c.status
-      : c.release_ready
-        ? `${c.age_days}d · Ready`
-        : `${c.age_days}/${minDays}d`;
+    const ageBadge = c.release_ready ? `${c.age_days}d · Ready` : `${c.age_days} / ${minDays}d`;
+    const picture = c.photo_path
+      ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" loading="lazy" />`
+      : `<div class="cat-tile-photo-placeholder ${icon ? 'has-icon' : ''}">
+          <img src="${icon || catDrawing(c)}" alt="" /><span>${esc(breedLabel(c.breed_name))}</span>
+        </div>`;
 
     return `
       <article class="cat-tile is-${statusLower}">
-        <div class="cat-tile-photo edit-cat-btn" data-id="${c.id}" title="Click to edit ${esc(c.name)}">
-          ${c.photo_path
-            ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" loading="lazy" />`
-            : `<div class="cat-tile-photo-placeholder ${icon ? 'has-icon' : ''}">${icon ? `<img src="${icon}" alt="" />` : CAT_ICONS.cat}<span>${esc(breedLabel(c.breed_name))}</span></div>`}
-          <span class="cat-tile-status-badge ${statusLower}">${isRehomed ? '✓ Rehomed' : esc(c.status)}</span>
-          ${passedAway ? '' : `<span class="cat-tile-age-badge">${esc(ageBadge)}</span>`}
+        <div class="cat-tile-photo edit-cat-btn" data-id="${c.id}" title="Click to edit ${esc(c.name)}">${picture}</div>
+        <div class="cat-tile-badges">
+          ${passedAway ? '' : `<span class="cat-tile-status-badge ${statusLower}">${c.status === 'Rehomed' ? CAT_ICONS.check : ''}${esc(c.status)}</span>`}
+          ${passedAway || c.status === 'Adult' ? '' : `<span class="cat-tile-age-badge">${ageBadge}</span>`}
         </div>
 
         <div class="cat-tile-body">
           <div class="cat-tile-top-line">
-            <h3 class="cat-tile-name">${c.photo_path && icon ? `<img class="cat-name-icon" src="${icon}" alt="" />` : ''}${esc(c.name)}</h3>
-            <span class="cat-tile-price">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
+            <h3 class="cat-tile-name" title="${esc(c.name)}">${c.photo_path && icon ? `<img class="cat-name-icon" src="${icon}" alt="" />` : ''}${esc(c.name)}</h3>
+            <span class="cat-tile-price ${c.price_php === null ? 'is-empty' : ''}">${c.price_php !== null ? esc(formatPhp(c.price_php)) : '—'}</span>
           </div>
           <div class="cat-tile-sub">
-            ${esc(breedLabel(c.breed_name))}${c.sex ? ` &middot; ${esc(c.sex)}` : ''} &middot; ${esc(c.cat_code)}
+            ${esc(breedLabel(c.breed_name))}${c.sex ? ` &middot; ${esc(c.sex)}` : ''} &middot; <span>${esc(c.cat_code)}</span>
           </div>
         </div>
 
@@ -218,20 +234,35 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
               ${CAT_ICONS.share}<span>Share</span>
             </button>
           `}
-          <button type="button" class="cat-tile-action-btn health-cat-btn" data-id="${c.id}" title="Health & vaccine logs">
-            ${CAT_ICONS.heart}<span>${c.health_log_count}</span>
+          <button type="button" class="cat-tile-action-btn health-cat-btn" data-id="${c.id}" title="Health &amp; vaccine logs" aria-label="Health and vaccine logs: ${c.health_log_count}">
+            ${c.health_log_count > 0 ? CAT_ICONS.heart : CAT_ICONS.bubble}<span>${c.health_log_count}</span>
           </button>
-          <label class="cat-tile-action-btn" title="Upload & crop photo" style="cursor:pointer;">
-            ${CAT_ICONS.camera}
-            <input type="file" accept="image/*" class="cat-photo-input" data-id="${c.id}" style="display:none;" />
+          <label class="cat-tile-action-btn" title="Upload &amp; crop photo">
+            ${CAT_ICONS.picture}
+            <input type="file" accept="image/*" class="cat-photo-input" data-id="${c.id}" aria-label="Upload a photo of ${esc(c.name)}" />
           </label>
-          <button type="button" class="cat-tile-action-btn edit-cat-btn" data-id="${c.id}" title="Edit profile">
+          <button type="button" class="cat-tile-action-btn edit-cat-btn" data-id="${c.id}" title="Edit profile" aria-label="Edit ${esc(c.name)}">
             ${CAT_ICONS.edit}
           </button>
         </div>
       </article>
     `;
   }
+
+  function renderAddCatTile(litterId, title, note) {
+    return `
+      <button type="button" class="cat-add-ghost-tile add-cat-to-litter-btn" data-litter="${litterId}">
+        <span class="cat-add-inner">${CAT_ICONS.addCat}<strong>${title}</strong><small>+ ${note}</small></span>
+      </button>
+    `;
+  }
+
+  // The round arrow of a litter box
+  const renderToggleBtn = (name, isCollapsed) => `
+    <button type="button" class="litter-round-btn litter-toggle" aria-expanded="${!isCollapsed}" aria-label="Show or hide ${esc(name)}" title="Open or close">
+      ${CAT_ICONS.chevron}
+    </button>
+  `;
 
   function renderLitterShelf(minDays) {
     const filteredAll = filterCats(cachedCats);
@@ -251,7 +282,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
       const members = byLitterId.get(l.id) || [];
       const totalMembers = (l.cats || []).length;
       const allLitterCats = cachedCats.filter((c) => c.litter_id === l.id);
-      const placedCount = allLitterCats.filter((c) => c.status === 'Reserved' || c.status === 'Rehomed').length;
+      const rehomedCount = allLitterCats.filter((c) => c.status === 'Rehomed').length;
       const livingCount = allLitterCats.filter((c) => c.status !== 'Passed Away').length;
       const thumbCat = allLitterCats.find((c) => c.photo_path);
       const litterIcon = catIconSrc(l.icon);
@@ -274,7 +305,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
                 <div class="litter-shelf-meta">
                   <span>${esc(breedLabel(l.parent_breeds))}</span>
                   <span>&middot;</span>
-                  <span class="tabular">Born ${esc(l.litter_date)}</span>
+                  <span class="tabular">Born ${esc(formatEditorialDate(l.litter_date))}</span>
                   <span>&middot;</span>
                   <span>${totalMembers} kitten${totalMembers === 1 ? '' : 's'}</span>
                 </div>
@@ -282,28 +313,23 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
             </div>
 
             <div class="litter-shelf-right">
-              ${renderProgressRing(placedCount, livingCount)}
-              <div class="litter-header-actions">
-                <button type="button" class="litter-icon-mini edit-litter-btn" data-id="${l.id}" title="Edit litter">
-                  ${CAT_ICONS.edit}
+              <span class="litter-count">${rehomedCount}/${livingCount} rehomed</span>
+              <button type="button" class="litter-round-btn edit-litter-btn" data-id="${l.id}" title="Edit litter" aria-label="Edit ${esc(l.litter_name)}">
+                ${CAT_ICONS.edit}
+              </button>
+              ${totalMembers === 0 ? `
+                <button type="button" class="litter-round-btn danger del-litter-btn" data-id="${l.id}" title="Delete empty litter" aria-label="Delete ${esc(l.litter_name)}">
+                  ${CAT_ICONS.trash}
                 </button>
-                ${totalMembers === 0 ? `
-                  <button type="button" class="litter-icon-mini danger del-litter-btn" data-id="${l.id}" title="Delete empty litter">
-                    ${CAT_ICONS.trash}
-                  </button>
-                ` : ''}
-              </div>
-              <span class="litter-chevron" aria-hidden="true">${CAT_ICONS.chevron}</span>
+              ` : ''}
+              ${renderToggleBtn(l.litter_name, isCollapsed)}
             </div>
           </div>
 
           <div class="litter-shelf-body">
             <div class="litter-cat-grid">
               ${members.map((c) => renderCatTile(c, minDays)).join('')}
-              <button type="button" class="cat-add-ghost-tile add-cat-to-litter-btn" data-litter="${l.id}">
-                ${CAT_ICONS.plus}
-                <span>Add Kitten to Litter</span>
-              </button>
+              ${renderAddCatTile(l.id, 'Add Kitten to Litter', 'New Kitten Profile')}
             </div>
           </div>
         </section>
@@ -325,24 +351,21 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
             </div>
           </div>
           <div class="litter-shelf-right">
-            <span class="litter-chevron" aria-hidden="true">${CAT_ICONS.chevron}</span>
+            ${renderToggleBtn('Breeding Adults & Individual Cats', adultsCollapsed)}
           </div>
         </div>
         <div class="litter-shelf-body">
           <div class="litter-cat-grid">
             ${unlinked.map((c) => renderCatTile(c, minDays)).join('')}
-            <button type="button" class="cat-add-ghost-tile add-cat-to-litter-btn" data-litter="">
-              ${CAT_ICONS.plus}
-              <span>Add Adult / Cat</span>
-            </button>
+            ${renderAddCatTile('', 'Add Adult / Cat', 'New Cat Profile')}
           </div>
         </div>
       </section>
     ` : '';
 
     return `
-      <div class="litter-shelf-stack">
-        ${litterCardsHtml || adultsCardHtml ? `${litterCardsHtml}${adultsCardHtml}` : '<p class="muted">No cats match your current filter.</p>'}
+      <div class="litter-shelf-stack ${catalogView === 'list' ? 'is-list' : ''}">
+        ${litterCardsHtml || adultsCardHtml ? `${litterCardsHtml}${adultsCardHtml}` : `<p class="cat-none muted">${cachedCats.length ? 'No cats match your current filter.' : 'No cats yet. Press Add Cat to add your first one.'}</p>`}
       </div>
     `;
   }
@@ -352,7 +375,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     const minDays = state.user.rehoming_min_days || 90;
     const names = {
       breed: [['', 'Unassigned'], ...cachedBreeds.map((b) => [String(b.id), b.name])],
-      status: ['Available', 'Reserved', 'Rehomed', 'Adult', 'Passed Away'].map((st) => [st, st]),
+      status: CAT_STATUSES.map((st) => [st, st]),
       sex: [['Male', 'Male'], ['Female', 'Female'], ['', 'Not Set']],
       age: [['young', `Not Ready Yet (under ${minDays} days)`], ['ready', 'Ready to Rehome (up to 1 year)'], ['overYear', 'Over 1 Year']],
       litter: [['', 'No Litter'], ...cachedLitters.map((l) => [String(l.id), l.litter_name])]
@@ -731,64 +754,69 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
   function render({ animateHeadline = false } = {}) {
     closeFilterList();
     const minDays = state.user.rehoming_min_days || 90;
-    const availCount = cachedCats.filter((c) => c.status === 'Available').length;
-    const reservedCount = cachedCats.filter((c) => c.status === 'Reserved').length;
-    const rehomedCount = cachedCats.filter((c) => c.status === 'Rehomed').length;
-    const adultCount = cachedCats.filter((c) => c.status === 'Adult').length;
-    const passedAwayCount = cachedCats.filter((c) => c.status === 'Passed Away').length;
+    const countOf = (status) => cachedCats.filter((c) => c.status === status).length;
+    const stat = (label, count, art, tone, sign = '') => `
+      <div class="cat-stat ${tone}">
+        <img src="/assets/illustrations/catalog-${art}.svg" alt="" />
+        <div>
+          <span class="cat-stat-label">${CAT_ICONS.paw}<span>${label}</span>${sign}</span>
+          <strong>${count}</strong>
+        </div>
+      </div>
+    `;
+    const tab = (key, label, count) => `
+      <button type="button" class="cat-tab ${activeSubtab === key ? 'active' : ''}" data-subtab="${key}" aria-pressed="${activeSubtab === key}">${label} (${count})</button>
+    `;
+    const viewBtn = (view, label) => `
+      <button type="button" data-view="${view}" class="${catalogView === view ? 'active' : ''}" aria-pressed="${catalogView === view}" aria-label="Show as ${label}" title="Show as ${label}">${CAT_ICONS[view]}</button>
+    `;
 
     root.innerHTML = `
-      <div class="container section-compact">
+      <div class="container section-compact cat-page">
         ${renderNotice(feedback)}
 
-        <div class="res-verdict-row">
+        <div class="cat-head">
           <div>
-            <div class="spec-label" style="margin-bottom:4px;">Cattery Catalog</div>
-            <h1 id="cat-total-headline" style="font-size:38px; line-height:1.1; margin:0;">${cachedCats.length} Cats &amp; Kittens</h1>
-            <div class="res-verdict-stats">
-              <span>Available <strong style="color:#244637;">${availCount}</strong></span>
-              <span>&middot;</span>
-              <span>Reserved <strong style="color:var(--accent);">${reservedCount}</strong></span>
-              <span>&middot;</span>
-              <span>Rehomed <strong>${rehomedCount}</strong></span>
-              <span>&middot;</span>
-              <span>Adults <strong>${adultCount}</strong></span>
-              ${passedAwayCount ? `<span>&middot;</span>
-              <span>Passed Away <strong>${passedAwayCount}</strong></span>` : ''}
-              <span>&middot;</span>
-              <span>Litters <strong>${cachedLitters.length}</strong></span>
-            </div>
+            <div class="cat-kicker">${CAT_ICONS.paw}Cattery Catalog</div>
+            <h1 id="cat-total-headline">${cachedCats.length} Cats &amp; Kittens</h1>
           </div>
-          <div style="display:flex; gap:10px; flex-wrap:wrap;">
-            <button type="button" id="btn-new-litter" class="btn btn-outline">+ New Litter</button>
-            <button type="button" id="btn-new-cat" class="btn btn-primary">+ Add Cat</button>
+          <div class="cat-head-actions">
+            <button type="button" id="btn-new-litter" class="btn fin-record-btn is-expense">${CAT_ICONS.plus}New Litter</button>
+            <button type="button" id="btn-new-cat" class="btn fin-record-btn is-active">${CAT_ICONS.plus}Add Cat</button>
           </div>
         </div>
 
-        <div class="res-subtabs">
-          <div class="res-subtab-list cat-subtab-list">
-            <button type="button" class="res-subtab-btn ${activeSubtab === 'litters' ? 'active' : ''}" data-subtab="litters">
-              By Litter (${cachedLitters.length})
-            </button>
-            <button type="button" class="res-subtab-btn ${activeSubtab === 'all' ? 'active' : ''}" data-subtab="all">
-              All Cats (${cachedCats.length})
-            </button>
-            <button type="button" class="res-subtab-btn ${activeSubtab === 'pregnant' ? 'active' : ''}" data-subtab="pregnant">
-              Pregnant (${cachedPregnancies.length})
-            </button>
+        <div class="cat-stats">
+          ${stat('Available', countOf('Available'), 'available', 'is-mint', CAT_ICONS.arrowUp)}
+          ${stat('Reserved', countOf('Reserved'), 'reserved', 'is-pink', CAT_ICONS.arrowDown)}
+          ${stat('Rehomed', countOf('Rehomed'), 'rehomed', 'is-mint', CAT_ICONS.check)}
+          ${stat('Adults', countOf('Adult'), 'adults', 'is-pink')}
+          ${stat('Litters', cachedLitters.length, 'litters', 'is-mint')}
+        </div>
+
+        <div class="cat-tab-band">
+          <div class="cat-tabs">
+            ${tab('litters', 'By Litter', cachedLitters.length)}
+            ${tab('all', 'All Cats', cachedCats.length)}
+            ${tab('pregnant', 'Pregnant', cachedPregnancies.length)}
           </div>
         </div>
 
         ${activeSubtab === 'litters' ? `
           <div class="cat-shelf-controls">
-            <div class="cat-filter-pills">
-              ${['All', 'Available', 'Reserved', 'Rehomed', 'Adult', 'Passed Away'].map((st) => `
-                <button type="button" class="cat-filter-pill ${statusFilter === st ? 'active' : ''}" data-status="${st}">${st}</button>
+            <div class="cat-filter-pills" role="group" aria-label="Filter by status">
+              <span class="cat-filter-label">${CAT_ICONS.paw}Filter by:</span>
+              ${['All', ...CAT_STATUSES].map((st) => `
+                <button type="button" class="cat-filter-pill ${statusFilter === st ? 'active' : ''}" data-status="${st}" aria-pressed="${statusFilter === st}">${st} (${st === 'All' ? cachedCats.length : countOf(st)})</button>
               `).join('')}
             </div>
             <div class="cat-search-wrap">
               ${CAT_ICONS.search}
-              <input type="text" id="cat-search-input" placeholder="Search name, breed, code..." value="${esc(searchQuery)}" />
+              <input type="text" id="cat-search-input" placeholder="Search name, breed, code..." aria-label="Search name, breed or code" autocomplete="off" value="${esc(searchQuery)}" />
+            </div>
+            <div class="cat-view-toggle" role="group" aria-label="Cards or list">
+              ${viewBtn('cards', 'cards')}
+              ${viewBtn('list', 'a list')}
             </div>
           </div>
         ` : ''}
@@ -804,7 +832,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     `;
     bindNotice(root, () => { feedback = null; });
 
-    // Subtle entrance, count-up & progress-ring animations
+    // Subtle entrance & count-up animations
     if (animateHeadline) {
       const catHead = document.getElementById('cat-total-headline');
       if (catHead) {
@@ -828,20 +856,13 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
       });
     }
 
-    root.querySelectorAll('.litter-ring-arc').forEach((arc) => {
-      const circ = arc.dataset.circ;
-      const target = arc.dataset.target;
-      animateEl(arc, [
-        { strokeDashoffset: circ },
-        { strokeDashoffset: target }
-      ], { duration: 520, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-    });
-
     // Subtab switches
-    root.querySelectorAll('.res-subtab-btn').forEach((btn) => {
+    const refocus = (selector) => root.querySelector(selector).focus({ preventScroll: true });
+    root.querySelectorAll('.cat-tab').forEach((btn) => {
       btn.addEventListener('click', () => {
         activeSubtab = btn.dataset.subtab;
         render({ animateHeadline: true });
+        refocus(`[data-subtab="${activeSubtab}"]`);
       });
     });
 
@@ -850,6 +871,24 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
       btn.addEventListener('click', () => {
         statusFilter = btn.dataset.status;
         render();
+        refocus(`[data-status="${statusFilter}"]`);
+      });
+    });
+
+    // Cards or list
+    root.querySelectorAll('[data-view]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        catalogView = btn.dataset.view;
+        try {
+          window.localStorage.setItem(VIEW_KEY, catalogView);
+        } catch {
+          // the browser does not allow saving; the choice still works until the page is closed
+        }
+        root.querySelectorAll('[data-view]').forEach((b) => {
+          b.classList.toggle('active', b === btn);
+          b.setAttribute('aria-pressed', b === btn);
+        });
+        root.querySelector('.litter-shelf-stack').classList.toggle('is-list', catalogView === 'list');
       });
     });
 
@@ -869,7 +908,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     // Collapsible Litter Shelf headers
     root.querySelectorAll('[data-toggle-group]').forEach((hdr) => {
       hdr.addEventListener('click', (e) => {
-        if (e.target.closest('button')) return;
+        if (e.target.closest('button:not(.litter-toggle)')) return;
         const key = hdr.dataset.toggleGroup;
         const willExpand = collapsedGroups.has(key);
         if (willExpand) collapsedGroups.delete(key);
@@ -877,6 +916,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         const card = hdr.closest('.litter-shelf-card');
         if (card) {
           card.classList.toggle('is-collapsed', !willExpand);
+          hdr.querySelector('.litter-toggle').setAttribute('aria-expanded', willExpand);
           if (willExpand) {
             const body = card.querySelector('.litter-shelf-body');
             animateEl(body, [
@@ -1357,7 +1397,6 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         { val: 'Available', label: 'Available', icon: CAT_ICONS.check, cls: 'forest' },
         { val: 'Adult', label: 'Adult', icon: CAT_ICONS.star, cls: '' },
         { val: 'Rehomed', label: 'Rehomed', icon: CAT_ICONS.home, cls: '' },
-        { val: 'Passed Away', label: 'Passed Away', icon: CAT_ICONS.heartShape, cls: '' },
         ...(isReserved ? [{ val: 'Reserved', label: 'Reserved', icon: CAT_ICONS.lock, cls: '' }] : [])
       ];
 
