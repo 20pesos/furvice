@@ -1023,6 +1023,7 @@ th {
 
 .fc-saved .fc-side {
   height: 100%;
+  min-height: 0;
   color: inherit;
   text-decoration: none;
   transition: transform 180ms ease, box-shadow 180ms ease;
@@ -1038,6 +1039,7 @@ th {
 }
 
 .fc-gone {
+  min-height: 480px;
   justify-content: center;
   gap: 8px;
   text-align: center;
@@ -1244,6 +1246,7 @@ th {
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+  min-height: 41px;
   margin: 1px 0 8px;
 }
 
@@ -1293,9 +1296,11 @@ th {
   color: #FFFDF8;
 }
 
+/* The same size on every card */
 .fc-photo {
   position: relative;
-  flex: 1 0 auto;
+  flex: none;
+  aspect-ratio: 4 / 3;
   display: flex;
   padding: 4px;
   border: 1px solid var(--fc-gold-dark);
@@ -1312,13 +1317,6 @@ th {
   border: 1px solid var(--fc-gold-dark);
   border-radius: 3px;
   background-color: #EDE2CF;
-}
-
-/* The smallest height of the photo, as a part of its width */
-.fc-photo-window::before {
-  content: "";
-  display: block;
-  padding-top: var(--fc-photo-ratio, 63%);
 }
 
 .fc-photo-window img {
@@ -1476,59 +1474,56 @@ th {
   font-size: 13px;
 }
 
+/* Always at the bottom, with the same height and three places. Free space stays above it. */
 .fc-facts {
-  display: flex;
-  margin-top: 2px;
+  container-type: inline-size;
+  flex: none;
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  height: 49px;
+  margin-top: auto;
   padding-top: 8px;
   border-top: 1.5px solid var(--fc-ink);
 }
 
-.fc-traits + .fc-facts {
-  margin-top: 0;
+.fc-facts.is-empty {
+  border-color: transparent;
 }
 
-.fc-ribbon + .fc-facts,
-.fc-photo + .fc-facts {
-  margin-top: 12px;
+.fc-ribbon:has(+ .fc-facts),
+.fc-photo:has(+ .fc-facts) {
+  margin-bottom: 12px;
 }
 
 .fc-facts > div {
-  flex: 1 1 0;
   min-width: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
-  padding: 1px 6px 2px;
+  padding: 1px 3px 2px;
   text-align: center;
+  white-space: nowrap;
 }
 
-.fc-facts > div + div {
+.fc-facts > .is-place-2 {
+  grid-column: 2;
+}
+
+.fc-facts > .is-place-3 {
+  grid-column: 3;
+}
+
+.fc-facts > .is-place-1 + .is-place-2,
+.fc-facts > .is-place-2 + .is-place-3 {
   border-left: 1px solid var(--fc-line);
 }
 
+/* A long value gets smaller on a narrow card, so it stays on one line */
 .fc-facts dd {
   font-family: var(--fc-label);
   font-weight: 700;
-  font-size: 19px;
-  line-height: 1.2;
-  overflow-wrap: anywhere;
-}
-
-.fc-facts.is-two dt {
-  font-size: 13px;
-}
-
-.fc-facts.is-two dd {
-  font-size: 25px;
-}
-
-.fc-facts.is-one dt {
-  font-size: 14px;
-}
-
-.fc-facts.is-one dd {
-  font-size: 31px;
-  line-height: 1.1;
+  font-size: min(19px, calc((100cqi / 3 - 7px) / (var(--fc-letters) * 0.43)));
+  line-height: 23px;
 }
 
 .fc-foot {
