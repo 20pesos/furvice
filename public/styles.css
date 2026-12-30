@@ -17383,6 +17383,7 @@ td:has(.rem-done-btn) {
   font-weight: 700;
   line-height: 1.15;
   font-variant-numeric: lining-nums;
+  text-align: center; /* in the middle under the name */
 }
 
 /* --- Tabs: a band over the full page width --- */
@@ -18185,6 +18186,29 @@ td:has(.rem-done-btn) {
     right: 10px;
     bottom: 19px;
   }
+
+  /* The number stays in the middle under the name. Only a number so long that it would touch
+     the sign moves to the left: the space after it (::after) keeps the sign free.
+     90px = the place of the name in the box (64px) + the sign and its margin (26px). */
+  .cat-stat > div {
+    min-width: min-content;
+  }
+
+  .cat-stat-label:has(> span + svg) + strong {
+    --box: calc((100cqw - 48px) / 5);
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .cat-stat-label:has(> span + svg) + strong::before,
+  .cat-stat-label:has(> span + svg) + strong::after {
+    content: '';
+    flex: 1 1 0;
+  }
+
+  .cat-stat-label:has(> span + svg) + strong::after {
+    min-width: max(0px, 90px + 100% - var(--box));
+  }
 }
 
 @media (max-width: 1400px) {
@@ -18244,6 +18268,10 @@ td:has(.rem-done-btn) {
 
   .cat-stat:last-child {
     grid-column: 1 / -1;
+  }
+
+  .cat-stats .cat-stat-label + strong {
+    --box: calc((100cqw - 12px) / 2);
   }
 
   .cat-tab-band {
@@ -18975,4 +19003,312 @@ td:has(.rem-done-btn) {
 
 .rem-page .form-panel :is(input:not([type="checkbox"]), textarea):not(:focus) {
   border-color: #E6D0B9;
+}
+
+/* ============================================================
+   REMINDERS > AUTOMATED ALERTS
+   ============================================================ */
+.rem-alert {
+  container: rem-alert / inline-size;
+}
+
+.rem-alert-head {
+  position: relative;
+  margin-bottom: 12px;
+  padding-right: 72px; /* the drawing never covers the title */
+}
+
+.rem-alert-head h2 {
+  display: flex;
+  align-items: flex-start;
+  gap: 7px;
+  margin: 0;
+  color: var(--rem-dark);
+  font-family: 'Lora', Georgia, serif;
+  font-size: 19px; /* wider letters than before: this takes as much room as the old 22px */
+  font-weight: 600;
+  line-height: 26.4px;
+  letter-spacing: -0.012em;
+}
+
+.rem-alert-head .cat-paw {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  margin-top: 5px;
+  color: #7A5440;
+}
+
+/* Only the width is set, so a drawing always keeps its shape. "bottom" is measured from the
+   title: at -12px it is on the top edge of the box. */
+.rem-alert-head img {
+  position: absolute;
+  height: auto;
+  pointer-events: none;
+}
+
+.rem-alert-head .is-health { right: 0; bottom: -12px; width: 53px; }
+.rem-alert-head .is-unpaid { right: 2px; bottom: -19px; width: 55px; }
+.rem-alert-head .is-refill { right: 0; bottom: -19px; width: 60px; }
+.rem-alert-head .is-meetup { right: 2px; bottom: -20px; width: 59px; }
+
+.rem-page .rem-alert-box {
+  box-shadow: 0 6px 14px rgba(120, 84, 52, 0.17);
+}
+
+.rem-alert-box th {
+  border-bottom-color: #EBD9C7;
+  background: #FDF2E4;
+  color: #6A5547;
+  white-space: nowrap;
+}
+
+.rem-alert-box .is-health :is(th, td):last-child:not([colspan]) {
+  padding-left: 10px;
+  text-align: left;
+}
+
+.rem-alert-box td {
+  border-bottom-color: #F1E5D6;
+  vertical-align: middle;
+}
+
+.rem-alert-box tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+.rem-alert-box tbody tr:hover {
+  background: #FFF6E6;
+}
+
+.rem-alert-box .tabular {
+  white-space: nowrap;
+}
+
+.rem-alert-time {
+  white-space: nowrap;
+}
+
+.rem-alert-box .negative {
+  color: #BC3B20;
+}
+
+.rem-alert-cat {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.rem-alert-cat.is-small {
+  gap: 9px;
+}
+
+.rem-alert-place > span,
+.rem-alert-cat > span,
+.is-health td:nth-child(2) {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.rem-alert-cat strong {
+  font-weight: 600;
+}
+
+.rem-alert-cat small {
+  display: block;
+  color: #6B5D52;
+  font-size: 12.5px;
+  white-space: nowrap;
+}
+
+.rem-alert-pic {
+  flex: none;
+  width: 33px;
+  height: 33px;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.rem-alert-pic.is-icon {
+  background: #FBE9DD;
+  object-fit: contain;
+}
+
+.is-small .rem-alert-pic {
+  width: 24px;
+  height: 24px;
+}
+
+.is-health td:nth-child(2) {
+  min-width: 100px; /* the word "Vaccination:" stays whole */
+}
+
+.rem-alert-arrow {
+  margin: 0 1px;
+  vertical-align: 0;
+}
+
+.rem-alert-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: #F8E3DB;
+  color: #7C3A26;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 17px;
+  white-space: nowrap;
+}
+
+.rem-alert-tag.is-late {
+  background: #FBDFDC;
+  color: #A3271F;
+}
+
+.rem-alert-tag.is-soon {
+  background: #FCE9B8;
+  color: #9C5210;
+}
+
+.rem-alert-tag svg {
+  flex: none;
+  width: 13px;
+  height: 13px;
+}
+
+.rem-alert-place {
+  display: flex;
+  align-items: flex-start;
+  gap: 6px;
+}
+
+.rem-alert-pin {
+  flex: none;
+  margin-top: 4px;
+}
+
+.rem-page .rem-alert-box .btn.rem-done-btn {
+  border-color: #E3D3C4;
+  border-radius: 7px;
+  background: #FFFEFB;
+}
+
+.rem-page .rem-alert-box .btn.rem-done-btn:hover {
+  border-color: #C9A98E;
+  background: #FDF1E4;
+}
+
+/* Medium boxes (laptops): the columns move a little closer to each other */
+@container rem-alert (max-width: 640px) {
+  .rem-alert-box :is(th, td):not(:first-child) {
+    padding-left: 7px;
+  }
+
+  .rem-alert-box :is(th, td):not(:last-child) {
+    padding-right: 7px;
+  }
+
+  .is-health .rem-alert-cat {
+    gap: 8px;
+  }
+}
+
+/* No room for the whole date: it may break in two, so the treatment stays readable */
+@container rem-alert (max-width: 530px) {
+  .rem-alert-box :is(.is-health, .is-meetup) .tabular {
+    white-space: normal;
+  }
+}
+
+/* Narrow boxes (tablets and phones): the columns do not fit next to each other, so each row
+   becomes two or three lines, and only the column names of its first line stay. */
+@container rem-alert (max-width: 480px) {
+  :is(.is-health, .is-unpaid, .is-meetup) :is(thead, tbody),
+  :is(.is-health, .is-unpaid, .is-meetup) td[colspan] {
+    display: block;
+  }
+
+  :is(.is-health, .is-unpaid, .is-meetup) tr {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+  }
+
+  :is(.is-health, .is-unpaid, .is-meetup) tbody tr {
+    gap: 8px 12px;
+    padding: 12px 10px;
+  }
+
+  :is(.is-health, .is-unpaid, .is-meetup) tbody tr:not(:last-child) {
+    border-bottom: 1px solid #F1E5D6;
+  }
+
+  .rem-alert-box :is(.is-health, .is-unpaid, .is-meetup) th {
+    padding-right: 10px;
+    padding-left: 10px;
+  }
+
+  .rem-alert-box :is(.is-health, .is-unpaid, .is-meetup) tbody td {
+    padding: 0;
+    border: 0;
+  }
+
+  .rem-alert-box :is(.is-health, .is-meetup) .tabular {
+    white-space: nowrap;
+  }
+
+  .rem-alert-box .is-health :is(th, td):last-child:not([colspan]) {
+    padding-left: 0;
+    text-align: right;
+  }
+
+  .is-health td:nth-child(2) {
+    min-width: 0;
+  }
+
+  :is(.is-health, .is-unpaid, .is-meetup) td[colspan],
+  .is-health td:nth-child(2),
+  .is-meetup td:nth-child(3) {
+    grid-column: 1 / -1;
+  }
+
+  .is-health th:is(:nth-child(2), :nth-child(3), :nth-child(5)),
+  .is-unpaid th:is(:nth-child(2), :nth-child(3)),
+  .is-meetup th:nth-child(3) {
+    display: none;
+  }
+
+  /* Cat and status, then the treatment, then the date and Done */
+  .is-health td:nth-child(4) {
+    grid-area: 1 / 2;
+    justify-self: end;
+  }
+
+  .is-health td:nth-child(3)::before {
+    content: 'Due ';
+  }
+
+  /* Kitten and balance, then the date and the age */
+  .is-unpaid td:nth-child(4) {
+    grid-area: 1 / 2;
+  }
+
+  .is-unpaid td:nth-child(2)::before {
+    content: 'Reserved ';
+  }
+
+  .is-unpaid td:nth-child(3) {
+    justify-self: end;
+  }
+
+  /* Kitten and release date, then the location */
+  .is-meetup :is(th, td):nth-child(2) {
+    text-align: right;
+  }
+
+  .is-meetup td:nth-child(3):not(:has(.rem-alert-pin))::before {
+    content: 'Location ';
+  }
 }
