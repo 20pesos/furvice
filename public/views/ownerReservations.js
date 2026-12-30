@@ -2,6 +2,8 @@ import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { catIconSrc, catThumb } from '../catIcons.js';
 import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindNotice, renderNotice } from '../notice.js';
+import { openPopup, savePopup } from '../popup.js';
+import { UNASSIGNED, paymentName, walletIconSvg } from '../walletLooks.js';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -38,6 +40,7 @@ const ICONS = {
 function methodIcon(method) {
   if (method === 'GCash') return ICONS.phone;
   if (method === 'Bank Transfer') return ICONS.bank;
+  if (method === UNASSIGNED) return walletIconSvg('unassigned');
   return ICONS.cash;
 }
 
@@ -170,12 +173,15 @@ export async function renderOwnerReservations({ root, state }) {
     }
   }
 
-  function getMinEligibleDateForCat(cat, minDays, strictAge) {
-    if (!cat) return todayStr;
-    if (!strictAge || !cat.birth_date) return todayStr;
-    const readyDate = addDaysIso(cat.birth_date, minDays);
-    if (!readyDate) return todayStr;
+  // The day a cat reaches the minimum rehoming age, or today if it already did
+  function getReadyDateForCat(cat, minDays) {
+    const readyDate = cat && cat.birth_date ? addDaysIso(cat.birth_date, minDays) : '';
     return readyDate > todayStr ? readyDate : todayStr;
+  }
+
+  // The first day that can be picked. Only the strict setting blocks early dates.
+  function getMinEligibleDateForCat(cat, minDays, strictAge) {
+    return strictAge ? getReadyDateForCat(cat, minDays) : todayStr;
   }
 
   function getBookingsByDate() {
@@ -206,7 +212,9 @@ export async function renderOwnerReservations({ root, state }) {
       : availCats.find((c) => c.id === booker.catId) || null;
 
     const minDateIso = getMinEligibleDateForCat(selectedCat, minDays, strictAge);
-    const isAgeReadyToday = !selectedCat || minDateIso <= todayStr;
+    const readyDateIso = getReadyDateForCat(selectedCat, minDays);
+    const isAgeReadyToday = readyDateIso <= todayStr;
+    const ageDays = selectedCat ? Math.round((parseIso(todayStr) - parseIso(selectedCat.birth_date)) / 86400000) : 0;
 
     // Build calendar cells
     const year = booker.viewYear;
@@ -334,7 +342,9 @@ export async function renderOwnerReservations({ root, state }) {
               <div>
                 ${isAgeReadyToday
                   ? `<strong>Age-ready for handover.</strong> Pick any highlighted date and time slot on the calendar.`
-                  : `<strong>Under ${minDays}-day rehoming age.</strong> Earliest release date is <strong>${esc(minDateIso)}</strong>, or toggle <em>Skip date (TBD)</em>.`}
+                  : `<strong>Under ${minDays}-day rehoming age.</strong> ${esc(selectedCat.name)} is ${ageDays} day${ageDays === 1 ? '' : 's'} old. ${strictAge
+                    ? `Earliest release date is <strong>${esc(formatLongDate(readyDateIso))}</strong>, or toggle <em>Skip date (TBD)</em>.`
+                    : `Ready on <strong>${esc(formatLongDate(readyDateIso))}</strong>. You can still pick an earlier date.`}`}
               </div>
             </div>
           ` : `
@@ -660,6 +670,7 @@ export async function renderOwnerReservations({ root, state }) {
                       <div class="field">
                         <label>Method</label>
                         <select name="payment_method">
+                          <option value="">Not chosen</option>
                           <option value="GCash">GCash</option>
                           <option value="Bank Transfer">Bank Transfer</option>
                           <option value="Cash">Cash</option>
@@ -694,7 +705,7 @@ export async function renderOwnerReservations({ root, state }) {
                     <span>Edit Details</span>
                   </button>
                 </div>
-                <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}" data-verified="${r.verified_paid_php}">
+                <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}">
                   ${ICONS.undo}
                   <span>Refund &amp; Cancel</span>
                 </button>
@@ -713,7 +724,7 @@ export async function renderOwnerReservations({ root, state }) {
         <div class="table-wrap">
           <table>
             <thead>
-              <tr><th>Kitten</th><th>Buyer</th><th>Status</th><th class="num-col">Agreed Price</th><th class="num-col">Verified Collected</th><th class="num-col">Refunded</th><th>Notes / Dates</th><th>Actions</th></tr>
+              <tr><th>Kitten</th><th>Buyer</th><th>Status</th><th class="num-col">Agreed Price</th><th class="num-col">Verified Collected</th><th class="num-col">Refunded</th><th class="num-col">Kept</th><th>Notes / Dates</th><th>Actions</th></tr>
             </thead>
             <tbody>
               ${pastReservations.map((r) => `
@@ -724,6 +735,7 @@ export async function renderOwnerReservations({ root, state }) {
                   <td class="num-col">${esc(formatPhp(r.agreed_price_php))}</td>
                   <td class="num-col">${esc(formatPhp(r.verified_paid_php))}</td>
                   <td class="num-col ${r.refunded_amount_php > 0 ? 'negative' : ''}">${esc(formatPhp(r.refunded_amount_php))}</td>
+                  <td class="num-col">${r.status === 'Cancelled' ? esc(formatPhp(r.kept_php)) : '—'}</td>
                   <td class="muted" style="font-size:13px;">
                     ${r.status === 'Completed' ? `Released ${esc(r.release_date || '—')}` : `${esc(r.cancellation_reason || 'Cancelled')}`}
                   </td>
@@ -736,12 +748,107 @@ export async function renderOwnerReservations({ root, state }) {
                       : '<span class="muted" style="font-size:12px;">—</span>'}
                   </td>
                 </tr>
-              `).join('') || '<tr><td colspan="8" class="muted">No completed or cancelled reservations yet.</td></tr>'}
+              `).join('') || '<tr><td colspan="9" class="muted">No completed or cancelled reservations yet.</td></tr>'}
             </tbody>
           </table>
         </div>
       </section>
     `;
+  }
+
+  async function openRefundForm(r) {
+    const slotEl = document.getElementById('res-modal-slot');
+    const paid = r.verified_paid_php;
+    const deposit = Math.min(r.reservation_fee_php, paid);
+    const { wallets } = paid > 0 ? await apiFetch('/api/owner/finances/balances') : { wallets: [] };
+    const choice = (value, title, text) => `
+      <label>
+        <input type="radio" name="refund-choice" value="${value}" ${value === 'all' ? 'checked' : ''} />
+        <span><strong>${title}</strong><small>${text}</small></span>
+      </label>
+    `;
+    const $ = openPopup(slotEl, 'Refund & Cancel', `
+      <form id="refund-form">
+        <p class="bal-hint"><strong>${esc(r.cat_name)}</strong> &middot; ${esc(r.buyer_name)}. ${paid > 0
+          ? `The buyer has paid ${esc(formatPhp(paid))}.`
+          : 'No verified payment yet, so there is nothing to give back.'} ${esc(r.cat_name)} becomes Available again.</p>
+        ${r.pending_paid_php > 0 ? `<p class="bal-hint res-refund-note">${esc(formatPhp(r.pending_paid_php))} is logged but not verified, so it is not counted here.</p>` : ''}
+        ${paid > 0 ? `
+          <fieldset class="res-refund-choices">
+            <legend>How much to give back?</legend>
+            ${choice('all', 'Give Back Everything', `The buyer gets ${esc(formatPhp(paid))}`)}
+            ${deposit > 0 ? choice('deposit', 'Keep the Deposit', `You keep the ${esc(formatPhp(deposit))} reservation fee`) : ''}
+            ${choice('other', 'Other Amount', 'Type how much to give back')}
+          </fieldset>
+          <div class="field" id="rf-amount-field" hidden>
+            <label for="rf-amount">Amount to Give Back (PHP) *</label>
+            <input type="number" id="rf-amount" step="0.01" min="0" max="${paid}" placeholder="0.00" />
+          </div>
+          <div class="field" id="rf-wallet-field">
+            <label for="rf-wallet">Paid From</label>
+            <select id="rf-wallet">
+              <option value="">Not chosen</option>
+              ${wallets.filter((w) => w.key !== UNASSIGNED).map((w) => `<option value="${esc(paymentName(w))}">${esc(w.name)} (${esc(formatPhp(w.balance_php))})</option>`).join('')}
+            </select>
+          </div>
+        ` : ''}
+        <div class="field">
+          <label for="rf-reason">Reason</label>
+          <input type="text" id="rf-reason" maxlength="240" value="Reservation cancelled by owner" autocomplete="off" />
+        </div>
+        ${paid > 0 ? `
+          <div class="bal-after" aria-live="polite">
+            <div><span>Given back to the buyer</span><strong id="rf-back"></strong></div>
+            <div><span>Kept by you</span><strong id="rf-kept"></strong></div>
+          </div>
+        ` : ''}
+        <div class="bal-error"></div>
+        <div class="bud-form-foot"><button type="submit" class="btn btn-danger">Cancel Reservation</button></div>
+      </form>
+    `);
+
+    const chosen = () => $('[name="refund-choice"]:checked')?.value;
+    const refund = () => {
+      if (paid <= 0) return 0;
+      const typed = Number($('#rf-amount').value) || 0;
+      return { all: paid, deposit: paid - deposit, other: typed }[chosen()];
+    };
+    const update = () => {
+      const other = chosen() === 'other';
+      $('#rf-amount-field').hidden = !other;
+      $('#rf-amount').required = other;
+      $('#rf-wallet-field').hidden = refund() <= 0;
+      $('#rf-back').textContent = formatPhp(refund());
+      $('#rf-kept').textContent = refund() <= paid ? formatPhp(paid - refund()) : 'More than what was paid';
+    };
+    if (paid > 0) {
+      update();
+      $('.res-refund-choices').addEventListener('change', () => {
+        update();
+        if (chosen() === 'other') $('#rf-amount').focus();
+      });
+      $('#rf-amount').addEventListener('input', update);
+    }
+    $('#refund-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const amount = Math.round(refund() * 100) / 100;
+      const body = {
+        reason: $('#rf-reason').value.trim(),
+        refund_amount_php: amount,
+        payment_method: amount > 0 ? $('#rf-wallet').value : ''
+      };
+      savePopup({
+        slotEl,
+        button: $('[type="submit"]'),
+        request: () => apiFetch(`/api/owner/reservations/${r.id}/refund-cancel`, { method: 'POST', body }),
+        msg: `Reservation cancelled. ${paid > 0 ? `${formatPhp(amount)} given back, ${formatPhp(paid - amount)} kept. ` : ''}${r.cat_name} is Available again.`,
+        onChanged: async (result) => {
+          feedback = result;
+          await fetchData();
+          render();
+        }
+      });
+    });
   }
 
   function render({ animateDir = 0, animateSlots = false, animateTab = false, animatePayDrawer = false } = {}) {
@@ -1244,25 +1351,7 @@ export async function renderOwnerReservations({ root, state }) {
     });
 
     root.querySelectorAll('.refund-cancel-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const verified = Number(btn.dataset.verified || 0);
-        const reason = window.prompt(
-          `Refund & Cancel reservation? This will record a ${formatPhp(verified)} Refund expense and return the kitten to Available. Reason:`,
-          'Reservation cancelled by owner'
-        );
-        if (reason === null) return;
-        try {
-          const r = await apiFetch(`/api/owner/reservations/${btn.dataset.id}/refund-cancel`, {
-            method: 'POST',
-            body: { reason, payment_method: 'GCash' }
-          });
-          feedback = { ok: true, msg: `Reservation cancelled. Refunded ${formatPhp(r.refunded_amount_php)} and restored kitten to Available.` };
-          await fetchData();
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        render();
-      });
+      btn.addEventListener('click', () => openRefundForm(cachedReservations.find((r) => r.id === Number(btn.dataset.id))));
     });
 
     function renderEditReservationModal() {

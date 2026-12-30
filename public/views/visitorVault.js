@@ -1,4 +1,4 @@
-import { apiFetch, esc, renderPhotoBox } from '../api.js';
+import { apiFetch, esc, renderPhotoBox, statusKey } from '../api.js';
 import { bindNotice, renderNotice } from '../notice.js';
 
 export async function renderVisitorVault({ root, state, navigate }) {
@@ -46,12 +46,12 @@ export async function renderVisitorVault({ root, state, navigate }) {
           ` : `
             <div class="litter-cat-grid">
               ${cards.map((c) => `
-                <article class="cat-tile is-${c.status.toLowerCase()}">
+                <article class="cat-tile is-${statusKey(c.status)}">
                   <div class="cat-tile-photo" data-open-card="/card/${esc(c.share_token)}" title="Open collectible card">
                     ${c.photo_path
                       ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />`
                       : renderPhotoBox(c)}
-                    <span class="cat-tile-status-badge ${c.status.toLowerCase()}">${esc(c.status)}</span>
+                    <span class="cat-tile-status-badge ${statusKey(c.status)}">${esc(c.status)}</span>
                   </div>
                   <div class="cat-tile-body">
                     <div class="cat-tile-top-line">

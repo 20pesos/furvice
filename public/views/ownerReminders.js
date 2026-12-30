@@ -1,5 +1,7 @@
-import { apiFetch, esc, formatPhp } from '../api.js';
+import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindNotice, renderNotice } from '../notice.js';
+import { openPopup, savePopup } from '../popup.js';
 
 const REMINDER_TYPES = [
   {
@@ -57,6 +59,13 @@ function isoDate(d) {
   return `${y}-${m}-${day}`;
 }
 
+// "14:30" -> "2:30 PM"
+function clockTime(hhmm) {
+  if (!hhmm) return '';
+  const [h, m] = hhmm.split(':');
+  return `${Number(h) % 12 || 12}:${m} ${Number(h) < 12 ? 'AM' : 'PM'}`;
+}
+
 export async function renderOwnerReminders({ root, refreshAuth }) {
   let feedback = null;
   let activeSubtab = 'calendar'; // 'calendar' | 'alerts' | 'settings'
@@ -94,6 +103,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
         title: `${h.cat_name} — ${h.title}`,
         time: '',
         note: `${h.log_type} (${h.urgency})`,
+        healthId: h.id,
         urgency: h.urgency
       });
     });
@@ -126,7 +136,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
         id: cr.id,
         type: cr.icon_type || 'others',
         title: cr.title,
-        time: cr.reminder_time || '',
+        time: clockTime(cr.reminder_time),
         note: cr.notes || ''
       });
     });
@@ -158,6 +168,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
         ${activeSubtab === 'calendar' ? renderCalendarView(eventsByDate, rem, customReminders) : ''}
         ${activeSubtab === 'alerts' ? renderAlertsView(rem) : ''}
         ${activeSubtab === 'settings' ? renderSettingsView(s, t) : ''}
+        <div id="rem-popup-slot"></div>
       </div>
     `;
     bindNotice(root, () => { feedback = null; });
@@ -170,8 +181,12 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
       });
     });
 
+    root.querySelectorAll('[data-health-done]').forEach((btn) => {
+      btn.addEventListener('click', () => openDoneForm(rem.health.find((h) => h.id === Number(btn.dataset.healthDone))));
+    });
+
     if (activeSubtab === 'calendar') {
-      bindCalendarEvents(eventsByDate);
+      bindCalendarEvents(customReminders);
       runRemindersAnimations();
     } else if (activeSubtab === 'settings') {
       bindSettingsEvents();
@@ -323,7 +338,11 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
                     </div>
                     ${ev.note ? `<div class="rem-day-item-note">${esc(ev.note)}</div>` : ''}
                   </div>
+                  ${ev.healthId ? `<button type="button" class="btn btn-outline btn-sm rem-done-btn" data-health-done="${ev.healthId}">Done</button>` : ''}
                   ${ev.source === 'custom' ? `
+                    <button type="button" class="rem-edit-btn" data-edit-rem="${ev.id}" title="Edit reminder" aria-label="Edit reminder">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16Z"/></svg>
+                    </button>
                     <button type="button" class="rem-del-btn" data-del-rem="${ev.id}" title="Remove reminder">&times;</button>
                   ` : ''}
                 </div>
@@ -356,7 +375,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
     `;
   }
 
-  function bindCalendarEvents() {
+  function bindCalendarEvents(customReminders) {
     document.getElementById('rem-prev-month')?.addEventListener('click', () => {
       viewMonth -= 1;
       if (viewMonth < 0) { viewMonth = 11; viewYear -= 1; }
@@ -418,6 +437,13 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
       });
     });
 
+    root.querySelectorAll('[data-edit-rem]').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const reminder = customReminders.find((r) => r.id === Number(btn.dataset.editRem));
+        openReminderModal(reminder.icon_type, reminder.reminder_date, reminder);
+      });
+    });
+
     // Delete custom reminder
     root.querySelectorAll('[data-del-rem]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -432,7 +458,41 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
     });
   }
 
-  function openReminderModal(defaultType, dateStr) {
+  // The vaccine or deworming was given
+  function openDoneForm(h) {
+    const slotEl = document.getElementById('rem-popup-slot');
+    const $ = openPopup(slotEl, `${h.log_type} Done`, `
+      <form id="health-done-form">
+        <p class="bal-hint"><strong>${esc(h.cat_name)}</strong> &middot; ${esc(h.title)}, due ${esc(formatEditorialDate(h.next_due_date))}. This is added to the cat's health records and the alert goes away.</p>
+        <div class="form-grid" style="margin-top:16px;">
+          <div class="field"><label>Date Given</label>${renderEditorialDateField({ id: 'hd-given', value: todayLocal() })}</div>
+          <div class="field"><label>Next Due Date <span class="muted" style="font-weight:400;">(Optional)</span></label>${renderEditorialDateField({ id: 'hd-next', placeholder: 'No next date' })}</div>
+        </div>
+        <div class="bal-error"></div>
+        <div class="bud-form-foot"><button type="submit" class="btn btn-primary">Save</button></div>
+      </form>
+    `);
+    mountEditorialCalendar({ id: 'hd-given', maxIso: todayLocal() });
+    mountEditorialCalendar({ id: 'hd-next', minIso: todayLocal(), allowClear: true, placeholder: 'No next date' });
+    $('#health-done-form').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const body = { administered_date: $('#hd-given').value, next_due_date: $('#hd-next').value };
+      savePopup({
+        slotEl,
+        button: $('[type="submit"]'),
+        request: () => apiFetch(`/api/owner/cats/${h.cat_id}/health/${h.id}/done`, { method: 'POST', body }),
+        msg: `${h.title} for ${h.cat_name} is saved in the health records.`,
+        onChanged: async (result) => {
+          feedback = result;
+          await refreshAuth();
+          await loadAndRender();
+        }
+      });
+    });
+  }
+
+  // Adds a reminder, or edits the one given
+  function openReminderModal(defaultType, dateStr, reminder = null) {
     const existing = document.getElementById('rem-add-modal');
     if (existing) existing.remove();
 
@@ -445,7 +505,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
         <div class="modal-head">
           <div style="display:flex; align-items:center; gap:10px;">
             <span class="rem-day-item-ico" style="background:${meta.bg}; color:${meta.color};">${meta.icon}</span>
-            <h2 style="margin:0; font-size:21px;">Schedule ${esc(meta.label)}</h2>
+            <h2 style="margin:0; font-size:21px;">${reminder ? 'Edit Reminder' : `Schedule ${esc(meta.label)}`}</h2>
           </div>
           <button type="button" class="modal-close" id="rem-modal-close">&times;</button>
         </div>
@@ -463,7 +523,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
           </div>
           <div class="field full">
             <label>Reminder Title</label>
-            <input type="text" id="rem-m-title" required placeholder="e.g., Deworming dose for Mochi & Matcha" value="${esc(meta.label)} — " />
+            <input type="text" id="rem-m-title" required placeholder="e.g., Deworming dose for Mochi & Matcha" value="${reminder ? esc(reminder.title) : `${esc(meta.label)} — `}" />
           </div>
           <div class="field">
             <label>Date</label>
@@ -471,15 +531,15 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
           </div>
           <div class="field">
             <label>Time (optional)</label>
-            <input type="time" id="rem-m-time" value="10:00" />
+            <input type="time" id="rem-m-time" value="${esc(reminder?.reminder_time || '')}" />
           </div>
           <div class="field full">
             <label>Notes (optional)</label>
-            <textarea id="rem-m-notes" rows="2" placeholder="Clinic name, kitten code, or buyer contact..."></textarea>
+            <textarea id="rem-m-notes" rows="2" placeholder="Clinic name, kitten code, or buyer contact...">${esc(reminder?.notes || '')}</textarea>
           </div>
           <div class="field full" style="display:flex; justify-content:flex-end; gap:10px; margin-top:6px;">
             <button type="button" class="btn btn-outline btn-sm" id="rem-modal-cancel">Cancel</button>
-            <button type="submit" class="btn btn-primary btn-sm">Save to Calendar</button>
+            <button type="submit" class="btn btn-primary btn-sm">${reminder ? 'Save Changes' : 'Save to Calendar'}</button>
           </div>
         </form>
       </div>
@@ -515,8 +575,8 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
       e.preventDefault();
       try {
         const chosenDate = modal.querySelector('#rem-m-date').value;
-        await apiFetch('/api/owner/custom-reminders', {
-          method: 'POST',
+        await apiFetch(`/api/owner/custom-reminders${reminder ? `/${reminder.id}` : ''}`, {
+          method: reminder ? 'PATCH' : 'POST',
           body: {
             icon_type: modal.querySelector('#rem-m-type').value,
             title: modal.querySelector('#rem-m-title').value.trim(),
@@ -531,7 +591,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
           viewYear = parsed.getFullYear();
           viewMonth = parsed.getMonth();
         }
-        feedback = { ok: true, msg: 'Reminder pinned to calendar.' };
+        feedback = { ok: true, msg: reminder ? 'Reminder updated.' : 'Reminder pinned to calendar.' };
         close();
         await loadAndRender();
       } catch (err) {
@@ -550,7 +610,7 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
             <h2 style="font-size:22px; margin-bottom:12px;">Health &amp; Vaccination Schedules</h2>
             <div class="table-wrap">
               <table>
-                <thead><tr><th>Cat</th><th>Treatment</th><th>Due Date</th><th>Status</th></tr></thead>
+                <thead><tr><th>Cat</th><th>Treatment</th><th>Due Date</th><th>Status</th><th></th></tr></thead>
                 <tbody>
                   ${(rem.health || []).map((h) => `
                     <tr>
@@ -558,8 +618,9 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
                       <td>${esc(h.log_type)}: ${esc(h.title)}</td>
                       <td class="tabular">${esc(h.next_due_date)}</td>
                       <td class="${h.urgency === 'Overdue' ? 'negative' : ''}"><strong>${esc(h.urgency)}</strong></td>
+                      <td><button type="button" class="btn btn-outline btn-sm rem-done-btn" data-health-done="${h.id}">Done</button></td>
                     </tr>
-                  `).join('') || '<tr><td colspan="4" class="muted">No vaccinations or dewormings due within 7 days.</td></tr>'}
+                  `).join('') || '<tr><td colspan="5" class="muted">No vaccinations or dewormings due within 7 days.</td></tr>'}
                 </tbody>
               </table>
             </div>

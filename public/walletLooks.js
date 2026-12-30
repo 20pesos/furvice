@@ -7,6 +7,13 @@ export const BUILT_IN_WALLETS = [
   { key: 'Cash', name: 'Cash on Hand', icon: 'cash' }
 ];
 
+// Holds money that has no wallet yet. It cannot be renamed, removed or used in
+// a transfer, and only shows while there is money in it.
+export const UNASSIGNED = 'Unassigned';
+
+// The name that is sent and saved when money goes in or out of a wallet
+export const paymentName = (w) => (w.id ? w.name : w.key);
+
 export const WALLET_ICONS = [
   { key: 'phone', label: 'E-Wallet' },
   { key: 'bank', label: 'Bank' },
@@ -26,6 +33,7 @@ const PATHS = {
   cash: '<rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01" /><path d="M18 12h.01" />',
   savings: '<path d="M8 8h8a5 5 0 0 1 4 2.2V13a5 5 0 0 1-2 3.6V20h-3v-2H9.5v2h-3v-3.2A5.5 5.5 0 0 1 8 8Z" /><path d="M10.5 11h3.5" /><circle cx="12" cy="4" r="1.8" />',
   card: '<rect x="2.5" y="5" width="19" height="14" rx="2.5" /><path d="M2.5 10h19" /><path d="M6.5 15h3.5" />',
+  unassigned: '<circle cx="12" cy="12" r="9" stroke-dasharray="3.4 3.4" /><path d="M9.6 9.7a2.4 2.4 0 1 1 3.5 2.2c-.7.4-1.1.8-1.1 1.6" /><path d="M12 16.4h.01" />',
   box: '<path d="M4 8.5h16V19a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 19Z" /><path d="M3 4h18v4.5H3Z" /><path d="M10 12.5h4" />'
 };
 

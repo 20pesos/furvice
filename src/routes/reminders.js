@@ -15,7 +15,8 @@ export function registerReminderRoutes(router) {
       FROM health_logs h
       JOIN cats c ON c.id = h.cat_id
       WHERE h.owner_id = ? AND h.next_due_date IS NOT NULL
-        AND c.status != 'Rehomed'
+        AND h.done_at IS NULL
+        AND c.status NOT IN ('Rehomed', 'Passed Away')
         AND h.next_due_date <= ?
       ORDER BY h.next_due_date ASC
     `).all(ctx.user.id, weekAhead);

@@ -1,8 +1,8 @@
-import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { apiFetch, esc, formatPhp, statusKey, todayLocal } from '../api.js';
 import { catIconSrc } from '../catIcons.js';
 import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
-import { BUILT_IN_WALLETS, walletIconSvg } from '../walletLooks.js';
-import { bindBalancesSection } from './balancesView.js';
+import { BUILT_IN_WALLETS, UNASSIGNED, walletIconSvg } from '../walletLooks.js';
+import { bindBalancesSection, openAssignForm } from './balancesView.js';
 import {
   closeFloatingCalculator,
   mountFloatingCalculator,
@@ -19,6 +19,7 @@ const EXPENSE_CATS = [
   'Cleaning Supplies', 'Grooming Items', 'Registration Papers', 'Buyer Freebies',
   'Refund', 'Other Expense'
 ];
+const GONE_STATUSES = new Set(['Rehomed', 'Passed Away']); // cats that no longer cost money
 const PAYMENT_METHODS = BUILT_IN_WALLETS.map((w) => w.key);
 const SHARED_ACTIVE_CATS = new Set(['Food - Wet', 'Food - Dry', 'Food - Treats', 'Potty Litter', 'Grooming Items']);
 const DEFAULT_EXPENSE_PRESETS = [
@@ -104,7 +105,7 @@ function showReceiptAnimation({ txType, category, amountPhp, description, txDate
         ${splitText ? `<div class="receipt-split">${esc(splitText)}</div>` : ''}
         <div class="receipt-divider"></div>
         <div class="receipt-meta-row tabular">
-          <span>${esc(formatDisplayDate(txDate))} &middot; ${esc(paymentMethod || 'Cash')}</span>
+          <span>${esc(formatDisplayDate(txDate))} &middot; ${esc(paymentMethod || UNASSIGNED)}</span>
           <span class="receipt-stamp">&#10003; SAVED</span>
         </div>
         ${Number.isFinite(newBalance) ? `
@@ -532,6 +533,7 @@ function renderAllocIcon(mode) {
 
 function renderMethodIcon(method, walletIcon = '') {
   if (walletIcon) return walletIconSvg(walletIcon);
+  if (method === UNASSIGNED) return walletIconSvg('unassigned');
   if (method === 'GCash') {
     return `<svg class="pm-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="6" y="2" width="12" height="20" rx="2.5" /><path d="M12 18h.01" /></svg>`;
   }
@@ -541,8 +543,12 @@ function renderMethodIcon(method, walletIcon = '') {
   return `<svg class="pm-svg" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /><path d="M6 12h.01" /><path d="M18 12h.01" /></svg>`;
 }
 
-function renderMethodBadge(method, walletIcon = '') {
-  const cls = walletIcon ? 'pm-bank' : method === 'GCash' ? 'pm-gcash' : method === 'Bank Transfer' ? 'pm-bank' : 'pm-cash';
+// With a transaction id, an unassigned badge can be clicked to choose a wallet
+function renderMethodBadge(method, walletIcon = '', txId = null) {
+  if (method === UNASSIGNED && txId) {
+    return `<button type="button" class="pm-badge pm-bank pm-assign" data-assign-tx="${txId}" title="Choose a wallet">${renderMethodIcon(method)}<span>${UNASSIGNED}</span></button>`;
+  }
+  const cls = walletIcon || method === UNASSIGNED ? 'pm-bank' : method === 'GCash' ? 'pm-gcash' : method === 'Bank Transfer' ? 'pm-bank' : 'pm-cash';
   return `<span class="pm-badge ${cls}">${renderMethodIcon(method, walletIcon)}<span>${esc(method)}</span></span>`;
 }
 
@@ -854,7 +860,8 @@ export async function renderOwnerFinances({ root }) {
 
   let cachedLitters = [];
   let cachedCats = [];
-  let cachedTransactions = [];
+  let cachedTransactions = []; // of the account in use
+  let sharedTransactions = []; // of all the owner's accounts, for budgets, goals and litters
   let cachedBudgets = [];
   let cachedGoals = [];
   let cachedSummary = null;
@@ -873,7 +880,7 @@ export async function renderOwnerFinances({ root }) {
     const [summary, prof, txData, littersData, catsData, budgetsRes, goalsRes, balances] = await Promise.all([
       apiFetch('/api/owner/finances/summary'),
       apiFetch('/api/owner/finances/profitability'),
-      apiFetch(`/api/owner/finances/transactions?include_void=${showVoid ? '1' : '0'}`),
+      apiFetch(`/api/owner/finances/transactions?accounts=all&include_void=${showVoid ? '1' : '0'}`),
       apiFetch('/api/owner/litters'),
       apiFetch('/api/owner/cats'),
       apiFetch('/api/owner/budgets').catch(() => ({ budgets: [] })),
@@ -885,7 +892,8 @@ export async function renderOwnerFinances({ root }) {
     cachedProf = prof;
     cachedLitters = littersData.litters || [];
     cachedCats = catsData.cats || [];
-    cachedTransactions = txData.transactions || [];
+    sharedTransactions = txData.transactions || [];
+    cachedTransactions = sharedTransactions.filter((t) => t.sub_account_id === txData.account_id);
     cachedBudgets = budgetsRes.budgets || [];
     cachedGoals = goalsRes.goals || [];
     cachedBalances = balances;
@@ -1245,8 +1253,8 @@ export async function renderOwnerFinances({ root }) {
           </section>
         ` : ''}
 
-        ${activeSubView === 'budgets' ? renderBudgetsSection({ budgets: cachedBudgets, transactions: cachedTransactions }) : ''}
-        ${activeSubView === 'goals' ? renderGoalsSection({ goals: cachedGoals, transactions: cachedTransactions }) : ''}
+        ${activeSubView === 'budgets' ? renderBudgetsSection({ budgets: cachedBudgets, transactions: sharedTransactions }) : ''}
+        ${activeSubView === 'goals' ? renderGoalsSection({ goals: cachedGoals, transactions: sharedTransactions }) : ''}
         ${activeSubView === 'reports' ? renderReportsSection({ transactions: cachedTransactions, currentBalance: bal, reportTab, reportRange, balances, balanceRange }) : ''}
 
         <div id="finance-modal-slot"></div>
@@ -1310,7 +1318,7 @@ export async function renderOwnerFinances({ root }) {
               <div>${esc(t.description || '—')}</div>
               <div class="muted" style="font-size:12px;">${esc(groupDesc)}</div>
             </td>
-            <td>${renderMethodBadge(t.payment_method, t.wallet_icon)}</td>
+            <td>${renderMethodBadge(t.payment_method, t.wallet_icon, t.is_void ? null : t.id)}</td>
             <td class="num-col ${t.tx_type === 'Income' ? 'positive' : 'negative'}">
               <strong>${t.tx_type === 'Income' ? '+' : '-'}${esc(formatPhp(t.amount_php))}</strong>
             </td>
@@ -1365,6 +1373,18 @@ export async function renderOwnerFinances({ root }) {
         });
       });
 
+      tbody.querySelectorAll('[data-assign-tx]').forEach((btn) => {
+        btn.addEventListener('click', () => openAssignForm({
+          slotEl: document.getElementById('finance-modal-slot'),
+          wallets: cachedBalances?.wallets || [],
+          transactions: cachedTransactions.filter((t) => t.id === Number(btn.dataset.assignTx)),
+          onChanged: async (result) => {
+            feedback = result;
+            await loadAndRender();
+          }
+        }));
+      });
+
       tbody.querySelectorAll('.edit-tx-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           editingTx = cachedTransactions.find((t) => t.id === Number(btn.dataset.id)) || null;
@@ -1413,7 +1433,7 @@ export async function renderOwnerFinances({ root }) {
         const litterProf = (cachedProf?.litters || []).find((l) => (l.litter_id ?? l.id) === inspectingLitterId);
         const litterCats = cachedCats.filter((c) => c.litter_id === inspectingLitterId);
         const litterCatIds = new Set(litterCats.map((c) => c.id));
-        const activeTxs = cachedTransactions.filter((t) => !t.is_void && t.tx_type === 'Expense');
+        const activeTxs = sharedTransactions.filter((t) => !t.is_void && t.tx_type === 'Expense');
 
         // Category spend for this litter
         const catTotals = new Map();
@@ -1504,7 +1524,7 @@ export async function renderOwnerFinances({ root }) {
                       return `
                         <tr>
                           <td><strong>${esc(c.name)}</strong> <span class="muted tabular" style="font-size:12px;">${esc(c.cat_code)}</span></td>
-                          <td><span class="status-label status-${c.status.toLowerCase()}">${esc(c.status)}</span></td>
+                          <td><span class="status-label status-${statusKey(c.status)}">${esc(c.status)}</span></td>
                           <td class="num-col negative">${esc(formatPhp(cost))}</td>
                           <td class="num-col">${price !== null ? esc(formatPhp(price)) : '—'}</td>
                           <td class="num-col ${est !== null && est < 0 ? 'negative' : 'positive'}"><strong>${est !== null ? esc(formatPhp(est)) : '—'}</strong></td>
@@ -1636,7 +1656,7 @@ export async function renderOwnerFinances({ root }) {
       const catsList = txType === 'Income' ? INCOME_CATS : EXPENSE_CATS;
       let selectedCategory = src.category && catsList.includes(src.category) ? src.category : catsList[0];
       let curMode = src.grouping_mode || src.mode || (txType === 'Expense' && !isEdit && !draftPreset && !editingPresetObj && SHARED_ACTIVE_CATS.has(selectedCategory) ? 'Activity' : 'None');
-      let selectedMethod = src.payment_method || '';
+      let selectedMethod = !isEdit && src.payment_method === UNASSIGNED ? '' : src.payment_method || '';
       const methodChoices = [...PAYMENT_METHODS.map((name) => ({ name })), ...ownWallets()];
       // An old transaction can still use a wallet that was removed later
       if (isEdit && !methodChoices.some((m) => m.name === selectedMethod)) {
@@ -1644,7 +1664,7 @@ export async function renderOwnerFinances({ root }) {
       }
       const initialCatIds = isEdit
         ? (editingTx.allocations || []).map((a) => a.cat_id)
-        : (src.cat_ids || (curMode === 'Activity' ? cachedCats.filter((c) => c.status !== 'Rehomed').map((c) => c.id) : []));
+        : (src.cat_ids || (curMode === 'Activity' ? cachedCats.filter((c) => !GONE_STATUSES.has(c.status)).map((c) => c.id) : []));
       const selectedCatIds = new Set(initialCatIds);
 
       slot.innerHTML = `
@@ -1698,7 +1718,7 @@ export async function renderOwnerFinances({ root }) {
               ` : ''}
 
               <div class="form-grid">
-                <div class="field">
+                <div class="field ${isEditingPreset ? 'full' : ''}">
                   <label for="tx-amount">${isEditingPreset ? 'Fixed Price (PHP) *' : 'Amount (PHP) *'}</label>
                   <div class="input-with-addons">
                     <input type="text" inputmode="decimal" id="tx-amount" required value="${src.amount_php ? esc(src.amount_php) : ''}" placeholder="0.00" autocomplete="off" />
@@ -1720,12 +1740,7 @@ export async function renderOwnerFinances({ root }) {
                       <div id="tx-date-popover" class="fcal-popover" style="display:none;"></div>
                     </div>
                   </div>
-                ` : `
-                  <div class="field">
-                    <label for="tx-desc">Description</label>
-                    <input type="text" id="tx-desc" value="${src.description || src.desc ? esc(src.description || src.desc) : ''}" placeholder="Optional note (e.g., 24-pack wet pouches)" autocomplete="off" />
-                  </div>
-                `}
+                ` : ''}
 
                 <div class="field full">
                   <label>Category</label>
@@ -1767,15 +1782,13 @@ export async function renderOwnerFinances({ root }) {
                   </div>
                 </div>
 
-                ${!isEditingPreset ? `
-                  <div class="field full">
-                    <label for="tx-desc">Description</label>
-                    <input type="text" id="tx-desc" value="${src.description || src.desc ? esc(src.description || src.desc) : ''}" placeholder="Optional note (e.g., 24-pack wet pouches)" autocomplete="off" />
-                  </div>
-                ` : ''}
-              </div>
+                <div id="grouping-extra" class="field full"></div>
 
-              <div id="grouping-extra" style="margin-top:14px;"></div>
+                <div class="field full">
+                  <label for="tx-desc">Description</label>
+                  <input type="text" id="tx-desc" value="${src.description || src.desc ? esc(src.description || src.desc) : ''}" placeholder="Optional note (e.g., 24-pack wet pouches)" autocomplete="off" />
+                </div>
+              </div>
 
               <div class="modal-footer-bar">
                 <div id="balance-after-preview" class="muted tabular" style="font-size:13px;"></div>
@@ -1819,7 +1832,7 @@ export async function renderOwnerFinances({ root }) {
               payload.litter_id = p.litter_id || null;
             } else {
               payload.activity_label = p.activity_label || p.label;
-              const fallbackActive = cachedCats.filter((c) => c.status !== 'Rehomed').map((c) => c.id);
+              const fallbackActive = cachedCats.filter((c) => !GONE_STATUSES.has(c.status)).map((c) => c.id);
               payload.cat_ids = (Array.isArray(p.cat_ids) && p.cat_ids.length > 0) ? p.cat_ids : fallbackActive;
             }
 
@@ -1841,7 +1854,7 @@ export async function renderOwnerFinances({ root }) {
                 amountPhp: payload.amount_php,
                 description: payload.description,
                 txDate: payload.tx_date,
-                paymentMethod: payload.payment_method || 'Cash',
+                paymentMethod: payload.payment_method,
                 splitText: splitNote,
                 newBalance: prevBal - payload.amount_php
               });
@@ -1989,7 +2002,7 @@ export async function renderOwnerFinances({ root }) {
             if (nextMode !== curMode) {
               curMode = nextMode;
               if (curMode === 'Activity' && selectedCatIds.size === 0) {
-                cachedCats.filter((c) => c.status !== 'Rehomed').forEach((c) => selectedCatIds.add(c.id));
+                cachedCats.filter((c) => !GONE_STATUSES.has(c.status)).forEach((c) => selectedCatIds.add(c.id));
               }
               slot.querySelectorAll('#mode-segmented .seg-btn-icon').forEach((b) => b.classList.toggle('active', b.dataset.mode === curMode));
               renderGroupingExtra();
@@ -2113,7 +2126,7 @@ export async function renderOwnerFinances({ root }) {
           document.getElementById('cb-sel-active').addEventListener('click', () => {
             selectedCatIds.clear();
             checkboxes.forEach((cb) => {
-              const active = cb.dataset.status !== 'Rehomed';
+              const active = !GONE_STATUSES.has(cb.dataset.status);
               cb.checked = active;
               if (active) selectedCatIds.add(Number(cb.value));
             });
@@ -2153,7 +2166,7 @@ export async function renderOwnerFinances({ root }) {
         btn.addEventListener('click', () => {
           curMode = btn.dataset.mode;
           if (curMode === 'Activity' && selectedCatIds.size === 0) {
-            cachedCats.filter((c) => c.status !== 'Rehomed').forEach((c) => selectedCatIds.add(c.id));
+            cachedCats.filter((c) => !GONE_STATUSES.has(c.status)).forEach((c) => selectedCatIds.add(c.id));
           }
           slot.querySelectorAll('#mode-segmented .seg-btn-icon').forEach((b) => b.classList.toggle('active', b === btn));
           const circle = btn.querySelector('.icon-opt-circle');
@@ -2265,7 +2278,7 @@ export async function renderOwnerFinances({ root }) {
               amountPhp: payload.amount_php,
               description: payload.description,
               txDate: payload.tx_date,
-              paymentMethod: payload.payment_method || 'Cash',
+              paymentMethod: payload.payment_method,
               splitText: splitNote,
               newBalance: nextBal
             });
@@ -2424,7 +2437,7 @@ export async function renderOwnerFinances({ root }) {
         root,
         slotEl: slot,
         budgets: cachedBudgets,
-        transactions: cachedTransactions,
+        transactions: sharedTransactions,
         onAddExpense: (category) => {
           setActiveEntryBtn('expense');
           editingTx = null;
@@ -2451,7 +2464,7 @@ export async function renderOwnerFinances({ root }) {
         root,
         slotEl: slot,
         goals: cachedGoals,
-        transactions: cachedTransactions,
+        transactions: sharedTransactions,
         onChanged: async (result) => {
           feedback = result;
           await loadAndRender();
@@ -2485,6 +2498,7 @@ export async function renderOwnerFinances({ root }) {
           slotEl: document.getElementById('finance-modal-slot'),
           balances: cachedBalances,
           balanceRange,
+          unassigned: cachedTransactions.filter((t) => !t.is_void && t.payment_method === UNASSIGNED),
           onChanged: async (result) => {
             feedback = result;
             await loadAndRender();

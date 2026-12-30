@@ -3,8 +3,10 @@ import fs from 'node:fs';
 import http from 'node:http';
 import os from 'node:os';
 import path from 'node:path';
+import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createAppServer } from '../server.js';
+import { createDb } from '../src/db.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from '../src/validators.js';
 
 let server;
@@ -862,28 +864,320 @@ test('10. Wallets and transfers stay private and never change income, expenses o
   assert.equal(Math.round(total * 100) / 100, (await summary()).current_balance_php);
 });
 
-test('11. An owner total is only visible to people the owner chose', async () => {
+// Small helpers for the tests below
+const TINY_PNG = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==';
+const F = '/api/owner/finances';
+const as = (cookie) => async (method, url, body, expected = method === 'POST' ? 201 : 200) => {
+  const res = await api(method, url, { cookie, body });
+  assert.equal(res.status, expected, `${method} ${url}: ${JSON.stringify(res.data)}`);
+  return res.data;
+};
+async function addCat(call, name, extra = {}) {
+  const { breeds } = await call('GET', '/api/owner/breeds');
+  return (await call('POST', '/api/owner/cats', {
+    name, breed_id: breeds[0].id, birth_date: addDaysIso(todayIso(), -400), status: 'Available', price_php: 10000, vaccination_summary: 'None', ...extra
+  })).cat;
+}
+const record = (call, type, amount, extra = {}) => call('POST', `${F}/transactions`, {
+  tx_type: type, amount_php: amount, category: type === 'Income' ? 'Other Income' : 'Other Expense',
+  tx_date: todayIso(), grouping_mode: 'None', ...extra
+});
+const wallet = async (call, key) => (await call('GET', `${F}/balances`)).wallets.find((w) => w.key === key);
+
+test('11. Owners cannot switch to, or see the total of, another owner', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  for (const [method, url] of [['GET', '/api/auth/accounts'], ['POST', '/api/auth/switch-account'], ['POST', '/api/auth/create-account'], ['PUT', `${F}/balance-shares`]]) {
+    await hannah(method, url, method === 'GET' ? undefined : { user_id: 2, viewer_ids: [2], username: 'x', display_name: 'x' }, 404);
+  }
+  const { people } = await hannah('GET', `${F}/balances`);
+  assert.equal(people.length, 1);
+  assert.equal(people[0].is_me, true);
+});
+
+test('12. Five wrong passwords block that username for a while, whether it exists or not', async () => {
+  const admin = as(await login('admin', 'admin2026'));
+  await admin('POST', '/api/admin/owners', { username: 'locktest', password: 'locktest123', display_name: 'Lock', cattery_name: 'Lock Cattery' });
+  const attempt = (url, username, password) => api('POST', url, { body: { username, password } });
+
+  // A correct password starts the count again
+  for (let i = 0; i < 4; i++) assert.equal((await attempt('/api/auth/login', 'locktest', 'no')).status, 401);
+  assert.equal((await attempt('/api/auth/login', 'locktest', 'locktest123')).status, 200);
+
+  for (const [url, name] of [['/api/auth/login', 'locktest'], ['/api/auth/login', 'nobody-here'], ['/api/visitor/login', 'nobody-here']]) {
+    const answers = [];
+    for (let i = 0; i < 5; i++) answers.push(await attempt(url, name, 'no'));
+    assert.deepEqual(answers.map((a) => a.status), [401, 401, 401, 401, 429]);
+    assert.equal(answers[4].data.error, 'Too many wrong passwords. Try again in 5 minutes.');
+  }
+  assert.equal((await attempt('/api/auth/login', 'locktest', 'locktest123')).status, 429, 'blocked even with the right password');
+  await login('hannah', 'hannya2026'); // other usernames still work
+});
+
+test('13. Marking a health alert as done keeps the old record and clears the alert', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const claire = as(await login('claire', 'hannya2026'));
+  const cat = await addCat(hannah, 'Done Tester');
+  const today = todayIso();
+  const url = `/api/owner/cats/${cat.id}/health`;
+  const { log } = await hannah('POST', url, { log_type: 'Deworming', title: 'Dose 1', administered_date: addDaysIso(today, -14), next_due_date: today });
+  const alerts = async () => (await hannah('GET', '/api/owner/reminders')).health.filter((h) => h.cat_id === cat.id);
+  assert.equal((await alerts()).length, 1);
+
+  await claire('POST', `${url}/${log.id}/done`, {}, 404);
+  await hannah('POST', `${url}/${log.id}/done`, { administered_date: addDaysIso(today, 1) }, 400);
+  await hannah('POST', `${url}/${log.id}/done`, { administered_date: today, next_due_date: today }, 400);
+  await hannah('POST', `${url}/${log.id}/done`, { administered_date: today, next_due_date: addDaysIso(today, 5) });
+  await hannah('POST', `${url}/${log.id}/done`, {}, 409);
+
+  assert.deepEqual((await alerts()).map((h) => h.next_due_date), [addDaysIso(today, 5)]);
+  const { logs } = await hannah('GET', url);
+  assert.equal(logs.length, 2);
+  assert.equal(logs.find((l) => l.id === log.id).next_due_date, today);
+
+  // A new due date on the old record starts a new alert
+  await hannah('PATCH', `${url}/${log.id}`, { next_due_date: addDaysIso(today, 2) });
+  assert.equal((await alerts()).length, 2);
+});
+
+test('14. Cancelling can give back everything, part of it, or nothing', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const cat = await addCat(hannah, 'Refund Tester');
+  const book = async (paid) => {
+    const { reservation: r } = await hannah('POST', '/api/owner/reservations', {
+      cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 10000, reservation_fee_php: 3000, payment_plan: 'Installment'
+    });
+    if (paid) await hannah('POST', `/api/owner/reservations/${r.id}/payments`, { payment_kind: 'Installment', amount_php: paid, payment_method: 'GCash', verify_now: true });
+    return `/api/owner/reservations/${r.id}/refund-cancel`;
+  };
+  const refunds = async () => (await hannah('GET', `${F}/transactions`)).transactions.filter((t) => t.category === 'Refund' && t.cat_id === cat.id);
+
+  let url = await book(5000);
+  for (const bad of [-1, 5000.01, 'abc', null]) await hannah('POST', url, { refund_amount_php: bad }, 400);
+  await hannah('POST', url, { refund_amount_php: 100, payment_method: 'No Such Wallet' }, 400);
+  let { reservation } = await hannah('POST', url, { refund_amount_php: 2000, payment_method: 'Bank Transfer' }, 200);
+  assert.deepEqual([reservation.status, reservation.refunded_amount_php, reservation.kept_php], ['Cancelled', 2000, 3000]);
+  assert.deepEqual((await refunds()).map((t) => [t.amount_php, t.payment_method]), [[2000, 'Bank Transfer']]);
+
+  ({ reservation } = await hannah('POST', await book(3000), { refund_amount_php: 0 }, 200));
+  assert.deepEqual([reservation.refunded_amount_php, reservation.kept_php], [0, 3000]);
+  assert.equal((await refunds()).length, 1, 'a refund of 0 records no expense');
+
+  ({ reservation } = await hannah('POST', await book(3000), {}, 200));
+  assert.equal(reservation.refunded_amount_php, 3000);
+  assert.deepEqual((await refunds()).map((t) => t.payment_method).sort(), ['Bank Transfer', 'Unassigned']);
+});
+
+test('15. A cat that passed away keeps its records but cannot be reserved, shared or alerted', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const cat = await addCat(hannah, 'Angel Tester');
+  const url = `/api/owner/cats/${cat.id}`;
+  await hannah('POST', `${url}/health`, { log_type: 'Vaccination', title: 'Shot', administered_date: addDaysIso(todayIso(), -9), next_due_date: todayIso() });
+  await hannah('POST', `${url}/share`, {}, 200);
+  const booking = { cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 100, reservation_fee_php: 0, payment_plan: 'Full' };
+
+  const { reservation } = await hannah('POST', '/api/owner/reservations', booking);
+  await hannah('PATCH', url, { status: 'Passed Away' }, 409);
+  await hannah('POST', `/api/owner/reservations/${reservation.id}/refund-cancel`, {}, 200);
+
+  const { cat: gone } = await hannah('PATCH', url, { status: 'Passed Away' });
+  assert.deepEqual([gone.status, gone.share_token], ['Passed Away', null]);
+  await hannah('POST', '/api/owner/reservations', booking, 409);
+  await hannah('POST', `${url}/share`, {}, 409);
+  assert.ok(!(await hannah('GET', '/api/owner/reminders')).health.some((h) => h.cat_id === cat.id));
+  assert.equal((await hannah('GET', `${url}/health`)).logs.length, 1);
+  assert.equal((await hannah('PATCH', url, { status: 'Available' })).cat.status, 'Available');
+});
+
+test('16. Calendar reminders save their time and can be edited by their owner', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const claire = as(await login('claire', 'hannya2026'));
+  const base = '/api/owner/custom-reminders';
+  const { reminder } = await hannah('POST', base, { reminder_date: todayIso(), reminder_time: '14:30', icon_type: 'vet', title: 'Vet' });
+  assert.equal(reminder.reminder_time, '14:30');
+  await claire('PATCH', `${base}/${reminder.id}`, { title: 'Hijack' }, 404);
+  await hannah('PATCH', `${base}/${reminder.id}`, { reminder_time: '25:00' }, 400);
+  await hannah('PATCH', `${base}/${reminder.id}`, { title: ' ' }, 400);
+  const { reminder: edited } = await hannah('PATCH', `${base}/${reminder.id}`, { title: 'Vet moved', reminder_time: '', notes: 'Bring card' });
+  assert.deepEqual([edited.title, edited.reminder_time, edited.notes, edited.icon_type], ['Vet moved', '', 'Bring card', 'vet']);
+});
+
+test('17. Money without a payment method stays Unassigned until a wallet is chosen', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const claire = as(await login('claire', 'hannya2026'));
+  const cat = await addCat(hannah, 'Wallet Tester');
+  const { reservation: r } = await hannah('POST', '/api/owner/reservations', {
+    cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 9000, reservation_fee_php: 1000, payment_plan: 'Installment', log_initial_fee_paid: true, verify_initial_fee: true
+  });
+  assert.equal(r.payments[0].payment_method, 'Unassigned');
+  const { transaction: a } = await record(hannah, 'Expense', 111);
+  const { transaction: b } = await record(hannah, 'Income', 222, { payment_method: '' });
+  assert.deepEqual([a.payment_method, b.payment_method], ['Unassigned', 'Unassigned']);
+
+  const open = async () => (await hannah('GET', `${F}/transactions`)).transactions.filter((t) => t.payment_method === 'Unassigned');
+  assert.equal((await wallet(hannah, 'Unassigned')).name, 'Unassigned');
+  const assign = `${F}/assign-wallet`;
+  await claire('POST', assign, { transaction_ids: [a.id], payment_method: 'GCash' }, 409);
+  await hannah('POST', assign, { transaction_ids: [a.id], payment_method: 'Unassigned' }, 400);
+  await hannah('POST', assign, { transaction_ids: [], payment_method: 'GCash' }, 409);
+  await hannah('POST', `${F}/transfers`, { from_key: 'Unassigned', to_key: 'GCash', amount_php: 1, transfer_date: todayIso() }, 400);
+  await hannah('POST', `${F}/wallets`, { name: 'unassigned', icon: 'box' }, 400);
+
+  // Reservation payments can be assigned here, and Reservations shows the wallet too
+  await hannah('POST', `${F}/wallets`, { name: 'Maya Assign', icon: 'phone' });
+  const fee = (await open()).find((t) => t.cat_id === cat.id && t.tx_type === 'Income');
+  await hannah('POST', assign, { transaction_ids: [fee.id], payment_method: 'Maya Assign' }, 200);
+  await hannah('POST', assign, { transaction_ids: [fee.id], payment_method: 'Cash' }, 409);
+  const saved = (await hannah('GET', '/api/owner/reservations')).reservations.find((x) => x.id === r.id);
+  assert.equal(saved.payments[0].payment_method, 'Maya Assign');
+
+  await hannah('POST', assign, { transaction_ids: (await open()).map((t) => t.id), payment_method: 'Cash' }, 200);
+  assert.equal((await open()).length, 0);
+  assert.equal(await wallet(hannah, 'Unassigned'), undefined, 'the card is hidden at 0');
+});
+
+test('18. Each account of an owner has its own money, and shares everything else', async () => {
   const cookie = await login('hannah', 'hannya2026');
-  const other = await login('claire', 'hannya2026');
-  const base = '/api/owner/finances';
-  const people = async (who) => (await api('GET', `${base}/balances`, { cookie: who })).data.people;
-  const share = (who, ids) => api('PUT', `${base}/balance-shares`, { cookie: who, body: { viewer_ids: ids } });
-  const me = (await people(cookie)).find((p) => p.is_me);
-  const claire = (await people(other)).find((p) => p.is_me);
-  const seenByHannah = async () => (await people(cookie)).find((p) => p.id === claire.id);
+  const hannah = as(cookie);
+  const claire = as(await login('claire', 'hannya2026'));
+  const base = '/api/owner/accounts';
+  const balance = async () => (await hannah('GET', `${F}/summary`)).current_balance_php;
+  const use = (id, who = hannah, expected = 200) => who('POST', `${base}/use`, { account_id: id }, expected);
+  const mainBalance = await balance();
+  const mainWallets = (await hannah('GET', `${F}/balances`)).wallets;
 
-  assert.equal((await seenByHannah()).daily_totals, null);
-  assert.equal((await share(other, [me.id])).status, 200);
-  const shared = await seenByHannah();
-  assert.deepEqual(shared.daily_totals, claire.daily_totals);
-  assert.deepEqual(Object.keys(shared.daily_totals[0]), ['date', 'total_php']);
+  await hannah('POST', base, { name: '  ' }, 400);
+  await hannah('POST', base, { name: 'Bad', photo: { filename: 'x.png', data_base64: Buffer.from('not a picture').toString('base64') } }, 400);
+  const { id } = await hannah('POST', base, { name: 'Side Fund', photo: { filename: 'x.png', data_base64: TINY_PNG } });
+  await hannah('POST', base, { name: 'side fund' }, 400);
+  const list = (await hannah('GET', base)).accounts;
+  assert.deepEqual(list.map((a) => [a.is_main, a.is_current]), [[true, true], [false, false]]);
+  assert.match(list[1].photo_path, /^\/uploads\//);
 
-  assert.equal(shared.color_index, claire.color_index);
+  // Another owner cannot see, use, change or remove it
+  assert.equal((await claire('GET', base)).accounts.length, 1);
+  await use(id, claire, 404);
+  await claire('PATCH', `${base}/${id}`, { name: 'Mine' }, 404);
+  await claire('DELETE', `${base}/${id}`, undefined, 404);
 
-  // Sharing is one way, and ends as soon as it is turned off
-  assert.equal((await people(other)).find((p) => p.id === me.id).daily_totals, null);
-  assert.equal((await share(other, [])).status, 200);
-  assert.equal((await seenByHannah()).daily_totals, null);
-  assert.equal((await share(other, [claire.id])).status, 400);
-  assert.equal((await share(other, [9999])).status, 400);
+  await use(id);
+  assert.equal((await hannah('GET', '/api/auth/me')).user.account_name, 'Side Fund');
+  assert.equal(await balance(), 0);
+  assert.ok((await hannah('GET', `${F}/balances`)).wallets.every((w) => w.id === null), 'wallets are separate');
+  const cats = (await hannah('GET', '/api/owner/cats')).cats;
+  assert.ok(cats.length > 0, 'cats are shared');
+  const { transaction } = await record(hannah, 'Expense', 640, { category: 'Food - Dry', payment_method: 'GCash' });
+  assert.equal(await balance(), -640);
+
+  // A verified reservation payment goes to the account being used
+  const cat = await addCat(hannah, 'Account Tester');
+  await hannah('POST', '/api/owner/reservations', {
+    cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 9000, reservation_fee_php: 1000, payment_plan: 'Installment', log_initial_fee_paid: true, verify_initial_fee: true
+  });
+  assert.equal(await balance(), 360);
+  await hannah('DELETE', `${base}/${id}`, undefined, 409);
+
+  await use(null);
+  assert.equal(await balance(), mainBalance);
+  assert.deepEqual((await hannah('GET', `${F}/balances`)).wallets, mainWallets);
+  await hannah('PATCH', `${F}/transactions/${transaction.id}`, { amount_php: 1 }, 404);
+  await hannah('DELETE', `${F}/transactions/${transaction.id}`, { reason: 'x' }, 404);
+  const ids = async (query) => (await hannah('GET', `${F}/transactions${query}`)).transactions.map((t) => t.id);
+  assert.ok(!(await ids('')).includes(transaction.id));
+  assert.ok((await ids('?accounts=all')).includes(transaction.id), 'budgets and goals count every account');
+  const people = (await hannah('GET', `${F}/balances`)).people;
+  assert.deepEqual(people.map((p) => p.daily_totals.at(-1).total_php), [mainBalance, 360]);
+
+  // Signing in again starts with the main account; an unused account can be removed
+  await use(id);
+  assert.equal((await as(await login('hannah', 'hannya2026'))('GET', '/api/auth/me')).user.account_id, null);
+  await use(null);
+  const { id: spare } = await hannah('POST', base, { name: 'Spare' });
+  await hannah('PATCH', `${base}/${spare}`, { name: 'Spare Two' });
+  await use(spare);
+  await hannah('DELETE', `${base}/${spare}`);
+  assert.equal((await hannah('GET', '/api/auth/me')).user.account_id, null);
+});
+
+test('19. A pregnant cat gives birth: a new litter with all the kittens, or nothing at all', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const claire = as(await login('claire', 'hannya2026'));
+  const base = '/api/owner/pregnancies';
+  const mother = await addCat(hannah, 'Mama', { sex: 'Female' });
+  const father = await addCat(hannah, 'Papa', { sex: 'Male' });
+  const gone = await addCat(hannah, 'Gone', { sex: 'Female', status: 'Passed Away' });
+  for (const id of [father.id, gone.id, 9999]) await hannah('POST', base, { cat_id: id }, 400);
+  await claire('POST', base, { cat_id: mother.id }, 400);
+  const { id } = await hannah('POST', base, { cat_id: mother.id });
+  await hannah('POST', base, { cat_id: mother.id }, 409);
+  assert.equal((await claire('GET', base)).pregnancies.length, 0);
+
+  const count = async () => [(await hannah('GET', '/api/owner/cats')).cats.length, (await hannah('GET', '/api/owner/litters')).litters.length];
+  const before = await count();
+  const birth = `${base}/${id}/birth`;
+  const kittens = [{ name: 'Bean', sex: 'Male' }, { name: 'Pea' }];
+  await claire('POST', birth, { kittens }, 404);
+  for (const bad of [
+    { kittens: [] },
+    { kittens: [{ name: 'Bean' }, { name: '' }] },
+    { kittens: [{ name: 'Bean' }, { name: 'bean' }] },
+    { kittens: [{ name: 'Bean', sex: 'Cat' }] },
+    { kittens, father_id: mother.id },
+    { kittens, birth_date: addDaysIso(todayIso(), 1) },
+    { kittens, birth_date: mother.birth_date }
+  ]) {
+    const res = await api('POST', birth, { cookie: await login('hannah', 'hannya2026'), body: bad });
+    assert.ok([400, 409].includes(res.status), JSON.stringify(bad));
+  }
+  assert.deepEqual(await count(), before, 'nothing is saved after a mistake');
+
+  const born = await hannah('POST', birth, { father_id: father.id, kittens });
+  assert.equal(born.litter_name, "Mama's Litter");
+  const babies = (await hannah('GET', '/api/owner/cats')).cats.filter((c) => c.litter_id === born.litter_id);
+  assert.deepEqual(babies.map((c) => [c.name, c.sex, c.status, c.mother_id, c.father_id, c.breed_id, c.birth_date, c.vaccination_summary]).sort(), [
+    ['Bean', 'Male', 'Available', mother.id, father.id, mother.breed_id, todayIso(), 'Not yet vaccinated'],
+    ['Pea', '', 'Available', mother.id, father.id, mother.breed_id, todayIso(), 'Not yet vaccinated']
+  ]);
+  assert.equal((await hannah('GET', base)).pregnancies.length, 0);
+  await hannah('POST', birth, { kittens }, 404);
+
+  // She can be added again later, and taken off the list
+  const { id: again } = await hannah('POST', base, { cat_id: mother.id });
+  await hannah('DELETE', `${base}/${again}`);
+});
+
+test('20. An older database is updated safely, without losing anything', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'furvice-test-db-'));
+  const file = path.join(dir, 'old.db');
+  const first = createAppServer({ dbPath: file, uploadsDir: dir });
+  await first.closeAll();
+
+  // Put the three tables back to the rules they had before
+  const old = new DatabaseSync(file);
+  old.exec('PRAGMA foreign_keys = OFF;');
+  const tables = ['cats', 'transactions', 'reservation_payments'];
+  const sqlOf = (db, t) => db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(t).sql;
+  for (const t of tables) {
+    const sql = sqlOf(old, t).replace(", 'Passed Away')", ')').replace(", 'Unassigned')", ')');
+    assert.notEqual(sql, sqlOf(old, t));
+    old.exec(`${sql.replace(/^CREATE TABLE\s+"?\w+"?/i, 'CREATE TABLE old_copy')}; INSERT INTO old_copy SELECT * FROM ${t}; DROP TABLE ${t}; ALTER TABLE old_copy RENAME TO ${t};`);
+  }
+  assert.throws(() => old.exec("UPDATE cats SET status = 'Passed Away' WHERE id = 1"));
+  const names = old.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((x) => x.name);
+  const dump = (db) => names.map((n) => [n, db.prepare(`SELECT * FROM ${n}`).all().map((row) => JSON.stringify(row)).sort()]);
+  const before = dump(old);
+  assert.ok(before.find(([n]) => n === 'transactions')[1].length > 0);
+  old.close();
+
+  for (let start = 0; start < 3; start++) {
+    const db = createDb(file);
+    assert.deepEqual(dump(db), before);
+    assert.equal(db.prepare('PRAGMA foreign_key_check').all().length, 0);
+    assert.equal(db.prepare('PRAGMA foreign_keys').get().foreign_keys, 1);
+    db.close();
+  }
+  const db = createDb(file);
+  db.exec("UPDATE cats SET status = 'Passed Away' WHERE id = 1; UPDATE transactions SET payment_method = 'Unassigned' WHERE id = 1;");
+  assert.throws(() => db.exec("UPDATE cats SET status = 'Something' WHERE id = 1"));
+  db.close();
+  fs.rmSync(dir, { recursive: true, force: true });
 });

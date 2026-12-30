@@ -13470,25 +13470,6 @@ select.res-inline-select:focus {
   background: #FBF3E6;
 }
 
-.bal-waiting {
-  border-style: dashed;
-  border-color: #D9C7B2;
-  background: none;
-  box-shadow: none;
-}
-
-.bal-waiting .bal-avatar {
-  background: #EADCCB;
-  color: #6B5444;
-}
-
-.bal-waiting p {
-  margin: 5px 0 0;
-  color: #685C54;
-  font-size: 13.5px;
-  line-height: 1.45;
-}
-
 .bal-chart-card {
   padding: 24px 26px 20px;
   border: 1px solid #E4DACB;
@@ -13519,15 +13500,6 @@ select.res-inline-select:focus {
   margin: 4px 0 0;
   color: #6B5F55;
   font-size: 14.5px;
-}
-
-.bal-share {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 8px 12px;
-  color: #6B5F55;
-  font-size: 13.5px;
 }
 
 .bal-btn {
@@ -14029,38 +14001,6 @@ select.res-inline-select:focus {
   outline-offset: 2px;
 }
 
-.bal-share-list {
-  display: grid;
-  gap: 9px;
-  max-height: 46vh;
-  margin-top: 16px;
-  overflow: auto;
-}
-
-.bal-share-list label {
-  display: flex;
-  align-items: center;
-  gap: 13px;
-  padding: 11px 15px;
-  border: 1px solid #E9DDD0;
-  border-radius: 11px;
-  background: #FFFDF9;
-  cursor: pointer;
-}
-
-.bal-share-list input {
-  flex: none;
-  width: 18px;
-  height: 18px;
-  accent-color: #C5522B;
-}
-
-.bal-share-list span span {
-  display: block;
-  color: #6B5F55;
-  font-size: 13px;
-}
-
 @media (max-width: 640px) {
   .bal-people,
   .bal-wallet-grid {
@@ -14087,5 +14027,575 @@ select.res-inline-select:focus {
   .bal-move-amount {
     flex: 1;
     margin-left: 29px;
+  }
+}
+
+/* Pictures in place of letters: an account keeps its chart color as a ring */
+.bal-avatar img {
+  width: 100%;
+  height: 100%;
+  border: 3px solid var(--person);
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+/* Money without a wallet */
+.bal-unassigned {
+  align-items: flex-start;
+  border-style: dashed;
+  border-color: #D9B79B;
+  font-family: var(--font-sans);
+  text-align: left;
+  cursor: pointer;
+}
+
+.bal-unassigned:hover {
+  border-color: #C5522B;
+}
+
+.bal-unassigned .bal-btn {
+  margin-top: 14px;
+}
+
+.bal-assign-all {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px 10px;
+  margin-top: 16px;
+  font-size: 14px;
+}
+
+.bal-assign-all select {
+  flex: 1 1 130px;
+  width: auto;
+}
+
+.bal-assign-list {
+  margin: 14px 0 0;
+  padding: 0;
+  border-top: 1px solid #EFE4D6;
+  list-style: none;
+}
+
+.bal-assign-list li {
+  border-bottom: 1px solid #EFE4D6;
+}
+
+.bal-assign-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  width: 100%;
+  padding: 12px 6px;
+  border: none;
+  background: none;
+  color: #2A140D;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.bal-assign-row:disabled {
+  cursor: default;
+}
+
+.bal-assign-row:not(:disabled):hover,
+.bal-assign-row[aria-expanded="true"]:not(:disabled) {
+  background: #FBF3E6;
+}
+
+.bal-assign-row span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.bal-assign-row small {
+  display: block;
+  margin-top: 2px;
+  color: #6B5F55;
+  font-size: 13px;
+}
+
+.bal-assign-wallets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 4px 6px 14px;
+}
+
+.bal-assign-wallets[hidden] {
+  display: none;
+}
+
+.pm-assign {
+  padding: 3px 9px;
+  border: 1px dashed #C9A68B;
+  border-radius: 999px;
+  background: none;
+  font-family: var(--font-sans);
+  cursor: pointer;
+}
+
+.pm-assign:hover {
+  border-color: #C5522B;
+  background: #FCEFE4;
+}
+
+/* Account menu and its pop-up */
+.acct-menu-row {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+}
+
+.acct-menu-row .acct-menu-item {
+  flex: 1;
+  min-width: 0;
+}
+
+.acct-menu-picture {
+  flex: none;
+  width: 32px;
+  height: 32px;
+}
+
+.acct-menu-picture img,
+.acct-form-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  object-fit: cover;
+}
+
+.acct-letter {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  height: 100%;
+  border-radius: 50%;
+  background: #C5522B;
+  color: #FFFFFF;
+  font-weight: 700;
+}
+
+.acct-menu-name {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.acct-menu-name strong,
+.acct-menu-name small {
+  display: block;
+}
+
+.acct-menu-name small {
+  color: #6B5F55;
+  font-size: 11.5px;
+}
+
+.acct-menu-edit,
+.rem-edit-btn {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 30px;
+  height: 30px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #6B5F55;
+  cursor: pointer;
+}
+
+.acct-menu-edit:hover,
+.rem-edit-btn:hover {
+  background: #FBEFE2;
+  color: #C5522B;
+}
+
+.acct-menu-list {
+  max-height: min(320px, 45vh);
+  overflow-y: auto;
+}
+
+.sb-acct-avatar img {
+  object-fit: cover;
+}
+
+.acct-form-row {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.acct-form-row p {
+  margin: 6px 0 0;
+  font-size: 13px;
+}
+
+.acct-form-picture {
+  flex: none;
+  width: 76px;
+  height: 76px;
+  font-size: 30px;
+}
+
+.acct-pick {
+  position: relative;
+  cursor: pointer;
+}
+
+.acct-pick input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.acct-pick:focus-within {
+  outline: 2px solid #C5522B;
+  outline-offset: 2px;
+}
+
+#ac-photo-remove[hidden],
+.preg-choices [hidden],
+.preg-kitten-x[hidden],
+#refund-form .field[hidden] {
+  display: none;
+}
+
+/* Reminders */
+.rem-done-btn {
+  flex: none;
+  padding: 4px 12px;
+}
+
+.rem-day-item .rem-edit-btn {
+  width: 26px;
+  height: 26px;
+}
+
+/* Refund & Cancel */
+#refund-form .field {
+  margin-top: 16px;
+}
+
+.res-refund-note {
+  margin-top: 8px;
+}
+
+.res-refund-choices {
+  display: grid;
+  gap: 8px;
+  margin: 16px 0 0;
+  padding: 0;
+  border: none;
+}
+
+.res-refund-choices label {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  border: 1px solid #E9DDD0;
+  border-radius: 12px;
+  background: #FFFDF8;
+  cursor: pointer;
+}
+
+.res-refund-choices label:has(:checked) {
+  border-color: #C5522B;
+  background: #FDF3EA;
+}
+
+.res-refund-choices input {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  accent-color: #C5522B;
+}
+
+.res-refund-choices strong,
+.res-refund-choices small {
+  display: block;
+}
+
+.res-refund-choices small {
+  color: #6B5F55;
+  font-size: 13px;
+}
+
+/* Passed away: calm gray */
+.status-passed-away {
+  color: #6B6660;
+}
+
+.cat-tile-status-badge.passed-away {
+  background: #E7E4DF;
+  color: #57534E;
+}
+
+.cat-tile.is-passed-away .cat-tile-photo img,
+.cat-tile.is-passed-away .cat-tile-photo-placeholder {
+  filter: grayscale(100%);
+  opacity: 0.75;
+}
+
+/* Catalog > Pregnant */
+.preg-section {
+  padding: 22px 0;
+}
+
+.preg-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  margin-bottom: 18px;
+}
+
+.preg-head h2 {
+  margin: 0;
+  font-size: 22px;
+}
+
+.preg-head p {
+  margin: 3px 0 0;
+  font-size: 14px;
+}
+
+.preg-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
+  gap: 18px;
+}
+
+.preg-card {
+  display: flex;
+  gap: 16px;
+  padding: 14px;
+  border: 1px solid #E9DDD0;
+  border-radius: 14px;
+  background: #FFFDF8;
+  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.12);
+}
+
+.preg-photo {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 104px;
+  height: 118px;
+  overflow: hidden;
+  border-radius: 11px;
+  background: #F8E6D6;
+  color: #B0431E;
+}
+
+.preg-photo img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.preg-photo img.is-icon {
+  object-fit: contain;
+}
+
+.preg-photo svg {
+  width: 44px;
+  height: 44px;
+}
+
+.preg-body {
+  flex: 1;
+  min-width: 0;
+}
+
+.preg-body h3 {
+  margin: 0;
+  font-size: 19px;
+  overflow-wrap: anywhere;
+}
+
+.preg-body p {
+  margin: 2px 0 0;
+  font-size: 13.5px;
+}
+
+.preg-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.preg-empty {
+  max-width: none;
+  padding: 34px 20px;
+  border: 1px dashed #D9C7B2;
+  border-radius: 14px;
+  text-align: center;
+}
+
+.preg-choices {
+  max-height: 340px;
+  margin-top: 12px;
+  overflow-y: auto;
+}
+
+.preg-choices .res-picker-name,
+.preg-choices .res-picker-meta {
+  display: block;
+}
+
+.preg-mother {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-bottom: 16px;
+  padding: 10px 14px;
+  border-radius: 12px;
+  background: #FBF3E6;
+}
+
+.preg-mother .res-picker-thumb {
+  width: 42px;
+  height: 42px;
+}
+
+.preg-mother small,
+.preg-mother strong {
+  display: block;
+}
+
+.preg-mother small {
+  color: #6B5F55;
+  font-size: 12.5px;
+}
+
+.preg-kittens {
+  display: grid;
+  gap: 12px;
+  margin: 18px 0 12px;
+}
+
+.preg-kitten {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  border: none;
+}
+
+.preg-kitten legend {
+  margin-bottom: 5px;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.preg-kitten input {
+  flex: 1 1 0;
+  min-width: 0;
+}
+
+.preg-kitten select {
+  flex: 0 1 165px;
+  width: auto;
+  min-width: 0;
+}
+
+.preg-kitten-x {
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border: none;
+  border-radius: 8px;
+  background: none;
+  color: #6B5F55;
+  font-size: 20px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.preg-kitten-x:hover {
+  background: #FBEFE2;
+  color: #B0431E;
+}
+
+.res-refund-choices legend {
+  margin-bottom: 8px;
+  padding: 0;
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+td:has(.rem-done-btn) {
+  padding-left: 0;
+  text-align: right;
+}
+
+/* Above the sidebar, which covers part of the screen on phones */
+#account-popup-slot .modal-backdrop {
+  z-index: 120;
+}
+
+.bal-assign-row > .tabular {
+  flex: none;
+}
+
+#rem-add-modal .modal-card {
+  max-height: calc(100vh - 32px);
+  overflow-y: auto;
+}
+
+#rem-m-time {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid var(--border-hairline);
+  border-radius: 8px;
+  background: var(--bg-surface);
+  color: var(--ink-primary);
+  font-family: var(--font-sans);
+  font-size: 14px;
+}
+
+@media (max-width: 640px) {
+  .preg-kitten {
+    flex-wrap: wrap;
+  }
+
+  .preg-kitten legend {
+    width: 100%;
+  }
+
+  .preg-kitten select {
+    order: 1;
+    flex: 1 1 100%;
+  }
+}
+
+/* Four tabs on one line on phones; the smallest phones can slide them */
+@media (max-width: 480px) {
+  .cat-subtab-list {
+    gap: 14px;
+    max-width: 100%;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+
+  .cat-subtab-list .res-subtab-btn {
+    flex: none;
+    white-space: nowrap;
+    font-size: 13px;
   }
 }

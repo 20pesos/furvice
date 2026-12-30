@@ -1,4 +1,5 @@
 import { apiFetch, esc } from './api.js';
+import { accountPicture, fillAccountMenu } from './views/accountMenu.js';
 import { renderAdminConsole } from './views/adminConsole.js';
 import { renderLoginView } from './views/login.js';
 import { renderOwnerCats } from './views/ownerCats.js';
@@ -38,9 +39,20 @@ export async function refreshAuth() {
     } catch {
       state.reminderCount = 0;
     }
+    showReminderCount();
   } else {
     state.reminderCount = 0;
   }
+}
+
+const reminderBadge = () => (state.reminderCount > 0 ? `<span class="nav-count-badge">${state.reminderCount}</span>` : '');
+
+// Updates the number beside Reminders without redrawing the page
+function showReminderCount() {
+  const link = document.querySelector('.sb-nav [data-link="/owner/reminders"]');
+  if (!link) return;
+  link.querySelector('.nav-count-badge')?.remove();
+  link.insertAdjacentHTML('beforeend', reminderBadge());
 }
 
 function renderShell(pathname, contentHtml) {
@@ -59,10 +71,6 @@ function renderShell(pathname, contentHtml) {
     || (isAdmin && inAdminArea);
 
   if (useSidebar) {
-    const remBadge = state.reminderCount > 0
-      ? `<span class="nav-count-badge">${state.reminderCount}</span>`
-      : '';
-
     const ownerNavItems = `
       <div class="sb-section-label">Workspace</div>
       <button type="button" data-link="/owner/finances" class="sb-nav-item ${pathname === '/owner/finances' || pathname === '/owner' ? 'active' : ''}">
@@ -80,7 +88,7 @@ function renderShell(pathname, contentHtml) {
       <button type="button" data-link="/owner/reminders" class="sb-nav-item ${pathname === '/owner/reminders' ? 'active' : ''}">
         <span class="sb-nav-ico"><svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg></span>
         <span class="sb-nav-txt">Reminders</span>
-        ${remBadge}
+        ${reminderBadge()}
       </button>
 
       <div class="sb-section-label sb-section-gap">Cattery &amp; Public</div>
@@ -104,13 +112,13 @@ function renderShell(pathname, contentHtml) {
 
     const accountFooter = isOwner ? `
       <div class="acct-switch-wrap sb-acct-wrap">
-        <button type="button" id="btn-acct-switcher" class="sb-acct-btn" title="Switch isolated cattery account">
+        <button type="button" id="btn-acct-switcher" class="sb-acct-btn" title="My accounts">
           <span class="sb-acct-avatar">
-            <img src="/assets/illustrations/owner-avatar.svg" alt="" />
+            ${accountPicture({ name: state.user.account_name, photo_path: state.user.account_photo, is_main: state.user.account_id === null })}
             <span class="acct-switch-dot"></span>
           </span>
           <span class="sb-acct-info">
-            <strong class="sb-acct-name">${esc(state.user.display_name)}</strong>
+            <strong class="sb-acct-name">${esc(state.user.account_name)}</strong>
             <span class="sb-acct-cattery">${esc(state.user.cattery_name)}</span>
           </span>
           <span class="sb-acct-chev" aria-hidden="true"><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg></span>
@@ -284,62 +292,22 @@ function bindDelegatedEventsOnce() {
       }
       menu.innerHTML = '<div class="muted" style="padding:12px; font-size:12.5px;">Loading accounts...</div>';
       try {
-        const res = await apiFetch('/api/auth/accounts');
-        const accounts = res.accounts || [];
-        menu.innerHTML = `
-          <div class="acct-menu-head">
-            <span>Switch Isolated Account</span>
-            <small>Cats &amp; finances never mix</small>
-          </div>
-          <div class="acct-menu-list">
-            ${accounts.map((a) => `
-              <button type="button" class="acct-menu-item ${a.is_current ? 'active' : ''}" data-switch-uid="${a.id}">
-                <div>
-                  <strong>${esc(a.display_name)}</strong>
-                  <div class="muted" style="font-size:11.5px;">${esc(a.cattery_name)} &middot; ${a.cat_count} cat${a.cat_count === 1 ? '' : 's'}</div>
-                </div>
-                <span class="acct-menu-tag">${a.is_current ? '✓ Current' : 'Switch'}</span>
-              </button>
-            `).join('')}
-          </div>
-          <div class="acct-menu-foot">
-            <button type="button" id="btn-create-isolated-acct" class="btn btn-outline btn-sm" style="width:100%;">+ New Isolated Account</button>
-          </div>
-        `;
-        menu.querySelectorAll('[data-switch-uid]').forEach((btn) => {
-          btn.addEventListener('click', async () => {
-            const uid = Number(btn.dataset.switchUid);
-            if (uid === state.user?.id) {
-              menu.hidden = true;
-              return;
-            }
-            await apiFetch('/api/auth/switch-account', { method: 'POST', body: { user_id: uid } });
+        await fillAccountMenu({
+          menu,
+          onUse: async () => {
             await refreshAuth();
-            menu.hidden = true;
-            renderApp();
-          });
+            await renderApp();
+          },
+          onEdited: async () => {
+            // Show the new list: open the menu (and the sidebar on phones) again
+            const wasOpen = document.getElementById('app-sidebar').classList.contains('is-open');
+            await refreshAuth();
+            await renderApp();
+            document.getElementById('app-sidebar').classList.toggle('is-open', wasOpen);
+            document.getElementById('sb-backdrop').classList.toggle('is-open', wasOpen);
+            document.getElementById('btn-acct-switcher').click();
+          }
         });
-        const createBtn = document.getElementById('btn-create-isolated-acct');
-        if (createBtn) {
-          createBtn.addEventListener('click', async () => {
-            const display_name = window.prompt('New Account Display Name (e.g., Marco):');
-            if (!display_name) return;
-            const username = window.prompt('Username (letters/numbers, e.g., marco):', display_name.toLowerCase().replace(/[^a-z0-9]/g, ''));
-            if (!username) return;
-            const cattery_name = window.prompt('Cattery Name:', `${display_name}'s Cattery`) || 'My Cattery';
-            try {
-              await apiFetch('/api/auth/create-account', {
-                method: 'POST',
-                body: { username, display_name, cattery_name }
-              });
-              await refreshAuth();
-              menu.hidden = true;
-              navigate('/owner/finances');
-            } catch (err) {
-              window.alert(err.message);
-            }
-          });
-        }
       } catch (err) {
         menu.innerHTML = `<div class="muted" style="padding:12px; font-size:12.5px;">${esc(err.message)}</div>`;
       }

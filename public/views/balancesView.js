@@ -1,14 +1,16 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
 import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { showErrorNotice } from '../notice.js';
-import { WALLET_ICONS, walletIconSvg } from '../walletLooks.js';
+import { openPopup, savePopup } from '../popup.js';
+import { UNASSIGNED, WALLET_ICONS, paymentName, walletIconSvg } from '../walletLooks.js';
 
 // Finances > Reports > Account Balances:
-// everyone's money over time, then the wallets the money is kept in.
+// the money of each of the owner's accounts over time, then the wallets of the
+// account being used.
 
 const API = '/api/owner/finances';
 const DAY = 86400000;
-// Told apart by color-blind people too. A person keeps the same color for every viewer.
+// Told apart by color-blind people too. An account always keeps its color.
 const PERSON_COLORS = ['#C5522B', '#2F78B0', '#A8780A', '#8A4FB0', '#3E8E3A', '#B83A7A'];
 const RECENT_TRANSFERS = 5;
 
@@ -21,6 +23,7 @@ export const BALANCE_RANGES = [
 
 const dayNumber = (iso) => Math.round(Date.parse(`${iso}T00:00:00Z`) / DAY);
 const isoOfDay = (n) => new Date(n * DAY).toISOString().slice(0, 10);
+const shorten = (text, max) => (text.length > max ? `${text.slice(0, max - 1).trim()}…` : text);
 const shortDate = (iso) => formatEditorialDate(iso).replace(/, \d{4}$/, '');
 const icon = (paths) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 const TRANSFER_ICON = icon('<path d="M4 8h15M15 4l4 4-4 4M20 16H5M9 12l-4 4 4 4"/>');
@@ -42,22 +45,13 @@ function totalOn(person, iso) {
   return total;
 }
 
-function readPeople(people) {
-  const shown = people.filter((p) => p.daily_totals);
-  const firstNames = shown.map((p) => p.display_name.split(' ')[0]);
-  return {
-    shown: shown.map((p, i) => ({
-      ...p,
-      color: PERSON_COLORS[p.color_index] || '#7A6F64',
-      name: firstNames.filter((n) => n === firstNames[i]).length > 1 ? `${p.display_name} (@${p.username})` : firstNames[i],
-      total: p.daily_totals.at(-1)?.total_php ?? 0
-    })),
-    waiting: people.filter((p) => !p.daily_totals && p.same_cattery),
-    others: people.filter((p) => !p.is_me)
-  };
-}
+const readPeople = (people) => people.map((p) => ({
+  ...p,
+  color: PERSON_COLORS[p.color_index] || '#7A6F64',
+  total: p.daily_totals.at(-1)?.total_php ?? 0
+}));
 
-function renderPersonCards({ shown, waiting }) {
+function renderPersonCards(shown) {
   const monthStart = `${todayLocal().slice(0, 7)}-01`;
   const beforeMonth = isoOfDay(dayNumber(monthStart) - 1);
   const thisMonth = (change) => (change === 0
@@ -66,9 +60,9 @@ function renderPersonCards({ shown, waiting }) {
   const changeOf = (p) => p.total - (totalOn(p, beforeMonth) ?? 0);
   const cards = shown.map((p) => `
     <div class="bal-person" style="--person:${p.color}">
-      <span class="bal-avatar" aria-hidden="true">${esc(p.name[0])}</span>
+      <span class="bal-avatar" aria-hidden="true">${p.photo_path ? `<img src="${esc(p.photo_path)}" alt="" />` : esc(p.name[0].toUpperCase())}</span>
       <div class="rep-card-text">
-        <div class="rep-card-label">${esc(p.name)}${p.is_me ? ' <span class="bal-you">You</span>' : ''}</div>
+        <div class="rep-card-label">${esc(p.name)}${p.is_me ? ' <span class="bal-you">In Use</span>' : ''}</div>
         <div class="rep-card-value ${p.total < 0 ? 'negative' : ''}">${esc(formatPhp(p.total))}</div>
         <div class="rep-card-sub"><span>${thisMonth(changeOf(p))}</span></div>
       </div>
@@ -87,15 +81,6 @@ function renderPersonCards({ shown, waiting }) {
       </div>
     `);
   }
-  cards.push(...waiting.map((p) => `
-    <div class="bal-person bal-waiting">
-      <span class="bal-avatar" aria-hidden="true">${esc(p.display_name[0])}</span>
-      <div class="rep-card-text">
-        <div class="rep-card-label">${esc(p.display_name.split(' ')[0])}</div>
-        <p>Not shared with you yet. ${esc(p.display_name.split(' ')[0])} can turn on <strong>Share My Total</strong> on this page in their own account.</p>
-      </div>
-    </div>
-  `));
   return `<div class="bal-people">${cards.join('')}</div>`;
 }
 
@@ -135,6 +120,19 @@ function renderChartTable(shown, start) {
 }
 
 function renderWallet(w) {
+  if (w.key === UNASSIGNED) {
+    return `
+      <button type="button" class="bal-wallet bal-unassigned" id="bal-unassigned">
+        <span class="bal-wallet-top">
+          <span class="bal-wallet-icon">${walletIconSvg(w.icon)}</span>
+          <h3>${esc(w.name)}</h3>
+        </span>
+        <span class="bal-wallet-value ${w.balance_php < 0 ? 'negative' : ''}">${esc(formatPhp(w.balance_php))}</span>
+        <span class="bal-hint">This money has no wallet yet.</span>
+        <span class="bal-btn">Choose Wallets</span>
+      </button>
+    `;
+  }
   const custom = w.id !== null;
   const moved = w.moved_in_php || w.moved_out_php;
   return `
@@ -174,26 +172,19 @@ const renderTransferRow = (t) => `
 
 export function renderBalancesSection({ balances, balanceRange, currentBalance }) {
   if (!balances) return '<div class="fin-empty-card"><p class="muted" style="margin:0;">The balances could not be loaded. Please refresh the page.</p></div>';
-  const people = readPeople(balances.people);
-  const { shown, others } = people;
+  const shown = readPeople(balances.people);
   const start = rangeStart(balanceRange, shown);
-  const viewers = others.filter((p) => p.i_share).map((p) => p.display_name.split(' ')[0]);
+  const inUse = shown.find((p) => p.is_me);
   const { transfers } = balances;
   return `
-    ${renderPersonCards(people)}
+    ${renderPersonCards(shown)}
 
     <section class="bal-chart-card">
       <div class="bal-head">
         <div>
           <h2 class="bal-title">Money Over Time</h2>
-          <p class="bal-sub">Each person's total at the end of the day.</p>
+          <p class="bal-sub">Each account's total at the end of the day.</p>
         </div>
-        ${others.length ? `
-          <div class="bal-share">
-            <span>${viewers.length ? `Your total is shared with ${esc(viewers.join(', '))}` : 'Only you can see your total'}</span>
-            <button type="button" class="bal-btn" id="bal-share-btn">${viewers.length ? 'Change' : 'Share My Total'}</button>
-          </div>
-        ` : ''}
       </div>
       ${shown.length > 1 ? `
         <div class="bal-legend">${shown.map((p) => `<span><i style="background:${p.color}"></i>${esc(p.name)}</span>`).join('')}</div>
@@ -206,7 +197,7 @@ export function renderBalancesSection({ balances, balanceRange, currentBalance }
       <div class="bal-head">
         <div>
           <h2 class="bal-title">My Wallets</h2>
-          <p class="bal-sub">Where your ${esc(formatPhp(currentBalance))} is kept. Only you can see these.</p>
+          <p class="bal-sub">Where the ${esc(formatPhp(currentBalance))} of ${esc(inUse.name)} is kept. Only you can see these.</p>
         </div>
         <div class="bal-head-btns">
           <button type="button" class="bal-btn bal-btn-lg" data-transfer="">${TRANSFER_ICON}Transfer Money</button>
@@ -263,7 +254,7 @@ function mountChart(el, shown, range) {
     lastWidth = W;
     const small = W < 560;
     const H = small ? 250 : 320;
-    const pad = { l: small ? 48 : 58, r: small ? 66 : 128, t: 16, b: 32 };
+    const pad = { l: small ? 48 : 58, r: small ? 82 : 128, t: 16, b: 32 };
     const x = (d) => pad.l + ((d - start) / (today - start)) * (W - pad.l - pad.r);
     const y = (v) => pad.t + ((maxV - v) / (maxV - minV)) * (H - pad.t - pad.b);
 
@@ -292,7 +283,7 @@ function mountChart(el, shown, range) {
           <circle data-end="${s.id}" cx="${x(today)}" cy="${y(s.pts.at(-1).v)}" r="5" fill="${s.color}" />
         `).join('')}
         ${ends.map(({ s, ly }) => `
-          <text class="bal-end" x="${W - pad.r + 13}" y="${ly + (small ? 4 : -2)}">${esc(s.name.length > 12 ? `${s.name.slice(0, 11)}…` : s.name)}</text>
+          <text class="bal-end" x="${W - pad.r + 13}" y="${ly + (small ? 4 : -2)}">${esc(shorten(s.name, small ? 9 : 15))}</text>
           ${small ? '' : `<text x="${W - pad.r + 13}" y="${ly + 14}">${esc(formatPhp(s.pts.at(-1).v))}</text>`}
         `).join('')}
       </svg>
@@ -360,37 +351,8 @@ function mountChart(el, shown, range) {
 }
 
 // ---- Pop-ups ---------------------------------------------------------------
-function openPopup(slotEl, title, body) {
-  slotEl.innerHTML = `
-    <div class="modal-backdrop">
-      <div class="modal-box bal-modal" role="dialog" aria-modal="true" aria-label="${esc(title)}">
-        <div class="modal-header">
-          <h2 style="font-size:23px; margin:0;">${esc(title)}</h2>
-          <button type="button" class="btn btn-quiet btn-sm bal-close">Close</button>
-        </div>
-        ${body}
-      </div>
-    </div>
-  `;
-  slotEl.querySelector('.bal-close').addEventListener('click', () => { slotEl.innerHTML = ''; });
-  return (sel) => slotEl.querySelector(sel);
-}
-
-// Sends one change, then closes the pop-up and redraws the page. Shows the reason if it fails.
-async function save({ slotEl, button, request, msg, onChanged }) {
-  button.disabled = true;
-  try {
-    await request();
-  } catch (err) {
-    button.disabled = false;
-    showErrorNotice(slotEl.querySelector('.bal-error'), err.message);
-    return;
-  }
-  slotEl.innerHTML = '';
-  await onChanged({ ok: true, msg });
-}
-
-function openTransferForm({ slotEl, wallets, preferredKey, onChanged }) {
+function openTransferForm({ slotEl, wallets: all, preferredKey, onChanged }) {
+  const wallets = all.filter((w) => w.key !== UNASSIGNED);
   const byKey = (key) => wallets.find((w) => w.key === key);
   const richest = (list) => [...list].sort((a, b) => b.balance_php - a.balance_php)[0];
   const preferred = byKey(preferredKey);
@@ -455,7 +417,7 @@ function openTransferForm({ slotEl, wallets, preferredKey, onChanged }) {
       transfer_date: $('#tr-date').value,
       note: $('#tr-note').value.trim()
     };
-    save({
+    savePopup({
       slotEl,
       button: $('[type="submit"]'),
       request: () => apiFetch(`${API}/transfers`, { method: 'POST', body }),
@@ -501,7 +463,7 @@ function openWalletForm({ slotEl, wallet = null, onChanged }) {
   $('#wallet-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const body = { name: $('#wl-name').value.trim(), icon: $('[name="wl-icon"]:checked').value };
-    save({
+    savePopup({
       slotEl,
       button: $('[type="submit"]'),
       request: () => apiFetch(url, { method: wallet ? 'PATCH' : 'POST', body }),
@@ -520,7 +482,7 @@ function openWalletForm({ slotEl, wallet = null, onChanged }) {
     else showErrorNotice($('.bal-error'), `${wallet.name} still has ${formatPhp(wallet.balance_php)}. Bring it to ₱0.00 with a transfer first.`);
   });
   $('#wl-keep').addEventListener('click', () => confirming(false));
-  $('#wl-yes').addEventListener('click', (e) => save({
+  $('#wl-yes').addEventListener('click', (e) => savePopup({
     slotEl,
     button: e.currentTarget,
     request: () => apiFetch(url, { method: 'DELETE' }),
@@ -529,33 +491,57 @@ function openWalletForm({ slotEl, wallet = null, onChanged }) {
   }));
 }
 
-function openShareForm({ slotEl, others, onChanged }) {
-  const $ = openPopup(slotEl, 'Share My Total', `
-    <form id="share-form">
-      <p class="bal-hint">People you tick can see your total for each day on this page. They cannot see your transactions, wallets or transfers. You can turn it off anytime.</p>
-      <div class="bal-share-list">
-        ${others.map((p) => `
-          <label>
-            <input type="checkbox" value="${p.id}" ${p.i_share ? 'checked' : ''} />
-            <span><strong>${esc(p.display_name)}</strong><span>@${esc(p.username)}</span></span>
-          </label>
-        `).join('')}
-      </div>
-      <div class="bal-error"></div>
-      <div class="bud-form-foot"><button type="submit" class="btn btn-primary">Save</button></div>
-    </form>
+// Choose the wallet for records that have none yet. Money in "transactions" may
+// be mixed: income and expenses, and reservation payments too.
+export function openAssignForm({ slotEl, wallets, transactions, onChanged }) {
+  const choices = wallets.filter((w) => w.key !== UNASSIGNED);
+  const single = transactions.length === 1;
+  const $ = openPopup(slotEl, single ? 'Choose a Wallet' : `Unassigned Records (${transactions.length})`, `
+    <p class="bal-hint">${single ? 'Which wallet was used for this record?' : 'These records have no wallet yet. Tap a record to pick its wallet, or give all of them the same one.'}</p>
+    ${single ? '' : `
+      <form class="bal-assign-all">
+        <label for="as-all">Put all of them in</label>
+        <select id="as-all">${choices.map((w) => `<option value="${esc(paymentName(w))}">${esc(w.name)}</option>`).join('')}</select>
+        <button type="submit" class="btn btn-primary btn-sm">Assign All</button>
+      </form>
+    `}
+    <div class="bal-error"></div>
+    <ul class="bal-assign-list">
+      ${transactions.map((t) => `
+        <li>
+          <button type="button" class="bal-assign-row" data-tx="${t.id}" aria-expanded="${single}" ${single ? 'disabled' : ''}>
+            <span><strong>${esc(t.category)}</strong><small>${esc(formatEditorialDate(t.tx_date))}${t.description ? ` &middot; ${esc(t.description)}` : ''}</small></span>
+            <strong class="tabular ${t.tx_type === 'Income' ? 'positive' : 'negative'}">${t.tx_type === 'Income' ? '+' : '-'}${esc(formatPhp(t.amount_php))}</strong>
+          </button>
+          <div class="bal-assign-wallets" ${single ? '' : 'hidden'}>
+            ${choices.map((w) => `<button type="button" class="bal-btn" data-wallet="${esc(paymentName(w))}">${walletIconSvg(w.icon)}${esc(w.name)}</button>`).join('')}
+          </div>
+        </li>
+      `).join('')}
+    </ul>
   `);
-  $('#share-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const ids = [...slotEl.querySelectorAll('.bal-share-list input:checked')].map((x) => Number(x.value));
-    const names = others.filter((p) => ids.includes(p.id)).map((p) => p.display_name);
-    save({
-      slotEl,
-      button: $('[type="submit"]'),
-      request: () => apiFetch(`${API}/balance-shares`, { method: 'PUT', body: { viewer_ids: ids } }),
-      msg: names.length ? `Your total is now shared with ${names.join(', ')}.` : 'Your total is private. Only you can see it.',
-      onChanged
+  const assign = (button, ids, name) => savePopup({
+    slotEl,
+    button,
+    request: () => apiFetch(`${API}/assign-wallet`, { method: 'POST', body: { transaction_ids: ids, payment_method: name } }),
+    msg: `${ids.length === 1 ? 'The record is' : `${ids.length} records are`} now in ${choices.find((w) => paymentName(w) === name).name}.`,
+    onChanged
+  });
+  slotEl.querySelectorAll('.bal-assign-row').forEach((row) => {
+    row.addEventListener('click', () => {
+      const open = row.getAttribute('aria-expanded') !== 'true';
+      slotEl.querySelectorAll('.bal-assign-row').forEach((other) => {
+        other.setAttribute('aria-expanded', open && other === row);
+        other.nextElementSibling.hidden = !(open && other === row);
+      });
     });
+    row.nextElementSibling.querySelectorAll('[data-wallet]').forEach((btn) => {
+      btn.addEventListener('click', () => assign(btn, [Number(row.dataset.tx)], btn.dataset.wallet));
+    });
+  });
+  $('.bal-assign-all')?.addEventListener('submit', (e) => {
+    e.preventDefault();
+    assign($('.bal-assign-all [type="submit"]'), transactions.map((t) => t.id), $('#as-all').value);
   });
 }
 
@@ -565,7 +551,7 @@ function openUndo({ slotEl, transfer: t, onChanged }) {
     <div class="bal-error"></div>
     <div class="bud-form-foot"><button type="button" class="btn btn-danger" id="undo-yes">Yes, Undo</button></div>
   `);
-  $('#undo-yes').addEventListener('click', (e) => save({
+  $('#undo-yes').addEventListener('click', (e) => savePopup({
     slotEl,
     button: e.currentTarget,
     request: () => apiFetch(`${API}/transfers/${t.id}`, { method: 'DELETE' }),
@@ -574,11 +560,10 @@ function openUndo({ slotEl, transfer: t, onChanged }) {
   }));
 }
 
-export function bindBalancesSection({ root, slotEl, balances, balanceRange, onChanged }) {
+export function bindBalancesSection({ root, slotEl, balances, balanceRange, unassigned, onChanged }) {
   if (!balances) return;
-  const { shown, others } = readPeople(balances.people);
   const { wallets, transfers } = balances;
-  mountChart(root.querySelector('#bal-chart'), shown, balanceRange);
+  mountChart(root.querySelector('#bal-chart'), readPeople(balances.people), balanceRange);
 
   const bindUndo = (scope) => scope.querySelectorAll('[data-undo]').forEach((btn) => {
     btn.addEventListener('click', () => openUndo({ slotEl, transfer: transfers.find((t) => t.id === Number(btn.dataset.undo)), onChanged }));
@@ -591,7 +576,7 @@ export function bindBalancesSection({ root, slotEl, balances, balanceRange, onCh
     btn.addEventListener('click', () => openWalletForm({ slotEl, wallet: wallets.find((w) => w.id === Number(btn.dataset.editWallet)), onChanged }));
   });
   root.querySelector('#bal-add-wallet').addEventListener('click', () => openWalletForm({ slotEl, onChanged }));
-  root.querySelector('#bal-share-btn')?.addEventListener('click', () => openShareForm({ slotEl, others, onChanged }));
+  root.querySelector('#bal-unassigned')?.addEventListener('click', () => openAssignForm({ slotEl, wallets, transactions: unassigned, onChanged }));
   root.querySelector('#bal-all-moves')?.addEventListener('click', () => {
     openPopup(slotEl, 'All Transfers', `<div class="bal-moves bal-moves-all"><ul>${transfers.map(renderTransferRow).join('')}</ul></div>`);
     bindUndo(slotEl);

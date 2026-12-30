@@ -49,6 +49,9 @@ export function todayLocal() {
   return `${y}-${m}-${day}`;
 }
 
+// "Passed Away" -> "passed-away", for class names
+export const statusKey = (status) => status.toLowerCase().replaceAll(' ', '-');
+
 export function renderPhotoBox(cat) {
   if (cat.photo_path) {
     return `<div class="photo-frame"><img src="${esc(cat.photo_path)}" alt="${esc(cat.name)}" /></div>`;
