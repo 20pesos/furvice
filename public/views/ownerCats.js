@@ -52,6 +52,9 @@ function catDrawing(c) {
   return `/assets/illustrations/${file}.svg`;
 }
 
+// The Pregnant page: the same cat, lying down ("cat-ginger" becomes "mother-ginger")
+const motherDrawing = (c) => catDrawing(c).replace('cat-munchkin-', 'cat-').replace('/cat-', '/mother-');
+
 // By Litter: cards or a list, remembered in this browser
 const VIEW_KEY = 'furvice_catalog_view';
 function savedCatalogView() {
@@ -569,40 +572,46 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     return cachedCats.filter((c) => c.sex === 'Female' && !['Rehomed', 'Passed Away'].includes(c.status) && !listed.has(c.id));
   }
 
+  function renderPregnantCard(p) {
+    const c = cachedCats.find((x) => x.id === p.cat_id);
+    const icon = catIconSrc(c.icon);
+    const picture = c.photo_path
+      ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />`
+      : `<img class="${icon ? 'is-icon' : 'is-drawing'}" src="${icon || motherDrawing(c)}" alt="" />`;
+    return `
+      <article class="preg-card">
+        <div class="preg-card-top">
+          <span class="preg-label">${CAT_ICONS.paw}<span>${['Expecting', c.breed_name].filter(Boolean).map(esc).join(' &middot; ')}</span></span>
+          <span class="preg-added">Added ${esc(formatEditorialDate(p.created_at.slice(0, 10)))}</span>
+        </div>
+        <div class="preg-photo">${picture}</div>
+        <div class="preg-body">
+          <h3>${esc(c.name)}</h3>
+          <p>${[c.breed_name, c.sex, c.cat_code].filter(Boolean).map((v) => `<span>${esc(v)}</span>`).join(' &middot; ')}</p>
+        </div>
+        <div class="preg-actions">
+          <button type="button" class="btn preg-birth-btn" data-birth="${p.id}">Has Given Birth</button>
+          <button type="button" class="btn preg-remove-btn" data-remove-pregnant="${p.id}">Remove</button>
+        </div>
+      </article>
+    `;
+  }
+
   function renderPregnantView() {
     return `
       <section class="preg-section">
         <div class="preg-head">
           <div>
             <h2>Pregnant Cats</h2>
-            <p class="muted">When the kittens are born, press Has Given Birth to add them.</p>
+            <p>When the kittens are born, press Has Given Birth to add them.</p>
           </div>
-          <button type="button" class="btn btn-primary" id="btn-add-pregnant">+ Add Pregnant Cat</button>
+          <div class="cat-head-actions">
+            <button type="button" class="btn fin-record-btn is-active" id="btn-add-pregnant">${CAT_ICONS.plus}Add Pregnant Cat</button>
+          </div>
         </div>
-        ${cachedPregnancies.length ? `
-          <div class="preg-grid">
-            ${cachedPregnancies.map((p) => {
-              const c = cachedCats.find((x) => x.id === p.cat_id);
-              const icon = catIconSrc(c.icon);
-              return `
-                <article class="preg-card">
-                  <div class="preg-photo">
-                    ${c.photo_path ? `<img src="${esc(c.photo_path)}" alt="${esc(c.name)}" />` : icon ? `<img class="is-icon" src="${icon}" alt="" />` : CAT_ICONS.cat}
-                  </div>
-                  <div class="preg-body">
-                    <h3>${esc(c.name)}</h3>
-                    <p>${esc(breedLabel(c.breed_name))}</p>
-                    <p class="muted">Added ${esc(formatEditorialDate(p.created_at.slice(0, 10)))}</p>
-                    <div class="preg-actions">
-                      <button type="button" class="btn btn-primary btn-sm" data-birth="${p.id}">Has Given Birth</button>
-                      <button type="button" class="btn btn-quiet btn-sm" data-remove-pregnant="${p.id}">Remove</button>
-                    </div>
-                  </div>
-                </article>
-              `;
-            }).join('')}
-          </div>
-        ` : '<p class="preg-empty muted">No pregnant cats right now.</p>'}
+        ${cachedPregnancies.length
+          ? `<div class="preg-grid">${cachedPregnancies.map(renderPregnantCard).join('')}</div>`
+          : '<p class="preg-empty">No pregnant cats right now.</p>'}
       </section>
     `;
   }

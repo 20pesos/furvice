@@ -15074,7 +15074,7 @@ select.res-inline-select:focus {
 
 /* Catalog > Pregnant */
 .preg-section {
-  padding: 22px 0;
+  padding: 26px 0 22px;
 }
 
 .preg-head {
@@ -15082,92 +15082,262 @@ select.res-inline-select:focus {
   align-items: center;
   justify-content: space-between;
   flex-wrap: wrap;
-  gap: 14px;
-  margin-bottom: 18px;
+  gap: 16px 32px;
+  margin-bottom: 38px;
 }
 
 .preg-head h2 {
   margin: 0;
-  font-size: 22px;
+  color: #1D1108;
+  font-family: 'Lora', Georgia, serif;
+  font-size: 34px;
+  font-weight: 600;
+  line-height: 1.2;
+  letter-spacing: -0.01em;
 }
 
 .preg-head p {
-  margin: 3px 0 0;
-  font-size: 14px;
+  max-width: none;
+  margin: 5px 0 0;
+  color: #675B50;
+  font-size: 16px;
 }
 
+/* Three cards in a row on a wide screen, never more */
 .preg-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(min(330px, 100%), 1fr));
-  gap: 18px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, max(310px, (100% - 56px) / 3)), 1fr));
+  gap: 0 28px;
+  margin-bottom: -28px;
 }
 
+/* The cards of one row share their four lines, so pictures, names and buttons stay level */
 .preg-card {
-  display: flex;
-  gap: 16px;
-  padding: 14px;
-  border: 1px solid #E9DDD0;
-  border-radius: 14px;
-  background: #FFFDF8;
-  box-shadow: 0 1px 2px rgba(120, 84, 52, 0.12);
+  display: grid;
+  grid-template-rows: auto auto 1fr auto;
+  grid-template-rows: subgrid;
+  grid-row: span 4;
+  gap: 0;
+  min-width: 0;
+  margin-bottom: 28px;
+  padding: 24px;
+  border: 1px solid #E8DDCF;
+  border-radius: 16px;
+  background: #FFFBF3;
+  box-shadow: 0 2px 5px rgba(96, 62, 34, 0.1), 0 8px 20px rgba(96, 62, 34, 0.05);
 }
 
-.preg-photo {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 104px;
-  height: 118px;
-  overflow: hidden;
-  border-radius: 11px;
-  background: #F8E6D6;
+.preg-card-top,
+.preg-body,
+.preg-actions {
+  container-type: inline-size;
+}
+
+.preg-card-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  align-content: flex-start;
+  gap: 8px;
+  margin-bottom: 18px;
+}
+
+.preg-label {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 12px 5px 10px;
+  border-radius: 16px;
+  background: #F8E4DC;
+  color: #8A3518;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.preg-label > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.preg-label .cat-paw {
   color: #B0431E;
 }
 
+.preg-added {
+  color: #746A5F;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.preg-photo {
+  display: grid;
+  place-items: center;
+  aspect-ratio: 1.9;
+  overflow: hidden;
+  border-radius: 12px;
+  background: #F7EBE1;
+}
+
 .preg-photo img {
+  display: block;
   width: 100%;
   height: 100%;
+  min-height: 0;
   object-fit: cover;
+  object-position: center 30%;
+}
+
+.preg-photo img.is-drawing {
+  height: 91%;
+  object-fit: contain;
+  object-position: center;
 }
 
 .preg-photo img.is-icon {
+  height: 86%;
   object-fit: contain;
-}
-
-.preg-photo svg {
-  width: 44px;
-  height: 44px;
+  object-position: center;
 }
 
 .preg-body {
-  flex: 1;
   min-width: 0;
+  padding: 20px 0;
 }
 
 .preg-body h3 {
   margin: 0;
-  font-size: 19px;
+  color: #1D1108;
+  font-family: 'Lora', Georgia, serif;
+  font-size: 27px;
+  font-weight: 700;
+  line-height: 1.25;
+  letter-spacing: -0.01em;
   overflow-wrap: anywhere;
 }
 
 .preg-body p {
-  margin: 2px 0 0;
-  font-size: 13.5px;
+  max-width: none;
+  margin: 5px 0 0;
+  color: #40362E;
+  font-size: 18px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
 }
 
 .preg-actions {
   display: flex;
   flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 12px;
+  gap: 12px 15px;
+}
+
+.preg-actions .btn {
+  height: 42px;
+  padding: 0 16px;
+  border-radius: 9px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.preg-actions .preg-birth-btn {
+  border: 1px solid #B8451F;
+  background: linear-gradient(180deg, #C54F26, #BD4922);
+  color: #FFFBF6;
+  box-shadow: inset 0 0 0 1.5px rgba(255, 214, 186, 0.42), 0 4px 12px rgba(196, 78, 38, 0.3);
+}
+
+.preg-actions .preg-birth-btn:hover {
+  background: linear-gradient(180deg, #B94720, #AE401B);
+}
+
+.preg-actions .preg-remove-btn {
+  border: 1px solid #DDD1C1;
+  background: #FFFDF8;
+  color: #33291F;
+  box-shadow: 0 1px 2px rgba(96, 62, 34, 0.08);
+}
+
+.preg-actions .preg-remove-btn:hover {
+  border-color: #C6B39D;
+  background: #FBF3E7;
+}
+
+.preg-actions .btn:focus-visible {
+  outline: 2px solid #B04A2A;
+  outline-offset: 2px;
 }
 
 .preg-empty {
   max-width: none;
   padding: 34px 20px;
-  border: 1px dashed #D9C7B2;
-  border-radius: 14px;
+  border: 1px dashed #D3BFA8;
+  border-radius: 16px;
+  background: #FFFBF3;
+  color: #675B50;
   text-align: center;
+}
+
+@container (max-width: 370px) {
+  .preg-label {
+    padding: 4px 9px 4px 7px;
+    gap: 4px;
+    font-size: 12.5px;
+  }
+
+  .preg-added {
+    font-size: 12px;
+  }
+
+  .preg-body h3 {
+    font-size: 24px;
+  }
+
+  .preg-body p {
+    font-size: 16px;
+  }
+
+  .preg-actions .btn {
+    padding: 0 14px;
+    font-size: 15px;
+  }
+}
+
+@media (max-width: 1400px) {
+  .preg-grid {
+    gap: 0 20px;
+    margin-bottom: -20px;
+    grid-template-columns: repeat(auto-fill, minmax(min(100%, max(310px, (100% - 40px) / 3)), 1fr));
+  }
+
+  .preg-card {
+    margin-bottom: 20px;
+    padding: 18px 16px;
+  }
+}
+
+@media (max-width: 760px) {
+  .preg-section {
+    padding-top: 6px;
+  }
+
+  .preg-head {
+    margin-bottom: 24px;
+  }
+
+  .preg-head h2 {
+    font-size: 28px;
+  }
+
+  .preg-head p {
+    font-size: 15px;
+  }
+
+  .preg-actions .btn {
+    height: 44px;
+  }
 }
 
 .preg-choices {
