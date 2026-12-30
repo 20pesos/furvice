@@ -140,6 +140,13 @@ export function renderPrivateLanding({ root, state }) {
         </div>
       </div>
 
+      <div class="cat-wall-bottom-left">
+        <button type="button" id="btn-toggle-wall-motion" class="cat-wall-mini-pill" aria-pressed="false">
+          <span id="wall-motion-icon" aria-hidden="true">&#10074;&#10074;</span>
+          <span id="wall-motion-label">Pause motion</span>
+        </button>
+      </div>
+
       <button type="button" id="btn-scroll-features" class="cat-wall-scroll-cue">
         <span>Explore features</span>
         <span aria-hidden="true">&darr;</span>
@@ -277,94 +284,51 @@ export function renderPrivateLanding({ root, state }) {
 
   const stageEl = document.getElementById('cat-wall-stage');
   const gridEl = document.getElementById('cat-wall-grid');
+  const toggleBtn = document.getElementById('btn-toggle-wall-motion');
+  const iconEl = document.getElementById('wall-motion-icon');
+  const labelEl = document.getElementById('wall-motion-label');
 
-  // Position columns statically with balanced staggered vertical offsets
-  const tracks = [...stageEl.querySelectorAll('.cat-wall-track')].map((el, idx) => ({
+  const tracks = [...stageEl.querySelectorAll('.cat-wall-track')].map((el) => ({
     el,
     firstSet: el.querySelector('.cat-wall-set'),
-    baseRatio: idx % 2 === 0 ? -0.18 : -0.32
+    dir: Number(el.dataset.dir) || -1,
+    speed: Number(el.dataset.speed) || 24,
+    offset: 0,
+    initialized: false
   }));
 
-  function alignColumns() {
-    for (const t of tracks) {
-      const setH = t.firstSet ? t.firstSet.offsetHeight : 0;
-      if (setH > 0) {
-        t.el.style.transform = `translate3d(0, ${(setH * t.baseRatio).toFixed(1)}px, 0)`;
-      }
-    }
-  }
-  alignColumns();
+  let isPaused = false;
+  let lastTs = 0;
 
-  // Polaroid Table interaction: organic resting angles, smooth straighten & lift under cursor
-  const POLAROID_ANGLES = [-4.2, 3.4, -2.8, 4.6, -3.6, 2.9, -4.8, 3.8, -2.4, 4.1, -3.2, 3.5];
-  const tiles = [...stageEl.querySelectorAll('.cat-wall-tile')].map((el, idx) => ({
-    el,
-    isCutout: el.classList.contains('cat-tile-cutout'),
-    baseRot: POLAROID_ANGLES[idx % POLAROID_ANGLES.length],
-    cx: 0,
-    cy: 0,
-    rot: POLAROID_ANGLES[idx % POLAROID_ANGLES.length],
-    sc: 1,
-    ty: 0
-  }));
-
-  function measureTiles() {
-    for (const t of tiles) {
-      t.el.style.transform = 'none';
-    }
-    const stageRect = stageEl.getBoundingClientRect();
-    for (const t of tiles) {
-      const r = t.el.getBoundingClientRect();
-      t.cx = r.left - stageRect.left + r.width / 2;
-      t.cy = r.top - stageRect.top + r.height / 2;
-      t.el.style.transform = `rotate(${t.baseRot}deg)`;
-    }
-  }
-
-  let measured = false;
-  let pointerActive = false;
-  let mouseX = 0;
-  let mouseY = 0;
+  let targetX = 0;
+  let targetY = 0;
+  let curX = 0;
+  let curY = 0;
 
   const onMouseMove = (e) => {
-    const rect = stageEl.getBoundingClientRect();
-    mouseX = e.clientX - rect.left;
-    mouseY = e.clientY - rect.top;
-    pointerActive = mouseY >= 0 && mouseY <= rect.height;
-    if (!measured) {
-      alignColumns();
-      measureTiles();
-      measured = true;
-    }
+    targetX = (e.clientX / window.innerWidth - 0.5) * 2;
+    targetY = (e.clientY / window.innerHeight - 0.5) * 2;
   };
   const onMouseLeave = () => {
-    pointerActive = false;
-  };
-  const onResize = () => {
-    alignColumns();
-    measureTiles();
-    measured = true;
+    targetX = 0;
+    targetY = 0;
   };
 
   window.addEventListener('mousemove', onMouseMove, { passive: true });
   document.addEventListener('mouseleave', onMouseLeave);
-  window.addEventListener('resize', onResize, { passive: true });
   activeWallCleanup = () => {
     window.removeEventListener('mousemove', onMouseMove);
     document.removeEventListener('mouseleave', onMouseLeave);
-    window.removeEventListener('resize', onResize);
   };
 
-  const RADIUS = 250;
-
-  // Re-measure once images finish decoding so tile centers are exact
-  window.setTimeout(() => {
-    if (document.body.contains(stageEl)) {
-      alignColumns();
-      measureTiles();
-      measured = true;
-    }
-  }, 250);
+  if (toggleBtn) {
+    toggleBtn.addEventListener('click', () => {
+      isPaused = !isPaused;
+      toggleBtn.setAttribute('aria-pressed', isPaused ? 'true' : 'false');
+      if (iconEl) iconEl.innerHTML = isPaused ? '&#9654;' : '&#10074;&#10074;';
+      if (labelEl) labelEl.textContent = isPaused ? 'Play motion' : 'Pause motion';
+    });
+  }
 
   function step(ts) {
     if (!document.body.contains(stageEl)) {
@@ -376,44 +340,32 @@ export function renderPrivateLanding({ root, state }) {
       return;
     }
 
-    if (!measured && tracks[0]?.firstSet?.offsetHeight > 0) {
-      alignColumns();
-      measureTiles();
-      measured = true;
-    }
+    const dt = lastTs ? Math.min(0.05, (ts - lastTs) / 1000) : 0;
+    lastTs = ts;
 
+    curX += (targetX - curX) * 0.05;
+    curY += (targetY - curY) * 0.05;
     if (gridEl) {
-      gridEl.style.transform = 'translate3d(0, 0, 0)';
+      const panX = (-curX * 32).toFixed(2);
+      const panY = (-curY * 20).toFixed(2);
+      gridEl.style.transform = `translate3d(${panX}px, ${panY}px, 0)`;
     }
 
-    for (let i = 0; i < tiles.length; i++) {
-      const t = tiles[i];
-      let targetRot = t.baseRot;
-      let targetSc = 1;
-      let targetTy = 0;
-
-      if (pointerActive && measured) {
-        const dist = Math.hypot(t.cx - mouseX, t.cy - mouseY);
-        if (dist < RADIUS) {
-          const w = Math.pow(1 - dist / RADIUS, 1.4);
-          const wiggle = Math.sin(ts * 0.011 + i * 1.3) * 7.5 * w;
-          targetRot = t.baseRot * (1 - w) + wiggle;
-          targetSc = 1 + 0.14 * w;
-          targetTy = -14 * w;
+    if (!isPaused) {
+      for (const t of tracks) {
+        const setH = t.firstSet ? t.firstSet.offsetHeight : 0;
+        if (setH <= 0) continue;
+        if (!t.initialized) {
+          t.offset = t.dir > 0 ? -setH * 0.5 : 0;
+          t.initialized = true;
         }
-      }
-
-      t.rot += (targetRot - t.rot) * 0.16;
-      t.sc += (targetSc - t.sc) * 0.16;
-      t.ty += (targetTy - t.ty) * 0.16;
-
-      const lifted = t.sc > 1.03;
-      t.el.style.zIndex = lifted ? '8' : '1';
-      t.el.style.transform = `translate3d(0, ${t.ty.toFixed(2)}px, 0) rotate(${t.rot.toFixed(2)}deg) scale(${t.sc.toFixed(3)})`;
-      if (!t.isCutout) {
-        t.el.style.boxShadow = lifted
-          ? '0 16px 34px rgba(28, 25, 23, 0.18)'
-          : '0 4px 12px rgba(28, 25, 23, 0.07)';
+        t.offset += t.dir * t.speed * dt;
+        if (t.dir < 0 && t.offset <= -setH) {
+          t.offset += setH;
+        } else if (t.dir > 0 && t.offset >= 0) {
+          t.offset -= setH;
+        }
+        t.el.style.transform = `translate3d(0, ${t.offset.toFixed(2)}px, 0)`;
       }
     }
 
