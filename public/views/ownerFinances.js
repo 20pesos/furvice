@@ -60,6 +60,8 @@ function animateNumber(el, fromVal, toVal, durationMs = 440) {
   window.requestAnimationFrame(tick);
 }
 
+const LEDGER_CELL_CLASSES = ['ledger-date', '', '', '', 'num-col', '']; // of the six Transactions columns
+
 function animateEntrance(el, { y = 10, scale = 1, duration = 240, delay = 0 } = {}) {
   if (!el || typeof el.animate !== 'function') return;
   el.animate(
@@ -1181,6 +1183,7 @@ export async function renderOwnerFinances({ root }) {
                   </tr>
                 </thead>
                 <tbody id="ledger-tbody"></tbody>
+                <tfoot class="ledger-sizer" aria-hidden="true"><tr>${ledgerSizerCells()}</tr></tfoot>
               </table>
             </div>
           </section>
@@ -1194,6 +1197,69 @@ export async function renderOwnerFinances({ root }) {
       </div>
     `;
     bindNotice(root, () => { feedback = null; });
+
+    // What a transaction shows in each column
+    function ledgerCells(t) {
+      const groupDesc = t.grouping_mode === 'Litter'
+        ? `Litter Split: ${t.litter_name || '—'} (${t.allocations.length} cats)`
+        : t.grouping_mode === 'Activity'
+          ? `Shared (${t.activity_label || t.category}): ${t.allocations.map((a) => a.cat_name).join(', ')}`
+          : (t.litter_name ? `Litter: ${t.litter_name}` : (t.cat_name ? `Cat: ${t.cat_name}` : 'General Cattery'));
+      return [
+        esc(t.tx_date),
+        `<div class="ledger-cat">
+           <strong>${esc(t.category)}</strong>
+           ${t.is_void ? ' <span class="negative">(VOID)</span>' : ''}
+           <div class="ledger-sub ${t.tx_type === 'Income' ? 'is-income' : 'is-expense'}">${esc(t.tx_type)}</div>
+         </div>`,
+        `<div class="ledger-notes">
+           <div>${esc(t.description || '—')}</div>
+           <div class="ledger-sub">${esc(groupDesc)}</div>
+         </div>`,
+        renderMethodBadge(t.payment_method, t.wallet_icon, t.is_void ? null : t.id),
+        `<strong>${t.tx_type === 'Income' ? '+' : '-'}${esc(formatPhp(t.amount_php))}</strong>`,
+        t.is_void
+          ? `<div class="ledger-void">
+               <span class="ledger-sub">${esc(t.void_reason)}</span>
+               ${!t.is_reservation_linked ? `<button type="button" class="ledger-act restore-tx-btn" data-id="${t.id}">Undo Void</button>` : ''}
+             </div>`
+          : t.is_reservation_linked
+            ? `<span class="ledger-res">Reservation #${t.linked_reservation_id}</span>`
+            : `<div class="ledger-acts">
+                 <button type="button" class="ledger-act dup-tx-btn" data-id="${t.id}" title="Duplicate with today's date">Duplicate</button>
+                 <button type="button" class="ledger-act is-icon edit-tx-btn" data-id="${t.id}" title="Edit transaction" aria-label="Edit transaction">${ICO.pencil}</button>
+                 <button type="button" class="ledger-act is-icon is-void-act void-tx-btn" data-id="${t.id}" title="Void transaction" aria-label="Void transaction">${ICO.ban}</button>
+               </div>`
+      ];
+    }
+
+    // An unseen last row with the contents of every transaction, so the columns
+    // keep the same widths whichever ones are listed
+    function ledgerSizerCells() {
+      const columns = LEDGER_CELL_CLASSES.map(() => new Set());
+      cachedTransactions.forEach((t) => ledgerCells(t).forEach((html, i) => {
+        columns[i].add(html.replace(/ (data-id|data-assign-tx)="\d+"/g, ''));
+      }));
+      return columns.map((contents, i) => `
+        <td class="${LEDGER_CELL_CLASSES[i]}"><div>${[...contents].map((html) => `<div>${html}</div>`).join('')}</div></td>
+      `).join('');
+    }
+
+    // Shows the filtered rows while the screen stays where it is, also when the
+    // new list is too short to reach that far
+    function refreshLedger() {
+      const ledger = root.querySelector('.ledger');
+      const y = window.scrollY;
+      const page = document.documentElement;
+      ledger.style.minHeight = '';
+      renderLedgerRows();
+      if (page.scrollHeight < y + window.innerHeight) {
+        const tall = ledger.offsetHeight + y + window.innerHeight;
+        ledger.style.minHeight = `${tall}px`;
+        ledger.style.minHeight = `${tall - Math.floor(page.scrollHeight - y - window.innerHeight)}px`;
+      }
+      window.scrollTo(0, y);
+    }
 
     function renderLedgerRows() {
       const tbody = document.getElementById('ledger-tbody');
@@ -1237,45 +1303,11 @@ export async function renderOwnerFinances({ root }) {
       }
 
       tbody.innerHTML = filtered.map((t) => {
-        const groupDesc = t.grouping_mode === 'Litter'
-          ? `Litter Split: ${t.litter_name || '—'} (${t.allocations.length} cats)`
-          : t.grouping_mode === 'Activity'
-            ? `Shared (${t.activity_label || t.category}): ${t.allocations.map((a) => a.cat_name).join(', ')}`
-            : (t.litter_name ? `Litter: ${t.litter_name}` : (t.cat_name ? `Cat: ${t.cat_name}` : 'General Cattery'));
+        const cells = ledgerCells(t);
+        const amountColor = t.tx_type === 'Income' ? 'positive' : 'negative';
         return `
           <tr class="${t.is_void ? 'is-void' : ''}">
-            <td class="ledger-date">${esc(t.tx_date)}</td>
-            <td>
-              <div class="ledger-cat">
-                <strong>${esc(t.category)}</strong>
-                ${t.is_void ? ' <span class="negative">(VOID)</span>' : ''}
-                <div class="ledger-sub ${t.tx_type === 'Income' ? 'is-income' : 'is-expense'}">${esc(t.tx_type)}</div>
-              </div>
-            </td>
-            <td>
-              <div class="ledger-notes">
-                <div>${esc(t.description || '—')}</div>
-                <div class="ledger-sub">${esc(groupDesc)}</div>
-              </div>
-            </td>
-            <td>${renderMethodBadge(t.payment_method, t.wallet_icon, t.is_void ? null : t.id)}</td>
-            <td class="num-col ${t.tx_type === 'Income' ? 'positive' : 'negative'}">
-              <strong>${t.tx_type === 'Income' ? '+' : '-'}${esc(formatPhp(t.amount_php))}</strong>
-            </td>
-            <td>
-              ${t.is_void
-                ? `<div class="ledger-void">
-                     <span class="ledger-sub">${esc(t.void_reason)}</span>
-                     ${!t.is_reservation_linked ? `<button type="button" class="ledger-act restore-tx-btn" data-id="${t.id}">Undo Void</button>` : ''}
-                   </div>`
-                : t.is_reservation_linked
-                  ? `<span class="ledger-res">Reservation #${t.linked_reservation_id}</span>`
-                  : `<div class="ledger-acts">
-                       <button type="button" class="ledger-act dup-tx-btn" data-id="${t.id}" title="Duplicate with today's date">Duplicate</button>
-                       <button type="button" class="ledger-act is-icon edit-tx-btn" data-id="${t.id}" title="Edit transaction" aria-label="Edit transaction">${ICO.pencil}</button>
-                       <button type="button" class="ledger-act is-icon is-void-act void-tx-btn" data-id="${t.id}" title="Void transaction" aria-label="Void transaction">${ICO.ban}</button>
-                     </div>`}
-            </td>
+            ${cells.map((html, i) => `<td class="${LEDGER_CELL_CLASSES[i]}${i === 4 ? ` ${amountColor}` : ''}">${html}</td>`).join('')}
           </tr>
         `;
       }).join('') || '<tr><td colspan="6"><div class="ledger-empty">No transactions match the current filter.</div></td></tr>';
@@ -2496,22 +2528,29 @@ export async function renderOwnerFinances({ root }) {
             b.classList.toggle('active', b === btn);
             b.setAttribute('aria-pressed', b === btn);
           });
-          renderLedgerRows();
+          refreshLedger();
         });
       });
       pickOne('.ledger-type-chip', (d) => { filterType = d.type; });
       pickOne('.ledger-date-chip', (d) => { filterDateRange = d.drange; });
       document.getElementById('ledger-search').addEventListener('input', (e) => {
         filterSearch = e.target.value;
-        renderLedgerRows();
+        refreshLedger();
       });
+      // The lists keep one width, so a long name may be cut short: pointing at it shows all of it
+      const showFullName = (select) => {
+        select.title = select.value === 'all' ? '' : select.selectedOptions[0].textContent;
+      };
+      root.querySelectorAll('.ledger select').forEach(showFullName);
       document.getElementById('ledger-cat-filter').addEventListener('change', (e) => {
         filterCategory = e.target.value;
-        renderLedgerRows();
+        showFullName(e.target);
+        refreshLedger();
       });
       document.getElementById('ledger-method-filter').addEventListener('change', (e) => {
         filterMethod = e.target.value;
-        renderLedgerRows();
+        showFullName(e.target);
+        refreshLedger();
       });
       document.getElementById('btn-export-csv').addEventListener('click', () => {
         exportTransactionsCsv(currentFilteredRows);
