@@ -1,3 +1,4 @@
+import crypto from 'node:crypto';
 import { hashPassword } from './auth.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from './validators.js';
 
@@ -222,7 +223,7 @@ export function seedDatabase(db) {
     'Pending final booster before release',
     'Private note: Under 90 days — hold until 3 months old.',
     20000, 'Photo Placeholder — Biscuit · Cinnamon Calico Munchkin',
-    'demo0000000000000000000000000001', now, now, now
+    crypto.randomBytes(16).toString('hex'), now, now, now
   ).lastInsertRowid);
 
   const wafflesId = Number(db.prepare(`

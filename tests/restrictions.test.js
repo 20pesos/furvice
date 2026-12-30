@@ -1911,6 +1911,25 @@ test('31. Demo icons and the pregnant cat are added once, and never replace a ch
   `));
   await start();
   assert.equal(mochas(), 0);
+
+  // Biscuit's shared link: new data has a real one, and the old broken one is repaired, also for visitors
+  const links = () => edit((db) => ({
+    cat: db.prepare("SELECT share_token AS t FROM cats WHERE name = 'Biscuit'").get().t,
+    saved: db.prepare('SELECT share_token AS t FROM visitor_saved_cards').get()?.t
+  }));
+  assert.match(links().cat, /^[a-f0-9]{32}$/);
+  edit((db) => db.exec(`
+    UPDATE cats SET share_token = 'demo0000000000000000000000000001' WHERE name = 'Biscuit';
+    INSERT INTO visitors (username, display_name, password_hash, created_at) VALUES ('fan', 'Fan', 'x', '2026-01-01');
+    INSERT INTO visitor_saved_cards (visitor_id, cat_id, share_token, saved_at)
+      SELECT v.id, c.id, c.share_token, c.created_at FROM cats c, visitors v WHERE c.name = 'Biscuit' AND v.username = 'fan';
+  `));
+  await start();
+  const repaired = links();
+  assert.match(repaired.cat, /^[a-f0-9]{32}$/);
+  assert.equal(repaired.saved, repaired.cat);
+  await start();
+  assert.deepEqual(links(), repaired);
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
