@@ -44,7 +44,7 @@ export async function renderSharedCatCard({ root, state, navigate }, token) {
                 <h1 class="cc-name">${esc(c.name)}</h1>
               </div>
               <div class="cc-stat-group">
-                <span class="flair-tag">${esc(c.breed_name)}</span>
+                ${c.breed_name ? `<span class="flair-tag">${esc(c.breed_name)}</span>` : ''}
                 <span class="cc-age-stat tabular">AGE ${esc(c.age_label.toUpperCase())}</span>
               </div>
             </header>

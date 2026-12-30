@@ -2,7 +2,7 @@ import { requireOwner } from '../auth.js';
 import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { cleanText, isValidIsoDate, todayIso } from '../validators.js';
-import { generateUniqueCatCode } from './cats.js';
+import { generateUniqueCatCode, photoLabel } from './cats.js';
 
 const MAX_KITTENS = 15;
 const CAN_BE_PREGNANT = "c.sex = 'Female' AND c.status NOT IN ('Rehomed', 'Passed Away')";
@@ -11,7 +11,7 @@ const currentPregnancy = (ctx) => ctx.db.prepare(`
   SELECT p.id, p.cat_id, c.name, c.breed_id, c.birth_date, b.name AS breed_name
   FROM pregnancies p
   JOIN cats c ON c.id = p.cat_id
-  JOIN breeds b ON b.id = c.breed_id
+  LEFT JOIN breeds b ON b.id = c.breed_id
   WHERE p.id = ? AND p.owner_id = ? AND p.born_at IS NULL AND ${CAN_BE_PREGNANT}
 `).get(Number(ctx.params.id), ctx.user.id);
 
@@ -74,7 +74,7 @@ export function registerPregnancyRoutes(router) {
     let father = null;
     if (body.father_id) {
       father = db.prepare(`
-        SELECT c.id, c.name, c.birth_date, b.name AS breed_name FROM cats c JOIN breeds b ON b.id = c.breed_id
+        SELECT c.id, c.name, c.birth_date, b.name AS breed_name FROM cats c LEFT JOIN breeds b ON b.id = c.breed_id
         WHERE c.id = ? AND c.owner_id = ? AND c.sex = 'Male'
       `).get(Number(body.father_id), user.id);
       if (!father) return sendError(ctx.res, 400, 'Choose one of your male cats as the father.');
@@ -95,7 +95,7 @@ export function registerPregnancyRoutes(router) {
     const result = withTransaction(db, () => {
       const now = new Date().toISOString();
       const litterName = newLitterName(db, user.id, mother.name);
-      const breeds = father && father.breed_name !== mother.breed_name ? `${mother.breed_name} x ${father.breed_name}` : mother.breed_name;
+      const breeds = [...new Set([mother.breed_name, father?.breed_name])].filter(Boolean).join(' x ');
       const litterId = Number(db.prepare(`
         INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, icon, created_at)
         VALUES (?, ?, ?, ?, ?, ?, '', '', ?)
@@ -108,7 +108,7 @@ export function registerPregnancyRoutes(router) {
           ) VALUES (?, ?, ?, ?, ?, ?, ?, 'Available', ?, ?, ?, ?, 'Not yet vaccinated', ?, ?, ?)
         `).run(
           generateUniqueCatCode(db), user.id, litterId, k.name, mother.breed_id, k.sex, birthDate, mother.cat_id, father?.id ?? null,
-          mother.name, father?.name || 'Unknown', `Photo Placeholder — ${k.name} (${mother.breed_name})`, now, now
+          mother.name, father?.name || 'Unknown', photoLabel(k.name, mother.breed_name), now, now
         ).lastInsertRowid);
         logAudit(db, {
           ownerId: user.id, entityType: 'cat', entityId: catId, action: 'CREATE', afterObj: { name: k.name, status: 'Available' }, note: `Born to ${mother.name}`

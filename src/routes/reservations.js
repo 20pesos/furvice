@@ -112,7 +112,7 @@ export function registerReservationRoutes(router) {
         c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.owner_id = ?
       ORDER BY CASE r.status WHEN 'Confirmed' THEN 0 WHEN 'Completed' THEN 1 ELSE 2 END, r.id DESC
     `).all(ctx.user.id);
@@ -254,7 +254,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(createdId);
 
@@ -317,7 +317,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -392,7 +392,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -432,7 +432,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -506,7 +506,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -568,7 +568,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -657,7 +657,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -788,7 +788,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 
@@ -842,7 +842,7 @@ export function registerReservationRoutes(router) {
              c.litter_id, b.name AS breed_name
       FROM reservations r
       JOIN cats c ON c.id = r.cat_id
-      JOIN breeds b ON b.id = c.breed_id
+      LEFT JOIN breeds b ON b.id = c.breed_id
       WHERE r.id = ?
     `).get(id);
 

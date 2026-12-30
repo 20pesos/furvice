@@ -1,4 +1,4 @@
-import { apiFetch, esc, getSavedViewMode, renderPhotoBox, renderViewToggleHtml, saveViewMode, statusKey } from '../api.js';
+import { apiFetch, breedLabel, esc, getSavedViewMode, renderPhotoBox, renderViewToggleHtml, saveViewMode, statusKey } from '../api.js';
 import { openShareCardModal } from './shareModal.js';
 
 const STATUS_FILTERS = [
@@ -478,7 +478,7 @@ export async function renderPublicCatalog({ root, navigate }) {
                 <div class="catalog-grid-body">
                   <div class="catalog-row-meta" style="margin-bottom:0;">
                     <span class="status-label ${statusClass}">${esc(k.status)}</span>
-                    <span class="flair-tag">${esc(k.breed_name)}</span>
+                    <span class="flair-tag">${esc(breedLabel(k.breed_name))}</span>
                     <span class="muted tabular" style="font-size:12px;">${esc(k.cat_code)}</span>
                     ${k.share_enabled ? '<span class="flair-tag positive">Shared</span>' : ''}
                   </div>
@@ -525,7 +525,7 @@ export async function renderPublicCatalog({ root, navigate }) {
                 <div>
                   <div class="catalog-row-meta">
                     <span class="status-label ${statusClass}">${esc(k.status)}</span>
-                    <span class="flair-tag">${esc(k.breed_name)}</span>
+                    <span class="flair-tag">${esc(breedLabel(k.breed_name))}</span>
                     <span class="muted tabular">${esc(k.cat_code)}</span>
                     ${k.share_enabled ? '<span class="flair-tag positive">Shared</span>' : ''}
                   </div>
@@ -741,7 +741,7 @@ export async function renderPublicKittenDetail({ root, navigate }, kittenId) {
           <div>
             <div class="catalog-row-meta">
               <span class="status-label ${statusClass}">${esc(k.status)}</span>
-              <span class="flair-tag">${esc(k.breed_name)}</span>
+              <span class="flair-tag">${esc(breedLabel(k.breed_name))}</span>
               <span class="muted tabular">${esc(k.cat_code)}</span>
             </div>
             <h1 style="font-size:44px; margin-bottom:14px;">${esc(k.name)}</h1>
@@ -751,7 +751,7 @@ export async function renderPublicKittenDetail({ root, navigate }, kittenId) {
 
             <div class="table-wrap">
               <table>
-                <tr><th>Breed</th><td>${esc(k.breed_name)}</td></tr>
+                <tr><th>Breed</th><td>${esc(breedLabel(k.breed_name))}</td></tr>
                 <tr><th>Color</th><td>${esc(k.color || '—')}</td></tr>
                 <tr><th>Sex</th><td>${esc(k.sex || '—')}</td></tr>
                 <tr><th>Birth Date &amp; Age</th><td class="tabular">${esc(k.birth_date)} — ${esc(k.age_label)}</td></tr>

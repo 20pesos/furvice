@@ -6,6 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createAppServer } from '../server.js';
+import { applyCatFilters, emptyCatFilters } from '../public/views/ownerCats.js';
 import { projectBalance } from '../public/views/financeModules.js';
 import { createDb } from '../src/db.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from '../src/validators.js';
@@ -1158,11 +1159,13 @@ test('20. An older database is updated safely, without losing anything', async (
   const tables = ['cats', 'transactions', 'reservation_payments'];
   const sqlOf = (db, t) => db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(t).sql;
   for (const t of tables) {
-    const sql = sqlOf(old, t).replace(", 'Passed Away')", ')').replace(", 'Unassigned')", ')');
+    const sql = sqlOf(old, t).replace(", 'Passed Away')", ')').replace(", 'Unassigned')", ')')
+      .replace('breed_id INTEGER REFERENCES', 'breed_id INTEGER NOT NULL REFERENCES');
     assert.notEqual(sql, sqlOf(old, t));
     old.exec(`${sql.replace(/^CREATE TABLE\s+"?\w+"?/i, 'CREATE TABLE old_copy')}; INSERT INTO old_copy SELECT * FROM ${t}; DROP TABLE ${t}; ALTER TABLE old_copy RENAME TO ${t};`);
   }
   assert.throws(() => old.exec("UPDATE cats SET status = 'Passed Away' WHERE id = 1"));
+  assert.throws(() => old.exec('UPDATE cats SET breed_id = NULL WHERE id = 1'));
   const names = old.prepare("SELECT name FROM sqlite_master WHERE type = 'table' ORDER BY name").all().map((x) => x.name);
   const dump = (db) => names.map((n) => [n, db.prepare(`SELECT * FROM ${n}`).all().map((row) => JSON.stringify(row)).sort()]);
   const before = dump(old);
@@ -1179,7 +1182,17 @@ test('20. An older database is updated safely, without losing anything', async (
   const db = createDb(file);
   db.exec("UPDATE cats SET status = 'Passed Away' WHERE id = 1; UPDATE transactions SET payment_method = 'Unassigned' WHERE id = 1;");
   assert.throws(() => db.exec("UPDATE cats SET status = 'Something' WHERE id = 1"));
+  db.exec('UPDATE cats SET breed_id = NULL WHERE id = 1');
+  assert.throws(() => db.exec('UPDATE cats SET breed_id = 9999 WHERE id = 1'));
+
+  // A breed an owner named "Unassigned" gets another name and keeps its cats
+  db.exec("UPDATE breeds SET name = 'unassigned' WHERE id = 1;");
   db.close();
+  for (let start = 0; start < 2; start++) {
+    const again = createDb(file);
+    assert.equal(again.prepare('SELECT name FROM breeds WHERE id = 1').get().name, 'unassigned (mine)');
+    again.close();
+  }
   fs.rmSync(dir, { recursive: true, force: true });
 });
 
@@ -1211,4 +1224,111 @@ test('21. Planned Outlook subtracts every day of spending and never promises too
   assert.deepEqual([none.perDay, none.lowest, none.busy, none.runsOut], [0, 500, null, null]);
   const below = outlook(-500, [spend(3000, 3)]);
   assert.deepEqual([below.lowest, below.busy], [-500, null]);
+});
+
+test('22. Breeds are optional, stay private, and a cat without one never disappears', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const hannah = as(cookie);
+  const claire = as(await login('claire', 'hannya2026'));
+
+  // Litters
+  const { litter } = await hannah('POST', '/api/owner/litters', { litter_name: 'No Breed Litter', litter_date: todayIso() });
+  assert.equal(litter.parent_breeds, '');
+  await hannah('PATCH', `/api/owner/litters/${litter.id}`, { parent_breeds: 'Munchkin' });
+  assert.equal((await hannah('PATCH', `/api/owner/litters/${litter.id}`, { parent_breeds: '' })).litter.parent_breeds, '');
+
+  // Breeds
+  await hannah('POST', '/api/owner/breeds', { name: ' uNassigned ' }, 400);
+  const { breed } = await hannah('POST', '/api/owner/breeds', { name: 'Toyger' });
+  await hannah('POST', '/api/owner/breeds', { name: 'TOYGER' }, 409);
+  await claire('DELETE', `/api/owner/breeds/${breed.id}`, undefined, 404);
+  assert.equal((await claire('GET', '/api/owner/breeds')).breeds.some((b) => b.id === breed.id), false);
+  const theirs = await addCat(claire, 'Their Cat');
+  await claire('PATCH', `/api/owner/cats/${theirs.id}`, { breed_id: breed.id }, 404);
+
+  // Cats: with a breed, then without
+  const birth = { birth_date: addDaysIso(todayIso(), -500), sex: 'Female', litter_id: litter.id };
+  const cat = await addCat(hannah, 'Plain', { ...birth, breed_id: breed.id });
+  await hannah('DELETE', `/api/owner/breeds/${breed.id}`, undefined, 409);
+  await hannah('PATCH', `/api/owner/cats/${cat.id}`, { breed_id: 'abc' }, 404);
+  const { cat: plain } = await hannah('PATCH', `/api/owner/cats/${cat.id}`, { breed_id: null });
+  assert.deepEqual([plain.breed_id, plain.breed_name, plain.placeholder_label], [null, null, 'Photo Placeholder — Plain']);
+  await hannah('DELETE', `/api/owner/breeds/${breed.id}`);
+  assert.equal((await addCat(hannah, 'Plain Too', { breed_id: undefined })).breed_id, null);
+
+  // Lists, search and litter
+  const inList = async (url, key) => (await hannah('GET', url))[key].some((c) => c.id === cat.id);
+  assert.ok(await inList('/api/owner/cats', 'cats'));
+  assert.ok(await inList('/api/public/kittens?q=unassigned', 'kittens'));
+  assert.ok(await inList('/api/public/kittens?breed=unassigned', 'kittens'));
+  assert.equal((await hannah('GET', `/api/public/kittens/${cat.id}`)).kitten.name, 'Plain');
+  assert.equal((await hannah('GET', '/api/owner/litters')).litters.find((l) => l.id === litter.id).cats.length, 1);
+
+  // Shared card, saved card and exported file leave the breed out
+  const { share_token: token } = await hannah('POST', `/api/owner/cats/${cat.id}/share`, {}, 200);
+  const { card } = await hannah('GET', `/api/shared/card/${token}`);
+  assert.equal(card.breed_name, null);
+  assert.doesNotMatch(JSON.stringify(card), /unassigned/i);
+  const visitor = as((await api('POST', '/api/visitor/login', { body: { username: 'visitor', password: 'visitor2026' } })).headers.get('set-cookie').split(';')[0]);
+  await visitor('POST', '/api/visitor/cards', { share_token: token });
+  assert.equal((await visitor('GET', '/api/visitor/cards')).cards.find((c) => c.cat_id === cat.id).breed_name, null);
+  assert.equal('breed' in (await hannah('GET', `/api/owner/cats/${cat.id}/export`)).export, false);
+  assert.doesNotMatch(await hannah('GET', `/api/owner/cats/${cat.id}/export?format=html`), /Breed<|unassigned|undefined|null/i);
+
+  // Pregnant list and kittens: the litter uses the breed of the parent that has one
+  const father = await addCat(hannah, 'Known Dad', { sex: 'Male', birth_date: birth.birth_date });
+  for (const [name, father_id, parentBreeds] of [['Kit One', null, ''], ['Kit Two', father.id, father.breed_name]]) {
+    const { id } = await hannah('POST', '/api/owner/pregnancies', { cat_id: cat.id });
+    const born = await hannah('POST', `/api/owner/pregnancies/${id}/birth`, { father_id, kittens: [{ name }] });
+    const saved = (await hannah('GET', '/api/owner/litters')).litters.find((l) => l.id === born.litter_id);
+    assert.equal(saved.parent_breeds, parentBreeds);
+    assert.deepEqual(saved.cats.map((c) => [c.name, c.breed_name]), [[name, null]]);
+  }
+
+  // Reservation, from start to handover
+  const { reservation } = await hannah('POST', '/api/owner/reservations', { cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 1000 });
+  assert.ok((await hannah('GET', '/api/owner/reservations')).reservations.some((r) => r.id === reservation.id && r.breed_name === null));
+  assert.equal((await hannah('PATCH', `/api/owner/reservations/${reservation.id}`, { buyer_name: 'New Buyer' })).reservation.buyer_name, 'New Buyer');
+});
+
+test('23. The All Cats filters work alone and together, and every sort order is right', () => {
+  const cat = (id, name, extra) => ({
+    id, name, cat_code: `CAT-${id}`, breed_id: null, breed_name: null, status: 'Available', sex: '', litter_id: null,
+    birth_date: addDaysIso('2026-12-30', -extra.age_days), release_ready: extra.age_days >= 90, price_php: null, ...extra
+  });
+  const cats = [
+    cat(5, 'milo', { age_days: 20, breed_id: 1, breed_name: 'Munchkin', sex: 'Male', price_php: 500 }),
+    cat(4, 'Zoe', { age_days: 365, sex: 'Female', litter_id: 7 }),
+    cat(3, 'Ash', { age_days: 366, status: 'Adult', sex: 'Female', price_php: 9000 }),
+    cat(2, 'Bo', { age_days: 90, breed_id: 2, breed_name: 'Ragdoll', price_php: 0 }),
+    cat(1, 'Old', { age_days: 5000, status: 'Passed Away' })
+  ];
+  const ids = (chosen) => {
+    const filters = emptyCatFilters();
+    for (const [key, val] of Object.entries(chosen)) filters[key] = Array.isArray(val) ? new Set(val) : val;
+    return applyCatFilters(cats, filters).map((c) => c.id);
+  };
+  const cases = [
+    [{}, [5, 4, 3, 2, 1]],
+    [{ breed: [''] }, [4, 3, 1]],
+    [{ breed: ['1', '2'] }, [5, 2]],
+    [{ status: ['Adult', 'Passed Away'] }, [3, 1]],
+    [{ sex: [''] }, [2, 1]],
+    [{ age: ['young'] }, [5]],
+    [{ age: ['ready'] }, [4, 2]],
+    [{ age: ['overYear'] }, [3]],
+    [{ litter: ['7'] }, [4]],
+    [{ litter: [''] }, [5, 3, 2, 1]],
+    [{ search: ' UNASSIGNED ' }, [4, 3, 1]],
+    [{ search: 'null' }, []],
+    [{ breed: [''], sex: ['Female'], age: ['ready', 'overYear'], sort: 'nameAz' }, [3, 4]],
+    [{ sort: 'youngest' }, [5, 2, 4, 3, 1]],
+    [{ sort: 'oldest' }, [1, 3, 4, 2, 5]],
+    [{ sort: 'nameAz' }, [3, 2, 5, 1, 4]],
+    [{ sort: 'nameZa' }, [4, 1, 5, 2, 3]],
+    [{ sort: 'priceLow' }, [2, 5, 3, 4, 1]],
+    [{ sort: 'priceHigh' }, [3, 5, 2, 4, 1]]
+  ];
+  for (const [chosen, expected] of cases) assert.deepEqual(ids(chosen), expected, JSON.stringify(chosen));
+  assert.deepEqual(cats.map((c) => c.id), [5, 4, 3, 2, 1], 'the list itself is not changed');
 });

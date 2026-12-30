@@ -2,17 +2,18 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 
-// Values that were added after the first release. SQLite cannot change a CHECK
-// rule in place, so an older table is copied into a new one with the longer list.
-const WIDER_CHECKS = [
+// Rules that became looser after the first release. SQLite cannot change a rule
+// in place, so an older table is copied into a new one with the new rule.
+const LOOSER_RULES = [
+  ['cats', 'breed_id INTEGER NOT NULL REFERENCES', 'breed_id INTEGER REFERENCES'],
   ['cats', "'Rehomed', 'Adult')", "'Rehomed', 'Adult', 'Passed Away')"],
   ['transactions', "'Bank Transfer', 'Cash')", "'Bank Transfer', 'Cash', 'Unassigned')"],
   ['reservation_payments', "'Bank Transfer', 'Cash')", "'Bank Transfer', 'Cash', 'Unassigned')"]
 ];
 
-function widenChecks(db) {
+function loosenRules(db) {
   const sqlOf = (table) => db.prepare("SELECT sql FROM sqlite_master WHERE type = 'table' AND name = ?").get(table).sql;
-  const todo = WIDER_CHECKS.filter(([table, from]) => sqlOf(table).includes(from));
+  const todo = LOOSER_RULES.filter(([table, from]) => sqlOf(table).includes(from));
   if (todo.length === 0) return;
 
   // Must be off while a table is replaced, or its linked rows would be deleted
@@ -104,7 +105,7 @@ export function createDb(dbPath = ':memory:') {
       owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
       litter_id INTEGER REFERENCES litters(id) ON DELETE SET NULL,
       name TEXT NOT NULL,
-      breed_id INTEGER NOT NULL REFERENCES breeds(id),
+      breed_id INTEGER REFERENCES breeds(id), -- empty means Unassigned
       color TEXT NOT NULL DEFAULT '',
       sex TEXT NOT NULL DEFAULT '' CHECK(sex IN ('', 'Male', 'Female')),
       birth_date TEXT NOT NULL,
@@ -407,9 +408,11 @@ export function createDb(dbPath = ':memory:') {
   addColumn('owner_wallets', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
   addColumn('wallet_transfers', 'sub_account_id', 'INTEGER DEFAULT NULL REFERENCES sub_accounts(id)');
   addColumn('custom_reminders', 'reminder_time', "TEXT NOT NULL DEFAULT ''");
-  widenChecks(db);
+  loosenRules(db);
   // "Unassigned" is now the app's own wallet, so a wallet an owner gave that name needs another
   db.exec("UPDATE owner_wallets SET name = name || ' (mine)' WHERE LOWER(name) = 'unassigned';");
+  // The same for breeds: "Unassigned" now means that a cat has no breed
+  db.exec("UPDATE OR IGNORE breeds SET name = name || ' (mine)' WHERE LOWER(TRIM(name)) = 'unassigned';");
 
   return db;
 }

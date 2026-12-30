@@ -23,6 +23,9 @@ export function registerBreedRoutes(router) {
     if (!name) {
       return sendError(ctx.res, 400, 'Breed name is required.');
     }
+    if (name.toLowerCase() === 'unassigned') {
+      return sendError(ctx.res, 400, '"Unassigned" already means no breed. Please use another name.');
+    }
 
     const dup = ctx.db.prepare(`
       SELECT id FROM breeds WHERE owner_id = ? AND LOWER(name) = LOWER(?)
