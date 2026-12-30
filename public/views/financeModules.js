@@ -1062,7 +1062,7 @@ function renderOutlook({ transactions, currentBalance }) {
     <div class="rep-cards out-cards ${Math.abs(currentBalance) >= 1e6 ? 'is-long' : ''}">
       ${card('outlook-cash', 'Cash Now', formatPhp(currentBalance), 'Current available balance')}
       ${card('outlook-lowest', 'Projected Lowest Point', formatPhp(outlook.lowest), 'Next 30 days estimate')}
-      ${card('outlook-outflow', 'Est. Daily Outflow', minusPhp(perDay), 'Based on recent spending pace')}
+      ${card('outlook-outflow', 'Est. Daily Outflow', formatPhp(perDay), 'Based on recent spending pace')}
     </div>
     <div class="fin-report-card out-card">
       <div class="out-head">
