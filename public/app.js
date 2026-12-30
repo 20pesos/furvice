@@ -1,4 +1,5 @@
 import { apiFetch, esc } from './api.js';
+import { renderAbout } from './views/about.js';
 import { accountPicture, fillAccountMenu } from './views/accountMenu.js';
 import { renderAdminConsole } from './views/adminConsole.js';
 import { renderLoginView } from './views/login.js';
@@ -61,7 +62,7 @@ function renderShell(pathname, contentHtml) {
   const inOwnerArea = pathname.startsWith('/owner');
   const inAdminArea = pathname.startsWith('/admin');
   const isCardView = pathname.startsWith('/card/');
-  const isFullbleedLanding = pathname === '/' || pathname === '' || pathname === '/login';
+  const isFullbleedLanding = ['/', '', '/login', '/about'].includes(pathname);
 
   if (isFullbleedLanding) {
     return `<main id="view-root" class="landing-root">${contentHtml}</main>`;
@@ -187,19 +188,22 @@ function renderShell(pathname, contentHtml) {
     `;
   }
 
+  // A visitor account does not belong to a cattery
+  const isVisitor = state.visitor && !state.user;
   const headerHtml = `
     <header class="site-header">
       <div class="container header-inner">
         <a href="/" data-link="/" class="brand-link">
-          <img src="/assets/logo.jpg" alt="Furvice Hannya Cattery logo" class="brand-logo" />
+          <img src="/assets/logo.jpg" alt="Furvice${isVisitor ? '' : ' Hannya Cattery'} logo" class="brand-logo" />
           <span class="brand-wordmark">
             <span class="brand-title">Furvice</span>
-            <span class="brand-sub">Hannya Cattery</span>
+            ${isVisitor ? '' : '<span class="brand-sub">Hannya Cattery</span>'}
           </span>
         </a>
         <nav class="main-nav">
-          <a href="/terms" data-link="/terms" class="nav-link ${pathname === '/terms' ? 'active' : ''}">Meetup &amp; Delivery Terms</a>
-          ${state.visitor && !state.user ? `<a href="/visitor" data-link="/visitor" class="nav-link ${pathname === '/visitor' ? 'active' : ''}">My Saved Cards</a>` : ''}
+          ${isVisitor
+            ? `<a href="/visitor" data-link="/visitor" class="nav-link ${pathname === '/visitor' ? 'active' : ''}">My Saved Cards</a>`
+            : `<a href="/terms" data-link="/terms" class="nav-link ${pathname === '/terms' ? 'active' : ''}">Meetup &amp; Delivery Terms</a>`}
           ${isCardView && !state.user && !state.visitor
             ? `<a href="/login?mode=visitor" data-link="/login?mode=visitor" class="nav-link">Visitor Sign-In</a>`
             : (state.user || state.visitor)
@@ -213,7 +217,7 @@ function renderShell(pathname, contentHtml) {
   const footerHtml = `
     <footer class="site-footer">
       <div class="container footer-inner">
-        <span>Furvice Platform — Hosting Hannya Cattery</span>
+        <span>Furvice Platform${isVisitor ? '' : ' — Hosting Hannya Cattery'}</span>
       </div>
     </footer>
   `;
@@ -363,6 +367,8 @@ export async function renderApp() {
     await renderPublicKittenDetail(ctx, id);
   } else if (pathname === '/terms') {
     await renderPublicTerms(ctx);
+  } else if (pathname === '/about') {
+    renderAbout(ctx);
   } else if (pathname === '/login') {
     await renderLoginView(ctx);
   } else if (pathname === '/visitor') {

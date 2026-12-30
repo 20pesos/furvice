@@ -1277,7 +1277,7 @@ test('19. A pregnant cat gives birth: a new litter with all the kittens, or noth
     ['Bean', 'Male', 'Available', mother.id, father.id, mother.breed_id, todayIso(), 'Not yet vaccinated'],
     ['Pea', '', 'Available', mother.id, father.id, mother.breed_id, todayIso(), 'Not yet vaccinated']
   ]);
-  assert.equal((await hannah('GET', base)).pregnancies.length, 0);
+  assert.ok(!(await hannah('GET', base)).pregnancies.some((p) => p.cat_id === mother.id));
   await hannah('POST', birth, { kittens }, 404);
 
   // She can be added again later, and taken off the list
@@ -1859,6 +1859,59 @@ test('30. By Litter: colors and places are saved, moving a cat changes nothing e
   ]) await call('PUT', `${C}/cats`, { groups }, status);
   assert.equal(await all(), saved);
   for (const url of ['color', 'litters', 'cats']) assert.equal((await api('PUT', `${C}/${url}`, { body: {} })).status, 401);
+});
+
+test('31. Demo icons and the pregnant cat are added once, and never replace a choice of the owner', async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'furvice-test-demo-'));
+  const file = path.join(dir, 'old.db');
+  const start = async () => (await createAppServer({ dbPath: file, uploadsDir: dir })).closeAll();
+  const edit = (fn) => {
+    const db = new DatabaseSync(file);
+    try {
+      return fn(db);
+    } finally {
+      db.close();
+    }
+  };
+  const icons = () => edit((db) => Object.fromEntries(db.prepare('SELECT name, icon FROM cats').all().map((c) => [c.name, c.icon])));
+  const mochas = () => edit((db) => db.prepare("SELECT COUNT(*) AS n FROM cats WHERE name = 'Mocha'").get().n);
+  const demo = {
+    Kiki: 'scottish-fold', Otis: 'bicolor', Pudding: 'munchkin', Matcha: 'russian-blue', Sesame: 'british-blue',
+    Biscuit: 'calico', Waffles: 'ginger-tabby', Misty: 'ragdoll', Casper: 'birman', Mocha: 'tortoiseshell'
+  };
+
+  await start();
+  assert.deepEqual(icons(), demo);
+  assert.equal(edit((db) => db.prepare(`
+    SELECT COUNT(*) AS n FROM pregnancies p JOIN cats c ON c.id = p.cat_id JOIN users u ON u.id = p.owner_id AND u.id = c.owner_id
+    WHERE c.name = 'Mocha' AND c.sex = 'Female' AND u.username = 'hannah' AND p.born_at IS NULL
+  `).get().n), 1);
+
+  // Saved data from before: one cat has a photo, one has a chosen icon
+  edit((db) => db.exec(`
+    DELETE FROM cats WHERE name = 'Mocha';
+    UPDATE cats SET icon = '';
+    UPDATE cats SET photo_path = '/uploads/kiki.jpg' WHERE name = 'Kiki';
+    UPDATE cats SET icon = 'persian' WHERE name = 'Otis';
+    PRAGMA user_version = 0;
+  `));
+  await start();
+  assert.deepEqual(icons(), { ...demo, Kiki: '', Otis: 'persian' });
+
+  // Changed or removed later: it stays that way
+  edit((db) => db.exec("DELETE FROM cats WHERE name = 'Mocha'; UPDATE cats SET icon = '' WHERE name = 'Biscuit';"));
+  await start();
+  assert.equal(icons().Biscuit, '');
+  assert.equal(mochas(), 0);
+
+  // Hannah already has a pregnant cat
+  edit((db) => db.exec(`
+    INSERT INTO pregnancies (owner_id, cat_id, created_at) SELECT owner_id, id, created_at FROM cats WHERE name = 'Kiki';
+    PRAGMA user_version = 0;
+  `));
+  await start();
+  assert.equal(mochas(), 0);
+  fs.rmSync(dir, { recursive: true, force: true });
 });
 
 test('By Litter: hidden cats keep their places, and text on a bar is easy to read', () => {

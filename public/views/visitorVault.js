@@ -32,7 +32,6 @@ export async function renderVisitorVault({ root, state, navigate }) {
               <span>Visitors can save &amp; revisit shared kitten cards anytime.</span>
             </div>
           </div>
-          <a href="/terms" data-link="/terms" class="btn btn-outline">Meetup &amp; Delivery Terms</a>
         </div>
 
         <section style="padding:28px 0;">

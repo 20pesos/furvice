@@ -3,6 +3,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { getSessionUser } from './src/auth.js';
 import { createDb } from './src/db.js';
+import { prepareDemoCats } from './src/demoCats.js';
 import { sendError, sendStaticFile } from './src/http.js';
 import { registerAccountRoutes } from './src/routes/accounts.js';
 import { registerAdminRoutes } from './src/routes/admin.js';
@@ -60,6 +61,7 @@ export function createAppServer({
 } = {}) {
   const db = createDb(dbPath);
   seedDatabase(db);
+  prepareDemoCats(db);
 
   const router = new Router();
   registerAuthRoutes(router);

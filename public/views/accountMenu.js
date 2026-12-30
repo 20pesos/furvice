@@ -1,6 +1,7 @@
 import { apiFetch, esc } from '../api.js';
 import { showErrorNotice } from '../notice.js';
 import { openPopup, savePopup } from '../popup.js';
+import { setSounds, soundsAreOn } from '../sounds.js';
 import { loadImageElement } from './photoEditor.js';
 
 // The account menu at the bottom of the sidebar: the owner's main account and
@@ -152,6 +153,7 @@ export async function fillAccountMenu({ menu, onUse, onEdited }) {
     </div>
     <div class="acct-menu-foot">
       <button type="button" id="btn-add-account" class="btn btn-outline btn-sm" style="width:100%;">+ Add Account</button>
+      <button type="button" id="btn-sounds" class="btn btn-outline btn-sm" style="width:100%; margin-top:8px;"></button>
     </div>
   `;
 
@@ -179,4 +181,12 @@ export async function fillAccountMenu({ menu, onUse, onEdited }) {
     btn.addEventListener('click', () => openForm(accounts.find((a) => a.id === Number(btn.dataset.editAccount))));
   });
   menu.querySelector('#btn-add-account').addEventListener('click', () => openForm(null));
+
+  const soundsBtn = menu.querySelector('#btn-sounds');
+  const showSounds = () => { soundsBtn.textContent = `Sounds: ${soundsAreOn() ? 'On' : 'Off'}`; };
+  showSounds();
+  soundsBtn.addEventListener('click', () => {
+    setSounds(!soundsAreOn());
+    showSounds();
+  });
 }

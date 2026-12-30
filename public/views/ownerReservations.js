@@ -4,6 +4,7 @@ import { mountEditorialCalendar, renderEditorialDateField } from '../calendarPic
 import { bindNotice, renderNotice } from '../notice.js';
 import { openPopup, savePopup } from '../popup.js';
 import { showReceiptAnimation } from '../receipt.js';
+import { playSound } from '../sounds.js';
 import { UNASSIGNED, paymentName, walletIconSvg } from '../walletLooks.js';
 
 const MONTH_NAMES = [
@@ -1029,7 +1030,10 @@ export async function renderOwnerReservations({ root, state }) {
         changeReservation(
           r.id,
           () => apiFetch(`${url}/complete`, { method: 'POST', body: { accept_unpaid: unpaid } }),
-          { msg: 'Handover completed and kitten marked Rehomed.' }
+          {
+            msg: 'Handover completed and kitten marked Rehomed.',
+            after: (result) => { if (result) playSound('handover'); }
+          }
         );
       });
     });
@@ -1122,6 +1126,7 @@ export async function renderOwnerReservations({ root, state }) {
         request: () => apiFetch(`/api/owner/reservations/${r.id}/refund-cancel`, { method: 'POST', body }),
         msg: `Reservation cancelled. ${paid > 0 ? `${formatPhp(amount)} given back, ${formatPhp(paid - amount)} kept. ` : ''}${r.cat_name} is Available again.`,
         onChanged: async (result) => {
+          if (amount > 0) playSound('expense');
           feedback = result;
           await fetchData();
           render();
@@ -1151,11 +1156,6 @@ export async function renderOwnerReservations({ root, state }) {
               <span>Collectible Balance</span>
             </div>
             <h1 id="res-collectible-headline" class="tabular" data-target-php="${totalCollectible}">${esc(formatPhp(totalCollectible))}</h1>
-            <div class="res-verdict-pill-row">
-              <span class="res-stat-pill">${ICONS.paw} Active <strong>${activeReservations.length}</strong></span>
-              <span class="res-stat-pill">${ICONS.cat} Available Kittens <strong>${availCats.length}</strong></span>
-              <span class="res-stat-pill">${ICONS.check} Completed &amp; Past <strong>${pastReservations.length}</strong></span>
-            </div>
           </div>
           <button type="button" id="btn-jump-book" class="btn btn-primary res-new-btn">${ICONS.plus}<span>New Reservation</span></button>
         </div>
@@ -1492,6 +1492,7 @@ export async function renderOwnerReservations({ root, state }) {
               }
             });
             feedback = { ok: true, msg: 'Reservation confirmed!' };
+            playSound('reservation');
             booker.buyerName = '';
             booker.buyerContact = '';
             booker.selectedDate = '';

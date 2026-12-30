@@ -956,7 +956,53 @@ th {
   background-color: #E5D9C5;
 }
 
+/* The moving cats stay behind everything else on the page */
+.cat-wall-stage.fc-wall {
+  position: fixed;
+  inset: 0;
+  z-index: 0;
+  height: auto;
+}
+
+#app:has(.fc-wall) :is(.site-header, .site-footer) {
+  position: relative;
+  z-index: 2;
+}
+
+#app:has(.fc-wall) .site-footer {
+  background-color: #E5D9C5;
+}
+
+/* Stays in the corner, but never over the text at the bottom */
+.fc-stage + .cat-wall-bottom-left {
+  position: sticky;
+  z-index: 2;
+  width: fit-content;
+  margin: -56px 0 20px 22px;
+}
+
+@media (max-width: 800px) {
+  .fc-stage + .cat-wall-bottom-left {
+    position: relative;
+    inset: auto;
+    margin: 0 auto 26px;
+  }
+}
+
+/* The plain area around the card, with soft edges */
+.fc-stage::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: 34px 0 54px;
+  border-radius: 60px;
+  background-color: #E5D9C5;
+  box-shadow: 0 0 40px 30px #E5D9C5;
+}
+
 .fc-stage {
+  position: relative;
+  z-index: 1;
   --fc-ink: #2A211A;
   --fc-muted: #5C5246;
   --fc-rust: #A4552A;
@@ -1215,6 +1261,13 @@ th {
 
 .fc-no-photo span {
   color: #75674F;
+}
+
+.fc-no-photo img {
+  position: static;
+  width: auto;
+  height: 54%;
+  object-fit: contain;
 }
 
 .fc-stamp {
@@ -1785,15 +1838,6 @@ th {
 }
 
 /* Under the card */
-.fc-hint {
-  margin-top: 17px;
-  font-style: italic;
-  font-size: 15.2px;
-  line-height: 1.3;
-  text-align: center;
-  color: #574C3F;
-}
-
 .fc-actions {
   display: flex;
   gap: 10px;
@@ -1871,39 +1915,51 @@ th {
 }
 
 .fc-more {
-  margin-top: 20px;
-  padding-top: 14px;
-  border-top: 1px solid #CDBB98;
-  text-align: center;
-  font-size: 13px;
-  color: #574C3F;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 206px), 1fr));
+  gap: 10px;
+  margin-top: 10px;
 }
 
-.fc-links {
+.fc-btn {
   display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 0 18px;
-  margin-top: 2px;
-}
-
-.fc-link {
-  display: inline-flex;
   align-items: center;
-  min-height: 44px;
-  padding: 0 4px;
-  border: 0;
-  background: transparent;
-  font: 600 14px/1.2 "Barlow", var(--font-sans);
-  text-decoration: underline;
-  text-decoration-color: rgba(143, 71, 32, 0.4);
-  text-underline-offset: 4px;
-  color: #8F4720;
+  justify-content: center;
+  gap: 8px;
+  min-height: 50px;
+  padding: 6px 10px;
+  border: 1.5px solid var(--fc-gold);
+  border-radius: 11px;
+  background-color: var(--fc-paper);
+  font: 600 16px/1.15 "Barlow", var(--font-sans);
+  text-align: center;
+  text-decoration: none;
+  color: var(--fc-ink);
   cursor: pointer;
+  transition: background-color 150ms ease;
 }
 
-.fc-link:hover {
-  text-decoration-color: currentColor;
+.fc-btn svg {
+  color: var(--fc-rust);
+}
+
+.fc-btn:hover {
+  background-color: #F0E3CB;
+  color: var(--fc-ink);
+}
+
+.fc-btn.is-wide {
+  grid-column: 1 / -1;
+}
+
+.fc-btn.is-saved {
+  border-color: var(--fc-green);
+  background-color: var(--fc-green);
+  color: #FFFDF8;
+}
+
+.fc-btn.is-saved svg {
+  color: inherit;
 }
 
 @media (max-width: 500px) {
@@ -8934,38 +8990,6 @@ select.res-inline-select:focus {
   margin-bottom: 4px;
 }
 
-.res-verdict-pill-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-}
-
-.res-stat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #FAF4E8;
-  border: 1px solid #E6DCCB;
-  color: #57534E;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.res-stat-pill svg {
-  width: 13px;
-  height: 13px;
-  color: #78716C;
-}
-
-.res-stat-pill strong {
-  color: #141413;
-  font-weight: 700;
-}
-
 .res-active-stack {
   display: flex;
   flex-direction: column;
@@ -9729,26 +9753,6 @@ select.res-inline-select:focus {
 .res-page #res-collectible-headline,
 .res-page .res-bal-amount {
   font-variant-numeric: lining-nums proportional-nums;
-}
-
-.res-page .res-verdict-pill-row {
-  margin-top: 12px;
-}
-
-.res-page .res-stat-pill {
-  height: 29px;
-  padding: 0 11px;
-  background: #F6EBDA;
-  border-color: #E6D8C2;
-  color: #463B2C;
-  font-size: 13.5px;
-  letter-spacing: -0.02em;
-}
-
-.res-page .res-stat-pill svg {
-  width: 14px;
-  height: 14px;
-  color: #5A4632;
 }
 
 .res-page .res-new-btn {
@@ -19541,5 +19545,77 @@ td:has(.rem-done-btn) {
   .fin-week-dots i {
     width: 5px;
     height: 5px;
+  }
+}
+
+/* The celebration for new kittens. Clicks go through it. */
+.celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+
+/* About Us */
+.about-page {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background-color: #FAF6EE;
+}
+
+.about-body {
+  flex: 1;
+  display: grid;
+  grid-template-columns: minmax(0, 1.1fr) minmax(0, 0.9fr);
+  align-items: center;
+  gap: 56px;
+  width: 100%;
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 120px 32px 56px;
+  box-sizing: border-box;
+}
+
+.about-body h1 {
+  margin: 0 0 20px;
+  font-size: clamp(38px, 5vw, 56px);
+  font-weight: 500;
+  line-height: 1.08;
+}
+
+.about-body p {
+  margin: 0 0 18px;
+  font-size: 17px;
+  line-height: 1.6;
+  color: var(--ink-muted);
+}
+
+.about-body p strong {
+  color: var(--ink-primary);
+}
+
+.about-body img {
+  width: 100%;
+  max-width: 440px;
+  height: auto;
+  margin: 0 auto;
+}
+
+@media (max-width: 760px) {
+  .about-body {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 20px;
+    padding: 104px 22px 40px;
+  }
+
+  .about-body img {
+    max-width: 250px;
+  }
+
+  .about-page .cat-wall-header-nav .btn {
+    display: none;
   }
 }

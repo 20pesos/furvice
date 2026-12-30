@@ -5,6 +5,7 @@ import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField }
 import { catIconSrc, catThumb } from '../catIcons.js';
 import { GOAL_IMAGES, goalImageSrc, goalLook } from '../goalLooks.js';
 import { showErrorNotice } from '../notice.js';
+import { playSound } from '../sounds.js';
 import { BALANCE_RANGES, renderBalancesSection } from './balancesView.js';
 
 const EXPENSE_CATEGORIES = [
@@ -837,6 +838,7 @@ function openContributionForm({ slotEl, goal, onChanged }) {
       showErrorNotice(slotEl.querySelector('#contribution-error'), err.message);
       return;
     }
+    playSound('goal');
     slotEl.innerHTML = '';
     await onChanged({ ok: true, msg: `Added ${formatPhp(amount)} toward goal.` });
   });
