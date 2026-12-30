@@ -8378,15 +8378,6 @@ select.res-inline-select:focus {
   background: #FAF4E8;
 }
 
-.res-actions-outer {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding-top: 4px;
-}
-
 .res-action-main {
   display: inline-flex;
   align-items: center;
@@ -9252,61 +9243,75 @@ select.res-inline-select:focus {
   color: #B04A2A;
 }
 
-/* --- Payments, inside the card --- */
-.res-page .res-money,
-.res-page .res-money-btns,
-.res-page .res-money-form,
-.res-page .res-money-where,
-.res-page .res-money-list {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
+/* --- Payment and handover: two equal halves ---
+   Side by side when each half has at least 430px, otherwise under each other. */
+.res-page .res-halves {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 430px), 1fr));
+  gap: 13px 24px;
 }
 
-.res-page .res-money {
-  gap: 10px 18px;
+/* Shares the two rows with the other half, so both sides always line up */
+.res-page .res-half {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  min-width: 0;
   outline: none;
 }
 
-.res-page .res-money [hidden],
-.res-page .res-actions-outer [hidden] {
-  display: none;
-}
-
-.res-page [aria-busy='true'] .res-money,
-.res-page [aria-busy='true'] .res-actions-outer {
+.res-page [aria-busy='true'] .res-halves {
   opacity: 0.6;
 }
 
+/* Everything in a row has the same width, whatever is left in it */
+.res-page .res-row,
+.res-page .res-money-form {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  gap: 8px;
+  min-width: 0;
+}
+
+.res-page .res-row > *,
+.res-page .res-money-form > * {
+  min-width: 0;
+  min-height: 40px;
+}
+
+.res-page .res-row.is-main > *,
+.res-page .res-money-form > * {
+  min-height: 50px;
+}
+
+.res-page .res-halves [hidden] {
+  display: none;
+}
+
 .res-page .res-money-btn {
-  display: inline-flex;
+  display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 7px;
-  min-height: 38px;
-  padding: 5px 14px;
+  gap: 1px;
+  padding: 5px 6px;
   border: 1px solid #2F5640;
   border-radius: 8px;
   background: #2F5640;
   color: #FFF9F0;
   font-family: var(--font-sans);
-  font-size: 14.5px;
+  font-size: 14px;
   font-weight: 500;
+  line-height: 1.3;
   letter-spacing: -0.01em;
   cursor: pointer;
   transition: background-color 140ms ease, border-color 140ms ease;
 }
 
 .res-page .res-money-btn strong {
-  margin-left: 3px;
+  font-size: 14.5px;
   font-weight: 700;
-}
-
-.res-page .res-money-btn svg {
-  width: 15px;
-  height: 15px;
-  flex-shrink: 0;
 }
 
 .res-page .res-money-btn:hover {
@@ -9319,19 +9324,21 @@ select.res-inline-select:focus {
   color: #2F5640;
 }
 
+.res-page .res-money-btn.is-light strong {
+  font-weight: 500;
+}
+
 .res-page .res-money-btn.is-light:hover {
   border-color: #2F5640;
   background: #EEF3EA;
 }
 
 /* While an amount is typed, the row only shows that */
-.res-page .res-money-btns:has(> .res-money-form:not([hidden])) > [data-pay] {
+.res-page .res-row:has(> .res-money-form:not([hidden])) > [data-pay] {
   display: none;
 }
 
 .res-page .res-money-form input {
-  width: 130px;
-  height: 38px;
   padding: 0 12px;
   border: 1px solid #BFCDBE;
   border-radius: 8px;
@@ -9339,30 +9346,56 @@ select.res-inline-select:focus {
   font-size: 15px;
 }
 
-.res-page .res-money-where {
-  gap: 8px 14px;
-  margin-left: auto;
-}
-
-.res-page .res-money-field {
+.res-page .res-money-done {
   display: flex;
   align-items: center;
+  justify-content: center;
   gap: 8px;
+  border: 1px solid #B9DCCB;
+  border-radius: 8px;
+  background: #D8EDE2;
+  color: #24654A;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.res-page .res-money-done svg {
+  width: 16px;
+  height: 16px;
+}
+
+/* The name of the field sits on its top border */
+.res-page .res-money-field {
+  position: relative;
+  display: flex;
   margin: 0;
-  color: #6E5A47;
-  font-size: 13.5px;
-  font-weight: 500;
 }
 
 .res-page .res-money-field > span {
-  flex-shrink: 0;
+  position: absolute;
+  top: -8px;
+  left: 8px;
+  z-index: 1;
+  padding: 0 4px;
+  border-radius: 4px;
+  background: #FFF6EE;
+  color: #6E5A47;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 15px;
+}
+
+.res-page .res-money-field .fcal-wrap {
+  flex: 1;
+  min-width: 0;
 }
 
 .res-page .res-money-field select,
 .res-page .res-money-field .fcal-trigger {
-  width: 148px;
-  height: 38px;
-  padding: 0 11px;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  padding: 0 10px;
   border: 1px solid #E3D6C6;
   border-radius: 8px;
   background-color: #FFFBF5;
@@ -9371,28 +9404,14 @@ select.res-inline-select:focus {
   text-overflow: ellipsis;
 }
 
-/* The date is at the right edge of the card, so its calendar opens to the left */
-.res-page .res-money-field .fcal-popover {
-  left: auto;
-  right: 0;
-}
-
-.res-page .res-money-done {
-  height: 34px;
-  padding: 0 14px;
-  font-size: 14px;
-}
-
 .res-page .res-money-list {
-  flex: 1 1 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
   min-width: 0;
   margin: 0;
   padding: 0;
   list-style: none;
-}
-
-.res-page .res-money-done + .res-money-list {
-  flex-basis: 0;
 }
 
 .res-page .res-money-item {
@@ -9478,6 +9497,36 @@ select.res-inline-select:focus {
   color: #B04A2A;
 }
 
+/* --- Payment History window --- */
+.res-page .res-history-list {
+  flex-direction: column;
+  flex-wrap: nowrap;
+  max-height: min(44vh, 380px);
+  margin: 14px 0 16px;
+  overflow-y: auto;
+}
+
+.res-page .res-history-list .res-money-item {
+  flex-shrink: 0;
+}
+
+.res-page .res-history-list .res-money-text {
+  flex: 1;
+}
+
+.res-page .res-history-empty {
+  margin: 14px 0 16px;
+  padding: 18px;
+  border: 1px dashed #E3D6C6;
+  border-radius: 8px;
+  color: #6B5F55;
+  text-align: center;
+}
+
+.res-page .bal-modal .bal-hint + .notice {
+  margin: 12px 0 0;
+}
+
 .res-page .res-showcase-card .notice {
   margin: 0;
   padding: 9px 14px;
@@ -9485,15 +9534,24 @@ select.res-inline-select:focus {
   background: #FFFBF5;
 }
 
-/* --- Actions --- */
-.res-page .res-actions-outer {
-  justify-content: flex-start;
-  gap: 10px;
-  padding-top: 0;
+/* --- Handover --- */
+.res-page .res-action-main,
+.res-page .res-action-btn {
+  justify-content: center;
+  gap: 6px;
+  padding: 4px;
+  border-radius: 8px;
+  font-size: 13.5px;
+  letter-spacing: -0.01em;
 }
 
-.res-page .res-refund-btn {
-  margin-left: auto;
+.res-page .res-action-main {
+  font-size: 14.5px;
+  font-weight: 500;
+}
+
+.res-page .res-half svg {
+  flex-shrink: 0;
 }
 
 /* Not paid yet: still a button, but quieter */
@@ -9504,10 +9562,7 @@ select.res-inline-select:focus {
   color: #8A4A2E;
 }
 
-/* Last on a wide screen, so the buttons stay where they are when it appears */
 .res-page .res-warn {
-  order: 1;
-  flex: 1 1 100%;
   max-width: none;
   margin: 0;
   padding: 9px 14px;
@@ -9521,18 +9576,6 @@ select.res-inline-select:focus {
 
 .res-page .res-warn:empty {
   display: none;
-}
-
-.res-page .res-action-main,
-.res-page .res-action-btn {
-  height: 38px;
-  padding: 0 14px;
-  border-radius: 8px;
-  font-size: 14.5px;
-}
-
-.res-page .res-action-main {
-  font-weight: 500;
 }
 
 /* Below this width the info chips need the space the cat sleeps in */
@@ -9579,67 +9622,47 @@ select.res-inline-select:focus {
     height: 84px;
   }
 
-  .res-page .res-money-btns,
-  .res-page .res-money-where {
-    flex: 1 1 100%;
-    margin-left: 0;
+  /* Three buttons do not fit next to each other: two, then one across */
+  .res-page .res-row {
+    display: flex;
+    flex-wrap: wrap;
   }
 
-  .res-page .res-money-btn {
-    flex: 1 1 auto;
+  .res-page .res-row > * {
+    flex: 1 1 115px;
   }
 
-  .res-page .res-money-form {
-    flex: 1 1 100%;
+  .res-page .res-row > .res-money-form {
+    flex-basis: 100%;
   }
 
-  .res-page .res-money-form input {
-    flex: 1 1 90px;
-    width: 0;
+  .res-page .res-action-main {
+    gap: 5px;
+    font-size: 14px;
+    white-space: normal;
   }
 
-  .res-page .res-money-field {
-    flex: 1 1 130px;
-    flex-direction: column;
-    align-items: stretch;
-    gap: 4px;
-    min-width: 0;
-  }
-
-  .res-page .res-money-field select,
-  .res-page .res-money-field .fcal-trigger {
-    width: 100%;
-  }
-
-  .res-page .res-money-item,
-  .res-page .res-money-done + .res-money-list {
+  .res-page .res-money-item {
     flex: 1 1 100%;
   }
 
   .res-page .res-money-text {
     flex: 1;
   }
+}
 
-  .res-page .res-actions-outer > button {
-    flex: 1 1 auto;
-    justify-content: center;
-    margin-left: 0;
-  }
-
-  .res-page .res-warn {
-    order: 0;
+@media (max-width: 380px) {
+  .res-page .res-money-btn strong,
+  .res-page .res-action-main {
+    font-size: 13px;
   }
 }
 
 /* Fingers need bigger targets than a mouse */
 @media (max-width: 760px), (pointer: coarse) {
-  .res-page .res-money-btn,
+  .res-page .res-row > *,
   .res-page .res-money-item,
-  .res-page .res-money-confirm,
-  .res-page .res-money-form input,
-  .res-page .res-money-field select,
-  .res-page .res-money-field .fcal-trigger,
-  .res-page .res-actions-outer > button {
+  .res-page .res-money-confirm {
     min-height: 44px;
   }
 
