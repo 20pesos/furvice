@@ -3,6 +3,7 @@ import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { cleanText, isValidIsoDate, todayIso } from '../validators.js';
 import { generateUniqueCatCode, photoLabel } from './cats.js';
+import { topLitterPlace } from './litters.js';
 
 const MAX_KITTENS = 15;
 const CAN_BE_PREGNANT = "c.sex = 'Female' AND c.status NOT IN ('Rehomed', 'Passed Away')";
@@ -97,9 +98,9 @@ export function registerPregnancyRoutes(router) {
       const litterName = newLitterName(db, user.id, mother.name);
       const breeds = [...new Set([mother.breed_name, father?.breed_name])].filter(Boolean).join(' x ');
       const litterId = Number(db.prepare(`
-        INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, icon, created_at)
-        VALUES (?, ?, ?, ?, ?, ?, '', '', ?)
-      `).run(user.id, litterName, birthDate, breeds, mother.cat_id, father?.id ?? null, now).lastInsertRowid);
+        INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, icon, sort_order, created_at)
+        VALUES (?, ?, ?, ?, ?, ?, '', '', ?, ?)
+      `).run(user.id, litterName, birthDate, breeds, mother.cat_id, father?.id ?? null, topLitterPlace(db, user.id), now).lastInsertRowid);
       for (const k of kittens) {
         const catId = Number(db.prepare(`
           INSERT INTO cats (

@@ -1,8 +1,29 @@
 import { requireOwner } from '../auth.js';
-import { logAudit } from '../db.js';
+import { logAudit, withTransaction } from '../db.js';
 import { readJsonBody, sendError, sendJson } from '../http.js';
 import { isCatIcon } from '../../public/catIcons.js';
 import { cleanText, isValidIsoDate, todayIso } from '../validators.js';
+
+const LITTERS_NOW = 'SELECT id FROM litters WHERE owner_id = ? ORDER BY sort_order, litter_date DESC, id DESC';
+
+function savePlaces(db, table, ids) {
+  const stmt = db.prepare(`UPDATE ${table} SET sort_order = ? WHERE id = ?`);
+  ids.forEach((id, i) => stmt.run(i + 1, id));
+}
+
+// The place of a new litter: above the others, which first get the place they have now
+export function topLitterPlace(db, ownerId) {
+  savePlaces(db, 'litters', db.prepare(LITTERS_NOW).all(ownerId).map((l) => l.id));
+  return 0;
+}
+
+// A list of different whole numbers, or null
+function cleanIds(list) {
+  if (!Array.isArray(list) || !list.every((id) => Number.isInteger(id)) || new Set(list).size !== list.length) return null;
+  return list;
+}
+
+const sameIds = (a, b) => a.length === b.length && a.every((id) => b.includes(id));
 
 export function registerLitterRoutes(router) {
   router.add('GET', '/api/owner/litters', async (ctx) => {
@@ -37,7 +58,8 @@ export function registerLitterRoutes(router) {
       litters: litters.map((l) => ({
         ...l,
         cats: catsByLitter.get(l.id) || []
-      }))
+      })),
+      adults_color: ctx.db.prepare('SELECT adults_color FROM users WHERE id = ?').get(ctx.user.id).adults_color
     });
   });
 
@@ -80,10 +102,10 @@ export function registerLitterRoutes(router) {
     }
 
     const now = new Date().toISOString();
-    const res = ctx.db.prepare(`
-      INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, icon, created_at)
-      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
-    `).run(ctx.user.id, litterName, litterDate, parentBreeds, motherId, fatherId, notes, icon, now);
+    const res = withTransaction(ctx.db, () => ctx.db.prepare(`
+      INSERT INTO litters (owner_id, litter_name, litter_date, parent_breeds, mother_id, father_id, notes, icon, sort_order, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(ctx.user.id, litterName, litterDate, parentBreeds, motherId, fatherId, notes, icon, topLitterPlace(ctx.db, ctx.user.id), now));
 
     const created = ctx.db.prepare('SELECT * FROM litters WHERE id = ?').get(res.lastInsertRowid);
     sendJson(ctx.res, 201, { litter: { ...created, cats: [] } });
@@ -169,6 +191,74 @@ export function registerLitterRoutes(router) {
       beforeObj: existing
     });
 
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // --- Catalog > By Litter: colors and places ---
+
+  // The color of one bar. No litter: the bar of cats without a litter. No color: the normal one.
+  router.add('PUT', '/api/owner/catalog/color', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const { litter_id: litterId = null, color } = await readJsonBody(ctx.req);
+    if (typeof color !== 'string' || !/^(#[0-9a-f]{6})?$/i.test(color)) {
+      return sendError(ctx.res, 400, 'Choose a color from the list or your own color.');
+    }
+    const res = litterId === null
+      ? ctx.db.prepare('UPDATE users SET adults_color = ? WHERE id = ?').run(color, ctx.user.id)
+      : ctx.db.prepare('UPDATE litters SET color = ? WHERE id = ? AND owner_id = ?').run(color, Number(litterId), ctx.user.id);
+    if (!res.changes) return sendError(ctx.res, 404, 'Litter not found.');
+    sendJson(ctx.res, 200, { color });
+  });
+
+  // All litters of the owner, from top to bottom
+  router.add('PUT', '/api/owner/catalog/litters', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const ids = cleanIds((await readJsonBody(ctx.req)).litter_ids);
+    if (!ids) return sendError(ctx.res, 400, 'Invalid list of litters.');
+    if (!sameIds(ids, ctx.db.prepare(LITTERS_NOW).all(ctx.user.id).map((l) => l.id))) {
+      return sendError(ctx.res, 409, 'Your litters changed in another window. Please try again.');
+    }
+    withTransaction(ctx.db, () => savePlaces(ctx.db, 'litters', ids));
+    sendJson(ctx.res, 200, { ok: true });
+  });
+
+  // The cats of one or more litters, in order. A cat that was in another litter moves; only
+  // its litter and its place change. Every cat that is in these litters now must be in a list.
+  router.add('PUT', '/api/owner/catalog/cats', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const { groups } = await readJsonBody(ctx.req);
+    const isGroup = (g) => g && (g.litter_id === null || Number.isInteger(g.litter_id)) && cleanIds(g.cat_ids);
+    if (!Array.isArray(groups) || !groups.length || !groups.every(isGroup)
+      || new Set(groups.map((g) => g.litter_id)).size !== groups.length || !cleanIds(groups.flatMap((g) => g.cat_ids))) {
+      return sendError(ctx.res, 400, 'Invalid list of cats.');
+    }
+
+    const litters = new Map(ctx.db.prepare('SELECT id, litter_name FROM litters WHERE owner_id = ?').all(ctx.user.id).map((l) => [l.id, l.litter_name]));
+    const cats = new Map(ctx.db.prepare('SELECT id, name, litter_id FROM cats WHERE owner_id = ?').all(ctx.user.id).map((c) => [c.id, c]));
+    if (groups.some((g) => g.litter_id !== null && !litters.has(g.litter_id))) return sendError(ctx.res, 404, 'Litter not found.');
+    const listed = groups.flatMap((g) => g.cat_ids);
+    if (listed.some((id) => !cats.has(id))) return sendError(ctx.res, 404, 'Cat profile not found.');
+    if ([...cats.values()].some((c) => groups.some((g) => g.litter_id === c.litter_id) && !listed.includes(c.id))) {
+      return sendError(ctx.res, 409, 'Your cats changed in another window. Please try again.');
+    }
+
+    withTransaction(ctx.db, () => {
+      const moveCat = ctx.db.prepare('UPDATE cats SET litter_id = ? WHERE id = ?');
+      for (const g of groups) {
+        for (const cat of g.cat_ids.map((id) => cats.get(id)).filter((c) => c.litter_id !== g.litter_id)) {
+          moveCat.run(g.litter_id, cat.id);
+          logAudit(ctx.db, {
+            ownerId: ctx.user.id,
+            entityType: 'cat',
+            entityId: cat.id,
+            action: 'UPDATE',
+            beforeObj: { name: cat.name, litter: litters.get(cat.litter_id) || 'No litter' },
+            afterObj: { name: cat.name, litter: litters.get(g.litter_id) || 'No litter' }
+          });
+        }
+        savePlaces(ctx.db, 'cats', g.cat_ids);
+      }
+    });
     sendJson(ctx.res, 200, { ok: true });
   });
 }

@@ -6,7 +6,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { after, before, test } from 'node:test';
 import { createAppServer } from '../server.js';
-import { applyCatFilters, emptyCatFilters } from '../public/views/ownerCats.js';
+import { applyCatFilters, barInk, emptyCatFilters, placeBeside } from '../public/views/ownerCats.js';
 import {
   cardAge, cityFact, dewormFact, messengerUrl, paperFact, parentFact, personalityFacts, phoneUrl, vaccineFact
 } from '../public/cardFacts.js';
@@ -1754,4 +1754,121 @@ test('29. Automatic alerts can be closed, stay closed, and come back when there 
   for (const bad of [undefined, '', 'supply:Gold', 'unpaid:999999', { a: 1 }]) await close(hannah, bad, 404);
   const guest = await api('POST', `${url}/close`, { body: { alert: litter } });
   assert.equal(guest.status, 401);
+});
+
+test('30. By Litter: colors and places are saved, moving a cat changes nothing else, and owners stay apart', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const claire = as(await login('claire', 'hannya2026'));
+  const C = '/api/owner/catalog';
+  const litters = async (call) => (await call('GET', '/api/owner/litters')).litters;
+  const cats = async (call) => (await call('GET', '/api/owner/cats')).cats;
+  const byPlace = (rows) => [...rows].sort((a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0));
+  const inLitter = async (call, id) => byPlace((await cats(call)).filter((c) => c.litter_id === id)).map((c) => c.id);
+  const newLitter = async (call, name, date) => (await call('POST', '/api/owner/litters', { litter_name: name, litter_date: date })).litter;
+
+  // A new litter is on top, also when its date is older. The others keep their places.
+  const before = byPlace(await litters(hannah)).map((l) => l.id);
+  const a = await newLitter(hannah, 'Place A', '2024-01-01');
+  const b = await newLitter(hannah, 'Place B', '2023-01-01');
+  const now = byPlace(await litters(hannah)).map((l) => l.id);
+  assert.deepEqual(now, [b.id, a.id, ...before]);
+  assert.equal(a.color, '');
+
+  // Litters move, and their normal order for the other pages stays by date
+  const order = [...before, a.id, b.id];
+  await hannah('PUT', `${C}/litters`, { litter_ids: order });
+  assert.deepEqual(byPlace(await litters(hannah)).map((l) => l.id), order);
+  const dates = (await litters(hannah)).map((l) => l.litter_date);
+  assert.deepEqual(dates, [...dates].sort().reverse());
+  const other = await newLitter(claire, 'Place of Claire', '2024-01-01');
+  for (const [ids, status] of [[order.slice(1), 409], [[...order, other.id], 409], [[...order, a.id], 400], ['x', 400], [undefined, 400]]) {
+    await hannah('PUT', `${C}/litters`, { litter_ids: ids }, status);
+  }
+  await claire('PUT', `${C}/litters`, { litter_ids: order }, 409);
+  assert.deepEqual(byPlace(await litters(hannah)).map((l) => l.id), order);
+
+  // Colors
+  await hannah('PUT', `${C}/color`, { litter_id: a.id, color: '#F0D8BE' });
+  await hannah('PUT', `${C}/color`, { color: '#34506B' });
+  const colored = await hannah('GET', '/api/owner/litters');
+  assert.equal(colored.litters.find((l) => l.id === a.id).color, '#F0D8BE');
+  assert.equal(colored.litters.find((l) => l.id === b.id).color, '');
+  assert.equal(colored.adults_color, '#34506B');
+  assert.equal((await claire('GET', '/api/owner/litters')).adults_color, '');
+  await claire('PUT', `${C}/color`, { litter_id: a.id, color: '#000000' }, 404);
+  for (const color of ['red', '#12345', '#000000;x', null, 5]) await hannah('PUT', `${C}/color`, { litter_id: a.id, color }, 400);
+  await hannah('PUT', `${C}/color`, { litter_id: a.id, color: '' });
+
+  // Cats: newest first until they are moved
+  const made = [];
+  for (const name of ['Place One', 'Place Two', 'Place Three']) made.push((await addCat(hannah, name, { litter_id: a.id })).id);
+  const [one, two, three] = made;
+  assert.deepEqual(await inLitter(hannah, a.id), [three, two, one]);
+  await hannah('PUT', `${C}/cats`, { groups: [{ litter_id: a.id, cat_ids: [two, one, three] }] });
+  assert.deepEqual(await inLitter(hannah, a.id), [two, one, three]);
+  const listed = (await cats(hannah)).map((c) => c.id);
+  assert.deepEqual(listed, [...listed].sort((x, y) => y - x), 'All Cats keeps its own order');
+
+  // Moving: only the litter and the place change. Costs follow the cat, recorded income stays.
+  await record(hannah, 'Expense', 300, { grouping_mode: 'Activity', cat_ids: [one], activity_label: 'Vet' });
+  await record(hannah, 'Income', 1000, { cat_id: one, litter_id: a.id });
+  const profit = async (id) => (await hannah('GET', `${F}/profitability`)).litters.find((l) => l.litter_id === id);
+  const summary = JSON.stringify(await hannah('GET', `${F}/summary`));
+  const cat = async (id) => (await cats(hannah)).find((c) => c.id === id);
+  const was = await cat(one);
+  assert.equal(was.has_money, 1);
+  assert.equal((await cat(two)).has_money, 0);
+  assert.deepEqual([(await profit(a.id)).total_costs_php, (await profit(a.id)).earnings_php], [300, 1000]);
+  await hannah('PUT', `${C}/cats`, { groups: [{ litter_id: b.id, cat_ids: [one] }] });
+  const { litter_id: litterId, litter_name: litterName, sort_order: _place, ...rest } = await cat(one);
+  const { litter_id: _l, litter_name: _n, sort_order: _s, ...restBefore } = was;
+  assert.deepEqual([litterId, litterName], [b.id, 'Place B']);
+  assert.deepEqual(rest, restBefore);
+  assert.deepEqual([(await profit(a.id)).total_costs_php, (await profit(a.id)).earnings_php], [0, 1000]);
+  assert.deepEqual([(await profit(b.id)).total_costs_php, (await profit(b.id)).earnings_php], [300, 0]);
+  assert.equal(JSON.stringify(await hannah('GET', `${F}/summary`)), summary, 'the money of the cattery is the same');
+
+  // Out of its litter, and back
+  const free = await inLitter(hannah, null);
+  await hannah('PUT', `${C}/cats`, { groups: [{ litter_id: null, cat_ids: [one, ...free] }] });
+  assert.equal((await cat(one)).litter_id, null);
+  await hannah('PUT', `${C}/cats`, { groups: [{ litter_id: a.id, cat_ids: [two, one, three] }] });
+  assert.deepEqual(await inLitter(hannah, a.id), [two, one, three]);
+
+  // A litter chosen in the profile: on top there, as a new cat. Other changes keep the place.
+  await hannah('PATCH', `/api/owner/cats/${one}`, { color: 'Cream' });
+  assert.deepEqual(await inLitter(hannah, a.id), [two, one, three]);
+  await hannah('PATCH', `/api/owner/cats/${one}`, { litter_id: b.id });
+  assert.equal((await cat(one)).sort_order, null);
+
+  // Nothing of another owner, no lost cats, and nothing is saved halfway
+  const hers = (await addCat(claire, 'Cat of Claire', { litter_id: other.id })).id;
+  const all = async () => JSON.stringify([await cats(hannah), await cats(claire)]);
+  const saved = await all();
+  for (const [call, groups, status] of [
+    [hannah, [{ litter_id: a.id, cat_ids: [two, three, hers] }], 404],
+    [hannah, [{ litter_id: other.id, cat_ids: [hers] }], 404],
+    [claire, [{ litter_id: a.id, cat_ids: [hers] }], 404],
+    [claire, [{ litter_id: other.id, cat_ids: [hers, one] }], 404],
+    [hannah, [{ litter_id: a.id, cat_ids: [two] }], 409],
+    [hannah, [{ litter_id: a.id, cat_ids: [two, two, three] }], 400],
+    [hannah, [{ litter_id: a.id, cat_ids: [two, three] }, { litter_id: b.id, cat_ids: [one, two] }], 400],
+    [hannah, [{ cat_ids: [two] }], 400],
+    [hannah, [], 400],
+    [hannah, undefined, 400]
+  ]) await call('PUT', `${C}/cats`, { groups }, status);
+  assert.equal(await all(), saved);
+  for (const url of ['color', 'litters', 'cats']) assert.equal((await api('PUT', `${C}/${url}`, { body: {} })).status, 401);
+});
+
+test('By Litter: hidden cats keep their places, and text on a bar is easy to read', () => {
+  // Shown: 1, 3, 5. Hidden: 2, 4.
+  assert.deepEqual(placeBeside([1, 2, 3, 4, 5], 5, { prevId: 1, nextId: 3 }), [1, 5, 2, 3, 4]);
+  assert.deepEqual(placeBeside([1, 2, 3, 4, 5], 5, { prevId: null, nextId: 1 }), [5, 1, 2, 3, 4]);
+  assert.deepEqual(placeBeside([1, 2, 3, 4, 5], 1, { prevId: 5, nextId: null }), [2, 3, 4, 5, 1]);
+  assert.deepEqual(placeBeside([2, 4], 9, { prevId: null, nextId: null }), [2, 4, 9]);
+  assert.equal(barInk('#1C432A'), '#FFFFFF');
+  assert.equal(barInk('#F0D8BE'), '#1D1108');
+  assert.equal(barInk('#FFFFFF'), '#1D1108');
+  assert.equal(barInk('#000000'), '#FFFFFF');
 });
