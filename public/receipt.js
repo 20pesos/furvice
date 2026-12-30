@@ -1,5 +1,6 @@
 import { esc, formatPhp } from './api.js';
 import { formatEditorialDate } from './calendarPicker.js';
+import { playSound } from './sounds.js';
 import { UNASSIGNED } from './walletLooks.js';
 
 let activeReceiptTimer = null;
@@ -19,6 +20,7 @@ export function showReceiptAnimation({
   slot.id = 'furvice-receipt-slot';
   slot.className = 'receipt-printer-slot';
   const isIncome = txType === 'Income';
+  playSound(isIncome ? 'income' : 'expense');
   slot.innerHTML = `
     <div class="receipt-printer-lip" aria-hidden="true"></div>
     <div class="receipt-paper-mask">

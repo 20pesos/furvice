@@ -3,6 +3,7 @@ import {
   addDays, ageName, cardAge, cardDate, cityFact, contactName, dewormFact, initials, known, litterFact,
   messengerUrl, paperFact, parentFact, personalityFacts, phoneUrl, softCase, vaccineFact, vaccineRecord
 } from '../cardFacts.js';
+import { catIconSrc } from '../catIcons.js';
 
 const line = (size, paths, width = 2) => `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="${width}" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths}</svg>`;
 
@@ -82,6 +83,7 @@ function cardHtml(c) {
   const age = cardAge(c.age_days);
   const name = c.name;
   const breed = known(c.breed_name);
+  const icon = catIconSrc(c.icon);
   const cattery = known(c.cattery_name) || known(c.owner_display_name);
   const owner = known(c.owner_display_name);
   const city = cityFact(c.pickup_area_note);
@@ -131,7 +133,7 @@ function cardHtml(c) {
         <div class="fc-photo-window">
           ${c.photo_path
             ? `<img class="fc-photo-soft" src="${esc(c.photo_path)}" alt="" /><img class="fc-photo-main" src="${esc(c.photo_path)}" alt="${esc(name)}" />`
-            : `<div class="fc-no-photo">${line(74, CAT_FACE, 1.1)}<span>Photo coming soon</span></div>`}
+            : `<div class="fc-no-photo">${icon ? `<img src="${icon}" alt="" />` : line(74, CAT_FACE, 1.1)}<span>Photo coming soon</span></div>`}
         </div>
         <div class="fc-stamp fc-tone-${tone}"><b>${esc(c.status)}</b></div>
       </div>

@@ -1217,6 +1217,13 @@ th {
   color: #75674F;
 }
 
+.fc-no-photo img {
+  position: static;
+  width: auto;
+  height: 54%;
+  object-fit: contain;
+}
+
 .fc-stamp {
   --fc-stamp: var(--fc-ink);
   position: absolute;
@@ -8934,38 +8941,6 @@ select.res-inline-select:focus {
   margin-bottom: 4px;
 }
 
-.res-verdict-pill-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin-top: 10px;
-}
-
-.res-stat-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 999px;
-  background: #FAF4E8;
-  border: 1px solid #E6DCCB;
-  color: #57534E;
-  font-size: 12.5px;
-  font-weight: 500;
-}
-
-.res-stat-pill svg {
-  width: 13px;
-  height: 13px;
-  color: #78716C;
-}
-
-.res-stat-pill strong {
-  color: #141413;
-  font-weight: 700;
-}
-
 .res-active-stack {
   display: flex;
   flex-direction: column;
@@ -9729,26 +9704,6 @@ select.res-inline-select:focus {
 .res-page #res-collectible-headline,
 .res-page .res-bal-amount {
   font-variant-numeric: lining-nums proportional-nums;
-}
-
-.res-page .res-verdict-pill-row {
-  margin-top: 12px;
-}
-
-.res-page .res-stat-pill {
-  height: 29px;
-  padding: 0 11px;
-  background: #F6EBDA;
-  border-color: #E6D8C2;
-  color: #463B2C;
-  font-size: 13.5px;
-  letter-spacing: -0.02em;
-}
-
-.res-page .res-stat-pill svg {
-  width: 14px;
-  height: 14px;
-  color: #5A4632;
 }
 
 .res-page .res-new-btn {
@@ -19542,4 +19497,14 @@ td:has(.rem-done-btn) {
     width: 5px;
     height: 5px;
   }
+}
+
+/* The celebration for new kittens. Clicks go through it. */
+.celebration {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
 }

@@ -1,8 +1,10 @@
 import { apiFetch, breedLabel, esc, formatPhp, statusKey, todayLocal } from '../api.js';
 import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindIconPicker, catIconSrc, catThumb, renderIconPicker } from '../catIcons.js';
+import { celebrate } from '../celebration.js';
 import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
 import { openPopup, savePopup } from '../popup.js';
+import { playSound } from '../sounds.js';
 import { bindCatalogDrag } from './catalogDrag.js';
 import { openPhotoEditorModal } from './photoEditor.js';
 import { openShareCardModal } from './shareModal.js';
@@ -826,6 +828,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         button: $('[type="submit"]'),
         request: () => apiFetch(`/api/owner/pregnancies/${pregnancy.id}/birth`, { method: 'POST', body }),
         onChanged: async ({ result }) => {
+          playSound('new-cat');
           activeSubtab = 'litters'; // where the new kittens are
           const n = body.kittens.length;
           await onPregnancySaved({ ok: true, msg: `${n} kitten${n === 1 ? '' : 's'} added to ${result.litter_name}.` });
@@ -838,7 +841,10 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     document.getElementById('btn-add-pregnant').addEventListener('click', openPregnantPicker);
     bindCatTiles(root); // an empty picture opens the cat's profile
     root.querySelectorAll('[data-birth]').forEach((btn) => {
-      btn.addEventListener('click', () => openBirthForm(cachedPregnancies.find((p) => p.id === Number(btn.dataset.birth))));
+      btn.addEventListener('click', () => {
+        openBirthForm(cachedPregnancies.find((p) => p.id === Number(btn.dataset.birth)));
+        celebrate();
+      });
     });
     root.querySelectorAll('[data-remove-pregnant]').forEach((btn) => {
       btn.addEventListener('click', async () => {
@@ -2274,6 +2280,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
           } else {
             await apiFetch('/api/owner/cats', { method: 'POST', body: payload });
             feedback = { ok: true, msg: `Created profile for ${payload.name}.` };
+            playSound('new-cat');
           }
           showCatModal = false;
           editingCat = null;
