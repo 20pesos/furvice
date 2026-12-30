@@ -5226,104 +5226,6 @@ select.res-inline-select:focus {
   color: var(--ink-muted);
 }
 
-/* Compact Payments List inside Active Card */
-.res-payments-strip {
-  margin-top: 16px;
-  padding-top: 14px;
-  border-top: 1px solid #F2EDE4;
-}
-
-.res-payments-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  gap: 12px;
-  margin-bottom: 10px;
-}
-
-.res-pay-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  flex-wrap: wrap;
-  padding: 9px 12px;
-  border-radius: 10px;
-  background: #FFFEFC;
-  border: 1px solid #EFEAE1;
-  margin-bottom: 7px;
-  font-size: 13px;
-}
-
-.res-pay-row:last-child {
-  margin-bottom: 0;
-}
-
-.res-pay-row.voided {
-  opacity: 0.48;
-  text-decoration: line-through;
-}
-
-.res-pay-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
-}
-
-.res-pay-method-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 3px 9px;
-  border-radius: 999px;
-  background: #F4F1EC;
-  font-size: 12px;
-  font-weight: 500;
-  color: var(--ink-primary);
-}
-
-.res-pay-method-pill svg {
-  width: 13px;
-  height: 13px;
-  color: var(--ink-muted);
-}
-
-.res-pay-status {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 9px;
-  border-radius: 999px;
-  font-size: 11.5px;
-  font-weight: 600;
-}
-
-.res-pay-status.verified {
-  background: #E9F5EE;
-  color: #214533;
-}
-
-.res-pay-status.pending {
-  background: #FEF3C7;
-  color: #92400E;
-}
-
-.res-pay-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-/* Expandable inline Log Payment drawer */
-.res-log-pay-drawer {
-  margin-top: 12px;
-  padding: 14px 16px;
-  border-radius: 12px;
-  background: #FAF9F6;
-  border: 1px solid #E7E0D5;
-}
-
 /* Card Action Footer */
 .res-card-actions {
   margin-top: 16px;
@@ -8237,12 +8139,6 @@ select.res-inline-select:focus {
   padding: 24px 0 36px;
 }
 
-.res-active-bundle {
-  display: flex;
-  flex-direction: column;
-  gap: 16px;
-}
-
 .res-showcase-card {
   background: #FFFDF9;
   border: 1px solid #EAE2D3;
@@ -8456,89 +8352,6 @@ select.res-inline-select:focus {
   color: #78716C;
 }
 
-.res-payments-outer {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.res-payments-outer-head {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-}
-
-.res-payments-kicker {
-  font-size: 11.5px;
-  font-weight: 700;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
-  color: #78716C;
-}
-
-.res-pay-cards {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.res-pay-card-row {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  flex-wrap: wrap;
-  padding: 13px 18px;
-  border-radius: 14px;
-  background: #FFFDF9;
-  border: 1px solid #EAE2D3;
-}
-
-.res-pay-card-row.voided {
-  opacity: 0.55;
-}
-
-.res-pay-method-chip {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 8px;
-  background: #FAF4E8;
-  border: 1px solid #E6DCCB;
-  font-size: 12.5px;
-  font-weight: 600;
-  color: #292524;
-}
-
-.res-pay-method-chip svg {
-  width: 13px;
-  height: 13px;
-  color: #244637;
-}
-
-.res-pay-kind {
-  font-size: 14px;
-  color: #141413;
-}
-
-.res-pay-verified-pill {
-  display: inline-flex;
-  align-items: center;
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: #E2F1EA;
-  color: #244637;
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.res-pay-amt {
-  font-size: 15px;
-  color: #141413;
-}
-
 .res-outline-chip-btn {
   display: inline-flex;
   align-items: center;
@@ -8565,16 +8378,6 @@ select.res-inline-select:focus {
   background: #FAF4E8;
 }
 
-.res-void-chip {
-  padding: 5px 11px;
-  font-size: 12.5px;
-}
-
-.res-void-chip:hover {
-  border-color: #AE5932;
-  color: #AE5932;
-}
-
 .res-actions-outer {
   display: flex;
   align-items: center;
@@ -8582,13 +8385,6 @@ select.res-inline-select:focus {
   gap: 12px;
   flex-wrap: wrap;
   padding-top: 4px;
-}
-
-.res-actions-left {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  flex-wrap: wrap;
 }
 
 .res-action-main {
@@ -8668,23 +8464,17 @@ select.res-inline-select:focus {
 }
 
 .fin-plan-row,
-.res-pay-card-row,
 .cat-tile {
   transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 180ms ease, border-color 180ms ease;
 }
 
-.fin-plan-row:hover,
-.res-pay-card-row:hover {
+.fin-plan-row:hover {
   transform: translateY(-2px);
   border-color: #D9CCB6;
   box-shadow:
     0 2px 4px rgba(20, 20, 19, 0.04),
     0 14px 30px rgba(28, 25, 23, 0.085),
     inset 0 1px 0 rgba(255, 255, 255, 0.9);
-}
-
-.res-pay-card-row {
-  box-shadow: 0 2px 8px rgba(20, 20, 19, 0.035), inset 0 1px 0 rgba(255, 255, 255, 0.85);
 }
 
 .res-info-band {
@@ -9238,32 +9028,35 @@ select.res-inline-select:focus {
   padding: 22px 0 0;
 }
 
-.res-page .res-active-bundle {
-  gap: 20px;
-}
-
 .res-page .res-showcase-card {
   position: relative;
   isolation: isolate;
-  overflow: hidden;
-  gap: 21px;
-  padding: 28px 25px 22px;
+  gap: 16px;
+  padding: 24px 25px 20px;
   border-color: #E4DACB;
   border-radius: 16px;
   background: #FFF6EE;
   box-shadow: 0 1px 2px rgba(60, 35, 20, 0.05), 0 8px 20px rgba(60, 35, 20, 0.09);
 }
 
-/* Paint order inside the card: vines, then content, then the cat, then the chips */
-.res-page .res-card-vine,
-.res-page .res-card-cat {
+/* The open calendar of one card must cover the card below it */
+.res-page .res-showcase-card:has(.fcal-popover:not([hidden])) {
+  z-index: 1;
+}
+
+/* The leaves stay behind everything else in the card */
+.res-page .res-card-art {
   position: absolute;
-  max-width: none;
+  inset: 0;
+  z-index: -1;
+  overflow: hidden;
+  border-radius: inherit;
   pointer-events: none;
 }
 
 .res-page .res-card-vine {
-  z-index: -1;
+  position: absolute;
+  max-width: none;
 }
 
 .res-page .res-card-vine.is-top-left {
@@ -9280,12 +9073,14 @@ select.res-inline-select:focus {
   height: 117px;
 }
 
+/* Sleeps on the bottom edge of the info strip, which keeps that corner free of chips */
 .res-page .res-card-cat {
-  z-index: 1;
-  right: 38px;
-  bottom: 9px;
+  position: absolute;
+  right: 16px;
+  bottom: 0;
   width: 77px;
   height: 44px;
+  pointer-events: none;
 }
 
 .res-page .res-showcase-identity {
@@ -9414,15 +9209,14 @@ select.res-inline-select:focus {
 }
 
 .res-page .res-info-band {
-  padding: 11px 12px;
+  position: relative;
+  padding: 10px 108px 10px 12px;
   border-color: #EBDCC6;
   border-radius: 11px;
   background: #F6EDDD;
 }
 
 .res-page .res-band-chip {
-  position: relative;
-  z-index: 2;
   min-height: 33px;
   padding: 0 11px;
   border-color: #E6DACA;
@@ -9434,30 +9228,6 @@ select.res-inline-select:focus {
 
 .res-page .res-band-chip svg {
   color: #B0502C;
-}
-
-/* --- Payments and actions --- */
-.res-page .res-payments-outer {
-  margin-top: 10px;
-  gap: 18px;
-}
-
-.res-page .res-payments-kicker {
-  position: relative;
-  font-size: 19px;
-  font-weight: 600;
-  letter-spacing: 0.02em;
-  color: #2B140C;
-}
-
-.res-page .res-payments-kicker::after {
-  content: '';
-  position: absolute;
-  top: -10px;
-  right: -16px;
-  width: 20px;
-  height: 18px;
-  background: var(--cat-rays) center / contain no-repeat;
 }
 
 .res-page .res-outline-chip-btn {
@@ -9476,99 +9246,281 @@ select.res-inline-select:focus {
   background: #F7EDDD;
 }
 
-.res-page .res-void-chip:hover,
 .res-page .res-refund-btn:hover,
 .res-page .res-refund-btn:hover svg {
   border-color: #B04A2A;
   color: #B04A2A;
 }
 
-.res-page .res-payments-outer-head .toggle-pay-drawer-btn {
-  height: 38px;
-  padding: 0 16px;
-  font-size: 14.5px;
-}
-
-.res-page .res-pay-card-row {
-  min-height: 73px;
-  padding: 0 19px;
-  border-color: #E8DECF;
-  border-radius: 14px;
-  background: #FFF6EE;
-}
-
-.res-page .res-pay-left {
-  gap: 15px;
-}
-
-.res-page .res-pay-right {
-  gap: 16px;
-}
-
-.res-page .res-pay-method-chip {
-  height: 34px;
-  padding: 0 13px;
-  border-color: #EBD9C3;
-  border-radius: 8px;
-  background: #F7EBDB;
-  font-size: 16px;
-  letter-spacing: -0.02em;
+/* --- Payments, inside the card --- */
+.res-page .res-money,
+.res-page .res-money-btns,
+.res-page .res-money-form,
+.res-page .res-money-where,
+.res-page .res-money-list {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 
-.res-page .res-pay-method-chip svg {
-  color: #4F3E2C;
-  width: 16px;
-  height: 16px;
+.res-page .res-money {
+  gap: 10px 18px;
+  outline: none;
 }
 
-.res-page .res-pay-kind,
-.res-page .res-pay-amt {
-  font-size: 19.5px;
-  font-weight: 600;
-  color: var(--ink-primary);
+.res-page .res-money [hidden],
+.res-page .res-actions-outer [hidden] {
+  display: none;
 }
 
-.res-page .res-pay-kind {
-  font-size: 18.5px;
+.res-page [aria-busy='true'] .res-money,
+.res-page [aria-busy='true'] .res-actions-outer {
+  opacity: 0.6;
 }
 
-.res-page .res-pay-date {
-  font-size: 18px;
-}
-
-.res-page .res-pay-verified-pill {
-  height: 28px;
-  padding: 0 12px;
+.res-page .res-money-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
   gap: 7px;
-  background: #D8EDE2;
-  color: #24654A;
-  font-size: 15px;
+  min-height: 38px;
+  padding: 5px 14px;
+  border: 1px solid #2F5640;
+  border-radius: 8px;
+  background: #2F5640;
+  color: #FFF9F0;
+  font-family: var(--font-sans);
+  font-size: 14.5px;
   font-weight: 500;
+  letter-spacing: -0.01em;
+  cursor: pointer;
+  transition: background-color 140ms ease, border-color 140ms ease;
 }
 
-.res-page .res-pay-verified-pill svg {
-  width: 14px;
-  height: 14px;
+.res-page .res-money-btn strong {
+  margin-left: 3px;
+  font-weight: 700;
 }
 
-.res-page .res-pay-left .res-pay-status,
-.res-page .res-pay-left .res-badge-pill {
-  height: 28px;
+.res-page .res-money-btn svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+}
+
+.res-page .res-money-btn:hover {
+  background: #244637;
+}
+
+.res-page .res-money-btn.is-light {
+  border-color: #BFCDBE;
+  background: #FFFBF5;
+  color: #2F5640;
+}
+
+.res-page .res-money-btn.is-light:hover {
+  border-color: #2F5640;
+  background: #EEF3EA;
+}
+
+/* While an amount is typed, the row only shows that */
+.res-page .res-money-btns:has(> .res-money-form:not([hidden])) > [data-pay] {
+  display: none;
+}
+
+.res-page .res-money-form input {
+  width: 130px;
+  height: 38px;
   padding: 0 12px;
+  border: 1px solid #BFCDBE;
+  border-radius: 8px;
+  background: #FFFFFF;
   font-size: 15px;
+}
+
+.res-page .res-money-where {
+  gap: 8px 14px;
+  margin-left: auto;
+}
+
+.res-page .res-money-field {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  color: #6E5A47;
+  font-size: 13.5px;
   font-weight: 500;
 }
 
-.res-page .res-void-chip,
-.res-page .verify-pay-btn {
+.res-page .res-money-field > span {
+  flex-shrink: 0;
+}
+
+.res-page .res-money-field select,
+.res-page .res-money-field .fcal-trigger {
+  width: 148px;
+  height: 38px;
+  padding: 0 11px;
+  border: 1px solid #E3D6C6;
+  border-radius: 8px;
+  background-color: #FFFBF5;
+  color: var(--ink-primary);
+  font-size: 14px;
+  text-overflow: ellipsis;
+}
+
+/* The date is at the right edge of the card, so its calendar opens to the left */
+.res-page .res-money-field .fcal-popover {
+  left: auto;
+  right: 0;
+}
+
+.res-page .res-money-done {
   height: 34px;
   padding: 0 14px;
-  font-size: 15px;
+  font-size: 14px;
 }
 
+.res-page .res-money-list {
+  flex: 1 1 100%;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.res-page .res-money-done + .res-money-list {
+  flex-basis: 0;
+}
+
+.res-page .res-money-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 100%;
+  min-height: 34px;
+  padding-left: 11px;
+  border: 1px solid #E6DACA;
+  border-radius: 8px;
+  background: #FFFBF5;
+  font-size: 13.5px;
+}
+
+.res-page .res-money-item.is-pending {
+  border-style: dashed;
+  border-color: #D9A441;
+}
+
+.res-page .res-money-item svg {
+  width: 15px;
+  height: 15px;
+  flex-shrink: 0;
+  color: #2F5640;
+}
+
+.res-page .res-money-text {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1px 9px;
+  min-width: 0;
+  padding: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.res-page .res-money-text strong {
+  font-weight: 600;
+}
+
+.res-page .res-money-text span {
+  color: #6B5F55;
+}
+
+.res-page .res-money-text em {
+  color: #8A5A0B;
+  font-style: normal;
+  font-weight: 600;
+}
+
+.res-page .res-money-confirm {
+  flex-shrink: 0;
+  height: 26px;
+  padding: 0 10px;
+  border: none;
+  border-radius: 6px;
+  background: #2F5640;
+  color: #FFF9F0;
+  font-family: var(--font-sans);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.res-page .res-money-x {
+  flex-shrink: 0;
+  align-self: stretch;
+  width: 32px;
+  padding: 0 0 2px;
+  border: none;
+  border-left: 1px solid #EFE4D6;
+  border-radius: 0 7px 7px 0;
+  background: none;
+  color: #6B5F55;
+  font-family: var(--font-sans);
+  font-size: 19px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.res-page .res-money-x:hover {
+  background: #FBE9E1;
+  color: #B04A2A;
+}
+
+.res-page .res-showcase-card .notice {
+  margin: 0;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #FFFBF5;
+}
+
+/* --- Actions --- */
 .res-page .res-actions-outer {
+  justify-content: flex-start;
+  gap: 10px;
   padding-top: 0;
+}
+
+.res-page .res-refund-btn {
+  margin-left: auto;
+}
+
+/* Not paid yet: still a button, but quieter */
+.res-page .res-action-main.is-dim {
+  border-color: #E3C3B0;
+  background: #F0D9CB;
+  box-shadow: none;
+  color: #8A4A2E;
+}
+
+/* Last on a wide screen, so the buttons stay where they are when it appears */
+.res-page .res-warn {
+  order: 1;
+  flex: 1 1 100%;
+  max-width: none;
+  margin: 0;
+  padding: 9px 14px;
+  border: 1px solid #E9BDB0;
+  border-radius: 8px;
+  background: #FDF0EA;
+  color: #8E3516;
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+.res-page .res-warn:empty {
+  display: none;
 }
 
 .res-page .res-action-main,
@@ -9583,19 +9535,14 @@ select.res-inline-select:focus {
   font-weight: 500;
 }
 
-.res-page .res-pay-right > div {
-  align-items: center;
-}
-
-.res-page .res-log-pay-drawer {
-  background: #FFF6EE;
-  border-color: #E8DECF;
-}
-
 /* Below this width the info chips need the space the cat sleeps in */
 @media (max-width: 1100px) {
   .res-page .res-card-cat {
     display: none;
+  }
+
+  .res-page .res-info-band {
+    padding-right: 12px;
   }
 }
 
@@ -9632,18 +9579,88 @@ select.res-inline-select:focus {
     height: 84px;
   }
 
-  .res-page .res-payments-kicker {
-    font-size: 17px;
+  .res-page .res-money-btns,
+  .res-page .res-money-where {
+    flex: 1 1 100%;
+    margin-left: 0;
   }
 
-  .res-page .res-pay-kind,
-  .res-page .res-pay-date {
-    font-size: 16px;
+  .res-page .res-money-btn {
+    flex: 1 1 auto;
   }
 
-  .res-page .res-pay-card-row {
-    padding-top: 12px;
-    padding-bottom: 12px;
+  .res-page .res-money-form {
+    flex: 1 1 100%;
+  }
+
+  .res-page .res-money-form input {
+    flex: 1 1 90px;
+    width: 0;
+  }
+
+  .res-page .res-money-field {
+    flex: 1 1 130px;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    min-width: 0;
+  }
+
+  .res-page .res-money-field select,
+  .res-page .res-money-field .fcal-trigger {
+    width: 100%;
+  }
+
+  .res-page .res-money-item,
+  .res-page .res-money-done + .res-money-list {
+    flex: 1 1 100%;
+  }
+
+  .res-page .res-money-text {
+    flex: 1;
+  }
+
+  .res-page .res-actions-outer > button {
+    flex: 1 1 auto;
+    justify-content: center;
+    margin-left: 0;
+  }
+
+  .res-page .res-warn {
+    order: 0;
+  }
+}
+
+/* Fingers need bigger targets than a mouse */
+@media (max-width: 760px), (pointer: coarse) {
+  .res-page .res-money-btn,
+  .res-page .res-money-item,
+  .res-page .res-money-confirm,
+  .res-page .res-money-form input,
+  .res-page .res-money-field select,
+  .res-page .res-money-field .fcal-trigger,
+  .res-page .res-actions-outer > button {
+    min-height: 44px;
+  }
+
+  .res-page .res-money-x,
+  .res-page .res-showcase-card .notice-close {
+    flex-basis: 44px;
+    width: 44px;
+  }
+
+  .res-page .res-showcase-card .notice {
+    align-items: center;
+    padding: 0 0 0 14px;
+  }
+
+  .res-page .res-showcase-card .notice-text {
+    padding: 7px 0;
+  }
+
+  .res-page .res-showcase-card .notice-close {
+    height: 44px;
+    margin: 0;
   }
 }
 

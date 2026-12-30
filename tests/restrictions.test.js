@@ -398,7 +398,7 @@ test('4. Reservations, payments, verify, void, complete handover, and refund-can
   // Log payment exceeding balance rejected; negative rejected
   const overPay = await api('POST', `/api/owner/reservations/${resId}/payments`, {
     cookie: hannahCookie,
-    body: { payment_kind: 'Full Balance', amount_php: 20000, payment_method: 'GCash', paid_date: today }
+    body: { payment_kind: 'Installment', amount_php: 20000, payment_method: 'GCash', paid_date: today }
   });
   assert.equal(overPay.status, 400);
 
@@ -408,22 +408,16 @@ test('4. Reservations, payments, verify, void, complete handover, and refund-can
   });
   assert.equal(negPay.status, 400);
 
-  // Log ₱4,500 reservation fee and verify once (second verify -> 409)
+  // The ₱4,500 reservation fee is recorded and verified in one step (verify again -> 409)
   const p1 = await api('POST', `/api/owner/reservations/${resId}/payments`, {
     cookie: hannahCookie,
-    body: { payment_kind: 'Reservation Fee', amount_php: 4500, payment_method: 'GCash', paid_date: today }
+    body: { payment_kind: 'Reservation Fee', payment_method: 'GCash', paid_date: today }
   });
   assert.equal(p1.status, 201);
   const paymentId = p1.data.payment_id;
-
-  const v1 = await api('POST', `/api/owner/reservations/${resId}/payments/${paymentId}/verify`, {
-    cookie: hannahCookie,
-    body: {}
-  });
-  assert.equal(v1.status, 200);
-  assert.equal(v1.data.reservation.verified_paid_php, 4500);
-  assert.equal(v1.data.reservation.remaining_balance_php, 15000);
-  const linkedTxId = v1.data.linked_transaction_id;
+  assert.equal(p1.data.reservation.verified_paid_php, 4500);
+  assert.equal(p1.data.reservation.remaining_balance_php, 15000);
+  const linkedTxId = p1.data.reservation.payments[0].linked_transaction_id;
 
   const v2 = await api('POST', `/api/owner/reservations/${resId}/payments/${paymentId}/verify`, {
     cookie: hannahCookie,
@@ -483,10 +477,10 @@ test('4. Reservations, payments, verify, void, complete handover, and refund-can
   assert.equal(voidPay.data.reservation.verified_paid_php, 0);
   assert.equal(voidPay.data.reservation.remaining_balance_php, 18000);
 
-  // Complete Handover transitions reservation -> Completed and cat -> Rehomed
+  // Complete Handover transitions reservation -> Completed and cat -> Rehomed (unpaid needs the accepted warning)
   const complete = await api('POST', `/api/owner/reservations/${wafflesResId}/complete`, {
     cookie: hannahCookie,
-    body: { release_date: today }
+    body: { release_date: today, accept_unpaid: true }
   });
   assert.equal(complete.status, 200);
   assert.equal(complete.data.reservation.status, 'Completed');
@@ -1331,4 +1325,169 @@ test('23. The All Cats filters work alone and together, and every sort order is 
   ];
   for (const [chosen, expected] of cases) assert.deepEqual(ids(chosen), expected, JSON.stringify(chosen));
   assert.deepEqual(cats.map((c) => c.id), [5, 4, 3, 2, 1], 'the list itself is not changed');
+});
+
+// Reservation payments: the balance, Finances and the wallets must always tell the same story
+async function paymentTools(user) {
+  const owner = as(await login(user, 'hannya2026'));
+  const cat = await addCat(owner, `Payer ${user} ${Math.random()}`, { birth_date: addDaysIso(todayIso(), -200) });
+  let id;
+  return {
+    owner,
+    cat,
+    async book(fields = {}) {
+      const { reservation } = await owner('POST', '/api/owner/reservations', {
+        cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 23000, reservation_fee_php: 5000, ...fields
+      });
+      id = reservation.id;
+      return reservation;
+    },
+    url: (rest = '') => `/api/owner/reservations/${id}${rest}`,
+    pay: (payment_kind, fields = {}, status = 201) => owner('POST', `/api/owner/reservations/${id}/payments`, { payment_kind, ...fields }, status),
+    async check(paid, total = 23000) {
+      const r = (await owner('GET', '/api/owner/reservations')).reservations.find((x) => x.id === id);
+      const { transactions } = await owner('GET', `${F}/transactions`);
+      const income = transactions.filter((t) => t.cat_id === cat.id && t.tx_type === 'Income' && !t.is_void);
+      assert.equal(r.verified_paid_php, paid);
+      assert.equal(r.remaining_balance_php, Math.round((total - paid) * 100) / 100);
+      assert.equal(Math.round(income.reduce((sum, t) => sum + t.amount_php, 0) * 100) / 100, paid, 'Finances matches');
+      return r;
+    }
+  };
+}
+const walletBalances = async (owner) => Object.fromEntries((await owner('GET', `${F}/balances`)).wallets.map((w) => [w.name, w.balance_php]));
+
+test('24. The reservation fee and the full payment take one step, and the server sets the amounts', async () => {
+  const t = await paymentTools('hannah');
+  assert.equal((await t.book()).fee_due_php, 5000);
+
+  // A sent amount is ignored, and the money is in Finances right away
+  const fee = await t.pay('Reservation Fee', { amount_php: 1 });
+  assert.deepEqual([fee.recorded_php, fee.reservation.fee_due_php, fee.reservation.unlogged_php], [5000, 0, 18000]);
+  await t.check(5000);
+  await t.pay('Reservation Fee', {}, 409);
+  await t.check(5000);
+
+  // Removing the fee takes it out of Finances, keeps the record, and the fee can be recorded again
+  const removed = await t.owner('DELETE', t.url(`/payments/${fee.payment_id}`), {}, 200);
+  assert.equal(removed.reservation.fee_due_php, 5000);
+  assert.deepEqual(removed.reservation.payments.map((p) => p.is_void), [1]);
+  await t.check(0);
+  await t.pay('Reservation Fee');
+
+  const full = await t.pay('Full Balance', { amount_php: 99999999 });
+  assert.equal(full.recorded_php, 18000);
+  assert.equal(full.reservation.paid_in_full, true);
+  await t.check(23000);
+  for (const kind of ['Full Balance', 'Reservation Fee', 'Installment']) await t.pay(kind, { amount_php: 1 }, 409);
+  await t.check(23000);
+});
+
+test('25. Installments, small balances and edited prices never go past the agreed price', async () => {
+  const t = await paymentTools('hannah');
+  await t.book({ agreed_price_php: 1000.5, reservation_fee_php: 300 });
+  for (const amount_php of [0, -5, 0.001, 'abc', null, undefined, 1000.51]) await t.pay('Installment', { amount_php }, 400);
+  await t.pay('Unknown', { amount_php: 1 }, 400);
+  await t.pay('Installment', { amount_php: 1, paid_date: addDaysIso(todayIso(), 1) }, 400);
+  await t.check(0, 1000.5);
+
+  await t.pay('Installment', { amount_php: 400.25 });
+  assert.equal((await t.check(400.25, 1000.5)).fee_due_php, 300);
+  await t.pay('Installment', { amount_php: 300.3 });
+  assert.equal((await t.check(700.55, 1000.5)).fee_due_php, 0, 'less than the fee is left');
+  await t.pay('Reservation Fee', {}, 409);
+
+  await t.owner('PATCH', t.url(), { agreed_price_php: 700 }, 400);
+  await t.owner('PATCH', t.url(), { agreed_price_php: 1200 }, 200);
+  assert.equal((await t.pay('Full Balance')).recorded_php, 499.45);
+  await t.check(1200, 1200);
+
+  // No fee, and a free cat
+  const noFee = await paymentTools('hannah');
+  assert.equal((await noFee.book({ reservation_fee_php: 0 })).fee_due_php, 0);
+  await noFee.pay('Reservation Fee', {}, 400);
+  const free = await paymentTools('hannah');
+  const reservation = await free.book({ agreed_price_php: 0, reservation_fee_php: 0 });
+  assert.deepEqual([reservation.remaining_balance_php, reservation.fee_due_php], [0, 0]);
+  await free.pay('Full Balance', {}, 409);
+  await free.owner('POST', free.url('/complete'), { release_date: todayIso() }, 200);
+});
+
+test('26. Pending payments count once, and a full payment confirms them', async () => {
+  const pending = { log_initial_fee_paid: true, payment_method: 'Cash' };
+  const t = await paymentTools('hannah');
+  let r = await t.book(pending);
+  assert.deepEqual([r.remaining_balance_php, r.unlogged_php, r.fee_due_php], [23000, 18000, 0]);
+  await t.pay('Reservation Fee', {}, 409);
+  assert.match((await t.pay('Installment', { amount_php: 18000.01 }, 400)).error, /18000\.00.*5000\.00 is pending/);
+
+  assert.equal((await t.pay('Full Balance', { payment_method: 'GCash' })).recorded_php, 23000);
+  r = await t.check(23000);
+  assert.deepEqual(r.payments.map((p) => [p.payment_kind, p.amount_php, p.payment_method, p.verified]), [
+    ['Reservation Fee', 5000, 'Cash', 1], ['Full Balance', 18000, 'GCash', 1]
+  ]);
+
+  // Pending money that covers everything: the full payment only confirms it
+  const all = await paymentTools('hannah');
+  await all.book({ ...pending, reservation_fee_php: 23000 });
+  assert.equal((await all.pay('Full Balance')).recorded_php, 23000);
+  assert.equal((await all.check(23000)).payments.length, 1);
+
+  // Confirm one, or remove it while it is still pending
+  const one = await paymentTools('hannah');
+  r = await one.book(pending);
+  await one.owner('POST', one.url(`/payments/${r.payments[0].id}/verify`), {}, 200);
+  await one.check(5000);
+  const gone = await paymentTools('hannah');
+  r = await gone.book(pending);
+  await gone.owner('DELETE', gone.url(`/payments/${r.payments[0].id}`), {}, 200);
+  assert.equal((await gone.check(0)).fee_due_php, 5000);
+});
+
+test('27. A payment goes to one of your own wallets, and never to those of another owner', async () => {
+  const t = await paymentTools('hannah');
+  const claire = await paymentTools('claire');
+  await t.owner('POST', `${F}/wallets`, { name: 'Maya Savings', icon: 'savings' });
+  await claire.owner('POST', `${F}/wallets`, { name: 'Claire Only', icon: 'box' });
+  await t.book();
+  const before = await walletBalances(t.owner);
+  for (const payment_method of ['Claire Only', 'No Such Wallet']) await t.pay('Full Balance', { payment_method }, 400);
+  assert.deepEqual(await walletBalances(t.owner), before);
+
+  const first = await t.pay('Reservation Fee', { payment_method: 'Maya Savings' });
+  await t.pay('Installment', { payment_method: 'Bank Transfer', amount_php: 1000 });
+  await t.pay('Full Balance');
+  const after = await walletBalances(t.owner);
+  assert.deepEqual(
+    ['Maya Savings', 'Bank', 'Unassigned', 'GCash', 'Cash on Hand'].map((n) => Math.round(((after[n] || 0) - (before[n] || 0)) * 100) / 100),
+    [5000, 1000, 17000, 0, 0]
+  );
+  assert.deepEqual((await t.check(23000)).payments.map((p) => p.payment_method), ['Maya Savings', 'Bank Transfer', 'Unassigned']);
+  await t.owner('DELETE', t.url(`/payments/${first.payment_id}`), {}, 200);
+  assert.equal((await walletBalances(t.owner))['Maya Savings'], 0);
+
+  // Another owner cannot see or change this reservation
+  for (const [method, rest, body] of [
+    ['POST', '/payments', { payment_kind: 'Full Balance' }],
+    ['POST', `/payments/${first.payment_id}/verify`, {}],
+    ['DELETE', `/payments/${first.payment_id}`, {}],
+    ['POST', '/complete', { accept_unpaid: true, release_date: todayIso() }]
+  ]) await claire.owner(method, t.url(rest), body, 404);
+  await t.check(18000);
+});
+
+test('28. An unpaid handover needs the accepted warning, a paid one does not', async () => {
+  const t = await paymentTools('hannah');
+  await t.book({ release_date: todayIso(), log_initial_fee_paid: true });
+  for (const accept_unpaid of [undefined, false, 'true', 1]) {
+    assert.match((await t.owner('POST', t.url('/complete'), { accept_unpaid }, 409)).error, /23000\.00 is still unpaid/);
+  }
+  await t.owner('POST', t.url('/complete'), { accept_unpaid: true, release_date: '2020-01-01' }, 400);
+  assert.equal((await t.owner('POST', t.url('/complete'), { accept_unpaid: true }, 200)).reservation.status, 'Completed');
+  await t.pay('Full Balance', {}, 409);
+
+  await t.owner('POST', t.url('/reopen'), {}, 200);
+  await t.pay('Full Balance');
+  assert.equal((await t.owner('POST', t.url('/complete'), {}, 200)).reservation.status, 'Completed');
+  await t.check(23000);
 });

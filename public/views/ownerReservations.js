@@ -26,9 +26,8 @@ const ICONS = {
   user: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>',
   chat: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M7.9 20A9 9 0 1 0 4 16.1L2 22Z"/></svg>',
   card: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="5" width="20" height="14" rx="2"/><line x1="2" y1="10" x2="22" y2="10"/></svg>',
-  phone: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="5" y="2" width="14" height="20" rx="2"/><line x1="12" y1="18" x2="12.01" y2="18"/></svg>',
-  bank: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="3" y1="22" x2="21" y2="22"/><line x1="6" y1="18" x2="6" y2="11"/><line x1="10" y1="18" x2="10" y2="11"/><line x1="14" y1="18" x2="14" y2="11"/><line x1="18" y1="18" x2="18" y2="11"/><polygon points="12 2 20 7 4 7"/></svg>',
-  cash: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="6" width="20" height="12" rx="2"/><circle cx="12" cy="12" r="2"/><path d="M6 12h.01M18 12h.01"/></svg>',
+
+
   check: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"/></svg>',
   edit: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5Z"/></svg>',
   plus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><line x1="12" y1="5" x2="12" y2="19"/><line x1="5" y1="12" x2="19" y2="12"/></svg>',
@@ -37,12 +36,8 @@ const ICONS = {
   chevDown: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="6 9 12 15 18 9"/></svg>'
 };
 
-function methodIcon(method) {
-  if (method === 'GCash') return ICONS.phone;
-  if (method === 'Bank Transfer') return ICONS.bank;
-  if (method === UNASSIGNED) return walletIconSvg('unassigned');
-  return ICONS.cash;
-}
+const PAYMENT_NAMES = { 'Full Balance': 'Full Payment' };
+const kindName = (kind) => PAYMENT_NAMES[kind] || kind;
 
 // Illustrated stand-in, shown only when a cat has no uploaded photo
 function catPortraitSrc(breedName) {
@@ -116,7 +111,11 @@ export async function renderOwnerReservations({ root, state }) {
   let activeTab = 'book'; // 'book' | 'active' | 'history'
   let editingReservation = null;
   let reschedulingResId = null;
-  let openPayDrawerId = null;
+  let paymentDraft = null; // what was typed for a payment that failed: { id, installment, amount, date }
+  let cardNotice = null; // message shown inside one reservation card: { id, ok, msg }
+  let clearHandoverWarning = () => {};
+  let saving = false;
+  let ignoreClicksUntil = 0;
   let kittenPickerOpen = false;
   let kittenSearch = '';
 
@@ -143,12 +142,15 @@ export async function renderOwnerReservations({ root, state }) {
 
   let cachedReservations = [];
   let cachedCats = [];
+  let cachedWallets = [];
 
   async function fetchData() {
-    const [resData, catsData] = await Promise.all([
+    const [resData, catsData, balances] = await Promise.all([
       apiFetch('/api/owner/reservations'),
-      apiFetch('/api/owner/cats')
+      apiFetch('/api/owner/cats'),
+      apiFetch('/api/owner/finances/balances')
     ]);
+    cachedWallets = balances.wallets || [];
     cachedReservations = resData.reservations || [];
     cachedCats = catsData.cats || [];
   }
@@ -522,6 +524,85 @@ export async function renderOwnerReservations({ root, state }) {
     `;
   }
 
+  // The wallet chosen last on this device, if this owner still has it
+  const paidToKey = `furvice_paid_to_${state.user.id}`;
+  let paidTo = '';
+  try {
+    paidTo = window.localStorage.getItem(paidToKey) || '';
+  } catch {
+    // ignore storage restrictions
+  }
+
+  // Everything about payments: the buttons, where the money goes, and what was recorded
+  function renderPayments(r) {
+    const draft = paymentDraft?.id === r.id ? paymentDraft : null;
+    const choices = cachedWallets.filter((w) => w.key !== UNASSIGNED);
+    const recorded = r.payments.filter((p) => !p.is_void);
+    const typing = Boolean(draft?.installment);
+
+    return `
+      <div class="res-money" tabindex="-1">
+        ${r.remaining_balance_php > 0 ? `
+          <div class="res-money-btns">
+            ${r.fee_due_php > 0 ? `
+              <button type="button" class="res-money-btn" data-pay="Reservation Fee">
+                ${ICONS.card}<span>Reservation Fee <strong class="tabular">${esc(formatPhp(r.fee_due_php))}</strong></span>
+              </button>
+            ` : ''}
+            ${r.unlogged_php > 0 ? `
+              <button type="button" class="res-money-btn is-light" data-installment ${typing ? 'hidden' : ''}>${ICONS.plus}<span>Installment</span></button>
+              <form class="res-money-form" ${typing ? '' : 'hidden'}>
+                <input type="number" step="0.01" min="0.01" max="${r.unlogged_php}" required placeholder="Amount" aria-label="Installment amount (PHP)" value="${esc(draft?.amount || '')}" />
+                <button type="submit" class="res-money-btn">Save</button>
+                <button type="button" class="res-money-btn is-light" data-installment-cancel>Cancel</button>
+              </form>
+            ` : ''}
+            <button type="button" class="res-money-btn" data-pay="Full Balance">
+              ${ICONS.check}<span>Full Payment <strong class="tabular">${esc(formatPhp(r.remaining_balance_php))}</strong></span>
+            </button>
+          </div>
+          <div class="res-money-where">
+            <label class="res-money-field">
+              <span>Paid To</span>
+              <select data-paid-to>
+                <option value="">Not chosen</option>
+                ${choices.map((w) => `<option value="${esc(paymentName(w))}" ${paymentName(w) === paidTo ? 'selected' : ''}>${esc(w.name)}</option>`).join('')}
+              </select>
+            </label>
+            <div class="res-money-field">
+              <span>Date</span>
+              ${renderEditorialDateField({ id: `pay-date-${r.id}`, value: draft?.date || todayLocal() })}
+            </div>
+          </div>
+        ` : `<span class="res-badge-confirmed res-money-done">${ICONS.check} Paid in Full</span>`}
+        ${recorded.length > 0 ? `
+          <ul class="res-money-list" aria-label="Recorded payments">
+            ${recorded.map((p) => {
+              const wallet = cachedWallets.find((w) => paymentName(w) === p.payment_method)
+                || { name: p.payment_method, icon: p.payment_method === UNASSIGNED ? 'unassigned' : 'box' };
+              const what = `${kindName(p.payment_kind)} of ${formatPhp(p.amount_php)}`;
+              return `
+                <li class="res-money-item ${p.verified ? '' : 'is-pending'}">
+                  ${walletIconSvg(wallet.icon)}
+                  <span class="res-money-text">
+                    <strong>${esc(kindName(p.payment_kind))}</strong>
+                    <strong class="tabular">${esc(formatPhp(p.amount_php))}</strong>
+                    <span>${esc(wallet.name)}</span>
+                    <span class="tabular">${esc(formatLongDate(p.paid_date))}</span>
+                    ${p.verified ? '' : '<em>Pending</em>'}
+                  </span>
+                  ${p.verified ? '' : `<button type="button" class="res-money-confirm" data-confirm="${p.id}" aria-label="Confirm ${esc(what)}">Confirm</button>`}
+                  <button type="button" class="res-money-x" data-remove="${p.id}" aria-label="Remove ${esc(what)}" title="Remove">&times;</button>
+                </li>
+              `;
+            }).join('')}
+          </ul>
+        ` : ''}
+      </div>
+      ${cardNotice?.id === r.id ? renderNotice(cardNotice) : ''}
+    `;
+  }
+
   function renderActiveList(activeReservations, minDays) {
     if (activeReservations.length === 0) {
       return `<p class="muted" style="padding:28px 0;">No active confirmed reservations yet. Use <strong>Book &amp; Schedule</strong> to reserve a kitten.</p>`;
@@ -535,16 +616,14 @@ export async function renderOwnerReservations({ root, state }) {
           const pctPaid = r.agreed_price_php > 0
             ? Math.min(100, Math.round((Number(r.verified_paid_php || 0) / Number(r.agreed_price_php)) * 100))
             : 100;
-          const isPayDrawerOpen = openPayDrawerId === r.id;
-          const payments = r.payments || [];
+          const isPaid = r.remaining_balance_php === 0;
 
           return `
-            <div class="res-active-bundle">
-              <!-- Main Floating Showcase Card -->
-              <article class="res-showcase-card">
-                <img class="res-card-vine is-top-left" src="/assets/illustrations/vine-top-left.svg" alt="" aria-hidden="true" />
-                <img class="res-card-vine is-bottom-right" src="/assets/illustrations/vine-bottom-right.svg" alt="" aria-hidden="true" />
-                <img class="res-card-cat" src="/assets/illustrations/sleeping-cat.svg" alt="" aria-hidden="true" />
+              <article class="res-showcase-card" data-id="${r.id}">
+                <div class="res-card-art" aria-hidden="true">
+                  <img class="res-card-vine is-top-left" src="/assets/illustrations/vine-top-left.svg" alt="" />
+                  <img class="res-card-vine is-bottom-right" src="/assets/illustrations/vine-bottom-right.svg" alt="" />
+                </div>
                 <div class="res-showcase-top">
                   <div class="res-showcase-identity">
                     <div class="res-cat-avatar-lg">
@@ -604,98 +683,20 @@ export async function renderOwnerReservations({ root, state }) {
                     ${ICONS.card}
                     <span>${esc(r.payment_plan)}</span>
                   </span>
-                </div>
-              </article>
-
-              <!-- Un-boxed Payments Section -->
-              <div class="res-payments-outer">
-                <div class="res-payments-outer-head">
-                  <span class="res-payments-kicker">PAYMENTS (${payments.filter((p) => !p.is_void).length})</span>
-                  ${r.remaining_balance_php > 0 ? `
-                    <button type="button" class="res-outline-chip-btn toggle-pay-drawer-btn" data-id="${r.id}">
-                      ${ICONS.plus}
-                      <span>${isPayDrawerOpen ? 'Close Payment Form' : 'Log Payment'}</span>
-                    </button>
-                  ` : '<span class="res-badge-confirmed">Paid in Full</span>'}
+                  <img class="res-card-cat" src="/assets/illustrations/sleeping-cat.svg" alt="" aria-hidden="true" />
                 </div>
 
-                <div class="res-pay-cards">
-                  ${payments.length > 0 ? payments.map((p) => `
-                    <div class="res-pay-card-row ${p.is_void ? 'voided' : ''}">
-                      <div class="res-pay-left">
-                        <span class="res-pay-method-chip">
-                          ${methodIcon(p.payment_method)}
-                          <span>${esc(p.payment_method)}</span>
-                        </span>
-                        <strong class="res-pay-kind">${esc(p.payment_kind)}</strong>
-                        <span class="res-pay-date muted tabular">${esc(p.paid_date)}</span>
-                        ${p.is_void
-                          ? '<span class="res-badge-pill">Voided</span>'
-                          : p.verified
-                            ? `<span class="res-pay-verified-pill">${ICONS.check} Verified</span>`
-                            : '<span class="res-pay-status pending">Pending</span>'}
-                      </div>
-                      <div class="res-pay-right">
-                        <strong class="tabular res-pay-amt">${esc(formatPhp(p.amount_php))}</strong>
-                        ${!p.is_void ? `
-                          <div style="display:flex; gap:6px;">
-                            ${!p.verified ? `<button type="button" class="btn btn-primary btn-sm verify-pay-btn" data-res="${r.id}" data-pid="${p.id}">Verify</button>` : ''}
-                            <button type="button" class="res-outline-chip-btn res-void-chip void-pay-btn" data-res="${r.id}" data-pid="${p.id}">Void</button>
-                          </div>
-                        ` : ''}
-                      </div>
-                    </div>
-                  `).join('') : '<div class="muted" style="font-size:13px; padding:8px 2px;">No payments logged yet.</div>'}
-                </div>
+                ${renderPayments(r)}
 
-                ${isPayDrawerOpen ? `
-                  <form class="payment-form res-log-pay-drawer" data-id="${r.id}">
-                    <div class="form-grid" style="grid-template-columns:repeat(auto-fit, minmax(140px, 1fr)); gap:10px;">
-                      <div class="field">
-                        <label>Kind</label>
-                        <select name="payment_kind">
-                          <option value="Reservation Fee">Reservation Fee</option>
-                          <option value="Installment">Installment</option>
-                          <option value="Full Balance">Full Balance</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label>Amount (PHP)</label>
-                        <div class="money-quick-row">
-                          <input type="number" step="0.01" min="0.01" name="amount_php" id="pay-amt-${r.id}" required value="${r.remaining_balance_php > 0 ? esc(Math.min(r.reservation_fee_php || r.remaining_balance_php, r.remaining_balance_php)) : ''}" />
-                          <button type="button" class="money-mult-btn" data-mult-target="pay-amt-${r.id}" data-mult="100">00</button>
-                          <button type="button" class="money-mult-btn" data-mult-target="pay-amt-${r.id}" data-mult="1000">000</button>
-                        </div>
-                      </div>
-                      <div class="field">
-                        <label>Method</label>
-                        <select name="payment_method">
-                          <option value="">Not chosen</option>
-                          <option value="GCash">GCash</option>
-                          <option value="Bank Transfer">Bank Transfer</option>
-                          <option value="Cash">Cash</option>
-                        </select>
-                      </div>
-                      <div class="field">
-                        <label>Paid Date</label>
-                        ${renderEditorialDateField({ id: `pay-date-${r.id}`, name: 'paid_date', value: todayLocal() })}
-                      </div>
-                    </div>
-                    <div style="margin-top:10px; display:flex; gap:8px;">
-                      <button type="submit" class="btn btn-primary btn-sm">Save Payment</button>
-                      <button type="button" class="btn btn-quiet btn-sm toggle-pay-drawer-btn" data-id="${r.id}">Cancel</button>
-                    </div>
-                  </form>
-                ` : ''}
-              </div>
-
-              <!-- Un-boxed Bottom Action Bar -->
-              <div class="res-actions-outer">
-                <div class="res-actions-left">
-                  <button type="button" class="btn btn-primary res-action-main complete-res-btn" data-id="${r.id}">
+                <div class="res-actions-outer">
+                  <button type="button" class="btn btn-primary res-action-main complete-res-btn ${isPaid ? '' : 'is-dim'}" data-id="${r.id}">
                     ${ICONS.check}
                     <span>Complete Handover</span>
                   </button>
+                  ${isPaid ? '' : `
+                    <button type="button" class="res-outline-chip-btn res-action-btn res-warn-cancel" hidden>Cancel</button>
+                    <p class="res-warn" role="alert" data-text="${esc(formatPhp(r.remaining_balance_php))} is still unpaid. After the handover you cannot record payments unless you press Undo Handover in History."></p>
+                  `}
                   <button type="button" class="res-outline-chip-btn res-action-btn reschedule-cal-btn" data-id="${r.id}">
                     ${ICONS.calendar}
                     <span>Reschedule</span>
@@ -704,13 +705,12 @@ export async function renderOwnerReservations({ root, state }) {
                     ${ICONS.edit}
                     <span>Edit Details</span>
                   </button>
+                  <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}">
+                    ${ICONS.undo}
+                    <span>Refund &amp; Cancel</span>
+                  </button>
                 </div>
-                <button type="button" class="res-outline-chip-btn res-action-btn res-refund-btn refund-cancel-btn" data-id="${r.id}">
-                  ${ICONS.undo}
-                  <span>Refund &amp; Cancel</span>
-                </button>
-              </div>
-            </div>
+              </article>
           `;
         }).join('')}
       </section>
@@ -754,6 +754,193 @@ export async function renderOwnerReservations({ root, state }) {
         </div>
       </section>
     `;
+  }
+
+  // Sends one change for a reservation, then shows the result inside its card.
+  // Clicks are ignored while it is saving and for a moment after, because the buttons move:
+  // the second click of a double click would press whatever is there then.
+  async function changeReservation(id, request, msg) {
+    if (saving) return;
+    saving = true;
+    root.querySelector(`.res-showcase-card[data-id="${id}"]`)?.setAttribute('aria-busy', 'true');
+    feedback = null;
+    try {
+      cardNotice = { id, ok: true, msg: msg(await request()) };
+      paymentDraft = null;
+    } catch (err) {
+      cardNotice = { id, ok: false, msg: err.message };
+    }
+    try {
+      await fetchData();
+    } catch {
+      // The page keeps showing what it had
+    }
+    if (!cachedReservations.some((r) => r.id === id && r.status === 'Confirmed')) {
+      feedback = cardNotice;
+      cardNotice = null;
+    }
+    saving = false;
+    ignoreClicksUntil = performance.now() + 500;
+    render();
+    root.querySelector(`.res-showcase-card[data-id="${id}"] .res-money`)?.focus({ preventScroll: true });
+  }
+
+  function openRemovePayment(r, payment) {
+    const slotEl = document.getElementById('res-modal-slot');
+    const opener = document.activeElement;
+    const what = `${kindName(payment.payment_kind)} of ${formatPhp(payment.amount_php)}`;
+    const $ = openPopup(slotEl, 'Remove Payment', `
+      <p class="bal-hint">Remove the <strong>${esc(what)}</strong> from ${esc(r.cat_name)} &middot; ${esc(r.buyer_name)}? ${payment.verified
+        ? 'It is also taken out of Finances, and the buyer owes this amount again.'
+        : 'It was still pending, so the balance stays the same.'}</p>
+      <div class="bud-form-foot"><button type="button" class="btn btn-danger" id="remove-payment-btn">Remove Payment</button></div>
+    `);
+    ignoreClicksUntil = performance.now() + 400;
+    const closeBtn = $('.bal-close');
+    closeBtn.focus();
+    closeBtn.addEventListener('click', () => opener?.focus({ preventScroll: true }));
+    $('.modal-backdrop').addEventListener('keydown', (e) => { if (e.key === 'Escape') closeBtn.click(); });
+    $('#remove-payment-btn').addEventListener('click', () => {
+      slotEl.innerHTML = '';
+      changeReservation(
+        r.id,
+        () => apiFetch(`/api/owner/reservations/${r.id}/payments/${payment.id}`, { method: 'DELETE', body: {} }),
+        () => `${what} removed.`
+      );
+    });
+  }
+
+  // The first click on an unpaid handover only warns. A click anywhere else takes the warning away.
+  function showHandoverWarning(card) {
+    clearHandoverWarning();
+    const mainBtn = card.querySelector('.complete-res-btn');
+    const cancelBtn = card.querySelector('.res-warn-cancel');
+    const warning = card.querySelector('.res-warn');
+    const show = (on) => {
+      mainBtn.classList.toggle('is-dim', !on);
+      mainBtn.querySelector('span').textContent = on ? 'Complete Anyway' : 'Complete Handover';
+      cancelBtn.hidden = !on;
+      warning.textContent = on ? warning.dataset.text : '';
+    };
+    const onClick = (e) => {
+      const path = e.composedPath();
+      if (!path.includes(mainBtn) && !path.includes(warning)) clearHandoverWarning();
+    };
+    const onKey = (e) => { if (e.key === 'Escape') clearHandoverWarning(); };
+    clearHandoverWarning = () => {
+      clearHandoverWarning = () => {};
+      document.removeEventListener('click', onClick, true);
+      document.removeEventListener('keydown', onKey);
+      const hadFocus = document.activeElement === cancelBtn;
+      show(false);
+      if (hadFocus) mainBtn.focus();
+    };
+    show(true);
+    ignoreClicksUntil = performance.now() + 500;
+    // Capture: some buttons, such as the date, keep their click to themselves
+    document.addEventListener('click', onClick, true);
+    document.addEventListener('keydown', onKey);
+  }
+
+  function bindActiveCards() {
+    const skipExtraClicks = (e) => {
+      if (!saving && performance.now() >= ignoreClicksUntil) return;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    };
+    for (const area of [root.querySelector('.res-active-stack'), document.getElementById('res-modal-slot')]) {
+      area?.addEventListener('click', skipExtraClicks, true);
+      area?.addEventListener('submit', skipExtraClicks, true);
+    }
+
+    root.querySelectorAll('.res-showcase-card').forEach((card) => {
+      const r = cachedReservations.find((x) => x.id === Number(card.dataset.id));
+      const url = `/api/owner/reservations/${r.id}`;
+      const $ = (sel) => card.querySelector(sel);
+      const form = $('.res-money-form');
+      const paymentOf = (btn, key) => r.payments.find((p) => p.id === Number(btn.dataset[key]));
+      if (cardNotice?.id === r.id) bindNotice(card, () => { cardNotice = null; });
+
+      const pay = (kind) => {
+        const date = document.getElementById(`pay-date-${r.id}`).value;
+        const amount = form?.querySelector('input').value || '';
+        paymentDraft = { id: r.id, installment: Boolean(form && !form.hidden), amount, date };
+        changeReservation(
+          r.id,
+          () => apiFetch(`${url}/payments`, {
+            method: 'POST',
+            body: {
+              payment_kind: kind,
+              payment_method: $('[data-paid-to]').value,
+              paid_date: date,
+              ...(kind === 'Installment' ? { amount_php: Number(amount) } : {})
+            }
+          }),
+          (result) => `${kindName(kind)} of ${formatPhp(result.recorded_php)} recorded.`
+        );
+      };
+      card.querySelectorAll('[data-pay]').forEach((btn) => btn.addEventListener('click', () => pay(btn.dataset.pay)));
+
+      if ($('[data-paid-to]')) {
+        mountEditorialCalendar({ id: `pay-date-${r.id}`, maxIso: todayLocal() });
+        $('[data-paid-to]').addEventListener('change', (e) => {
+          paidTo = e.target.value;
+          root.querySelectorAll('[data-paid-to]').forEach((select) => { select.value = paidTo; });
+          try {
+            window.localStorage.setItem(paidToKey, paidTo);
+          } catch {
+            // ignore storage restrictions
+          }
+        });
+      }
+
+      if (form) {
+        const openBtn = $('[data-installment]');
+        const toggle = (open) => {
+          form.hidden = !open;
+          openBtn.hidden = open;
+          if (open) form.querySelector('input').focus();
+          else {
+            form.reset();
+            openBtn.focus();
+          }
+        };
+        openBtn.addEventListener('click', () => toggle(true));
+        $('[data-installment-cancel]').addEventListener('click', () => toggle(false));
+        form.addEventListener('keydown', (e) => { if (e.key === 'Escape') toggle(false); });
+        form.addEventListener('submit', (e) => {
+          e.preventDefault();
+          pay('Installment');
+        });
+      }
+
+      card.querySelectorAll('[data-confirm]').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const payment = paymentOf(btn, 'confirm');
+          changeReservation(
+            r.id,
+            () => apiFetch(`${url}/payments/${payment.id}/verify`, { method: 'POST', body: {} }),
+            () => `${kindName(payment.payment_kind)} of ${formatPhp(payment.amount_php)} confirmed.`
+          );
+        });
+      });
+      card.querySelectorAll('[data-remove]').forEach((btn) => {
+        btn.addEventListener('click', () => openRemovePayment(r, paymentOf(btn, 'remove')));
+      });
+
+      $('.complete-res-btn').addEventListener('click', () => {
+        const unpaid = r.remaining_balance_php > 0;
+        if (unpaid && $('.res-warn-cancel').hidden) {
+          showHandoverWarning(card);
+          return;
+        }
+        changeReservation(
+          r.id,
+          () => apiFetch(`${url}/complete`, { method: 'POST', body: { accept_unpaid: unpaid } }),
+          () => 'Handover completed and kitten marked Rehomed.'
+        );
+      });
+    });
   }
 
   async function openRefundForm(r) {
@@ -851,7 +1038,8 @@ export async function renderOwnerReservations({ root, state }) {
     });
   }
 
-  function render({ animateDir = 0, animateSlots = false, animateTab = false, animatePayDrawer = false } = {}) {
+  function render({ animateDir = 0, animateSlots = false, animateTab = false } = {}) {
+    clearHandoverWarning();
     syncDefaultCat();
     const availCats = getAvailableCats();
     const activeReservations = cachedReservations.filter((r) => r.status === 'Confirmed');
@@ -903,7 +1091,7 @@ export async function renderOwnerReservations({ root, state }) {
         <div id="res-modal-slot"></div>
       </div>
     `;
-    bindNotice(root, () => { feedback = null; });
+    if (feedback) bindNotice(root, () => { feedback = null; });
 
     // Micro-animations (non-distracting WAAPI + Finances-consistent count-up)
     if (animateTab) {
@@ -926,18 +1114,6 @@ export async function renderOwnerReservations({ root, state }) {
           { opacity: 0, transform: 'translateY(12px)' },
           { opacity: 1, transform: 'translateY(0)' }
         ], { duration: 300, delay: Math.min(i * 60, 200), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
-      });
-      root.querySelectorAll('.res-pay-card-row').forEach((row, i) => {
-        animateEl(row, [
-          { opacity: 0, transform: 'translateY(8px)' },
-          { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: 260, delay: 90 + Math.min(i * 50, 220), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
-      });
-      root.querySelectorAll('.res-actions-outer').forEach((bar, i) => {
-        animateEl(bar, [
-          { opacity: 0, transform: 'translateY(6px)' },
-          { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: 260, delay: 140 + Math.min(i * 50, 200), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
       });
       root.querySelectorAll('.res-progress-fill').forEach((bar) => {
         const w = bar.style.width || '0%';
@@ -976,15 +1152,6 @@ export async function renderOwnerReservations({ root, state }) {
         ], { duration: 190, delay: Math.min(i * 22, 150), easing: 'cubic-bezier(0.22, 1, 0.36, 1)', fill: 'backwards' });
       });
     }
-    if (animatePayDrawer) {
-      const drawer = root.querySelector('.res-log-pay-drawer');
-      if (drawer) {
-        animateEl(drawer, [
-          { opacity: 0, transform: 'translateY(-6px)' },
-          { opacity: 1, transform: 'translateY(0)' }
-        ], { duration: 200, easing: 'cubic-bezier(0.22, 1, 0.36, 1)' });
-      }
-    }
 
     // Header CTA & Tab Switching
     root.querySelectorAll('.money-mult-btn').forEach((btn) => {
@@ -1014,6 +1181,7 @@ export async function renderOwnerReservations({ root, state }) {
       btn.addEventListener('click', () => {
         activeTab = btn.dataset.tab;
         if (activeTab !== 'book') reschedulingResId = null;
+        cardNotice = null;
         render({ animateTab: true });
       });
     });
@@ -1249,15 +1417,6 @@ export async function renderOwnerReservations({ root, state }) {
     }
 
     // Bind Active & History Events
-    root.querySelectorAll('.toggle-pay-drawer-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        const id = Number(btn.dataset.id);
-        const opening = openPayDrawerId !== id;
-        openPayDrawerId = opening ? id : null;
-        render({ animatePayDrawer: opening });
-      });
-    });
-
     root.querySelectorAll('.reschedule-cal-btn').forEach((btn) => {
       btn.addEventListener('click', () => {
         const target = cachedReservations.find((r) => r.id === Number(btn.dataset.id));
@@ -1275,80 +1434,7 @@ export async function renderOwnerReservations({ root, state }) {
       });
     });
 
-    root.querySelectorAll('.payment-form').forEach((form) => {
-      mountEditorialCalendar({ id: `pay-date-${form.dataset.id}`, maxIso: todayLocal() });
-      form.addEventListener('submit', async (e) => {
-        e.preventDefault();
-        const fd = new FormData(form);
-        try {
-          await apiFetch(`/api/owner/reservations/${form.dataset.id}/payments`, {
-            method: 'POST',
-            body: {
-              payment_kind: fd.get('payment_kind'),
-              amount_php: Number(fd.get('amount_php')),
-              payment_method: fd.get('payment_method'),
-              paid_date: fd.get('paid_date')
-            }
-          });
-          openPayDrawerId = null;
-          feedback = { ok: true, msg: 'Payment logged. Click Verify to record it into Cash Flow.' };
-          await fetchData();
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        render();
-      });
-    });
-
-    root.querySelectorAll('.verify-pay-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.res}/payments/${btn.dataset.pid}/verify`, {
-            method: 'POST',
-            body: {}
-          });
-          feedback = { ok: true, msg: 'Payment verified and automatically logged as Income.' };
-          await fetchData();
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        render();
-      });
-    });
-
-    root.querySelectorAll('.void-pay-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        const reason = window.prompt('Reason for voiding this payment:', 'Entered by mistake');
-        if (reason === null) return;
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.res}/payments/${btn.dataset.pid}`, {
-            method: 'DELETE',
-            body: { reason }
-          });
-          feedback = { ok: true, msg: 'Payment voided and balance recalculated.' };
-          await fetchData();
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        render();
-      });
-    });
-
-    root.querySelectorAll('.complete-res-btn').forEach((btn) => {
-      btn.addEventListener('click', async () => {
-        try {
-          await apiFetch(`/api/owner/reservations/${btn.dataset.id}/complete`, {
-            method: 'POST',
-            body: {}
-          });
-          feedback = { ok: true, msg: 'Handover completed and kitten marked Rehomed.' };
-          await fetchData();
-        } catch (err) {
-          feedback = { ok: false, msg: err.message };
-        }
-        render();
-      });
-    });
+    if (activeTab === 'active') bindActiveCards();
 
     root.querySelectorAll('.refund-cancel-btn').forEach((btn) => {
       btn.addEventListener('click', () => openRefundForm(cachedReservations.find((r) => r.id === Number(btn.dataset.id))));

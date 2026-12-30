@@ -19,6 +19,26 @@ function mapPaymentKindToCategory(kind) {
   return 'Installment';
 }
 
+const php = (amount) => `₱${amount.toFixed(2)}`;
+
+// What can still be recorded for a reservation. Pending payments are already recorded, so they
+// count as "logged" even though the balance only goes down once they are confirmed.
+function paymentsLeft(db, resRow) {
+  const { logged, verified, fees } = db.prepare(`
+    SELECT COALESCE(SUM(amount_php), 0) AS logged,
+           COALESCE(SUM(CASE WHEN verified = 1 THEN amount_php END), 0) AS verified,
+           COUNT(CASE WHEN payment_kind = 'Reservation Fee' THEN 1 END) AS fees
+    FROM reservation_payments WHERE reservation_id = ? AND is_void = 0
+  `).get(resRow.id);
+  const unlogged = roundMoney(Math.max(0, resRow.agreed_price_php - logged));
+  return {
+    unpaid: roundMoney(Math.max(0, resRow.agreed_price_php - verified)),
+    unlogged,
+    feeRecorded: fees > 0,
+    feeDue: fees === 0 && resRow.reservation_fee_php <= unlogged ? resRow.reservation_fee_php : 0
+  };
+}
+
 function enrichReservation(db, resRow, minDays, refToday) {
   const payments = db.prepare(`
     SELECT p.*, COALESCE(w.name, t.payment_method, p.payment_method) AS payment_method
@@ -42,6 +62,7 @@ function enrichReservation(db, resRow, minDays, refToday) {
   const totalLogged = roundMoney(verifiedPaid + pendingPaid);
   const remainingBalance = roundMoney(Math.max(0, resRow.agreed_price_php - verifiedPaid));
   const ageDays = daysBetween(resRow.cat_birth_date, refToday);
+  const { unlogged, feeDue } = paymentsLeft(db, resRow);
 
   return {
     ...resRow,
@@ -51,6 +72,8 @@ function enrichReservation(db, resRow, minDays, refToday) {
     pending_paid_php: pendingPaid,
     total_active_logged_php: totalLogged,
     remaining_balance_php: remainingBalance,
+    unlogged_php: unlogged,
+    fee_due_php: feeDue,
     paid_in_full: remainingBalance === 0 && resRow.agreed_price_php >= 0,
     days_since_reserved: Math.max(0, daysBetween(resRow.reserved_at, refToday)),
     cat_age_days: ageDays,
@@ -58,24 +81,25 @@ function enrichReservation(db, resRow, minDays, refToday) {
   };
 }
 
-// The money goes to the account being used right now
-function verifyPaymentInTx(db, { id: ownerId, account_id: accountId }, resRow, payment, nowIso) {
+// The money goes to the account being used right now. walletId is only for wallets the owner made.
+function verifyPaymentInTx(db, { id: ownerId, account_id: accountId }, resRow, payment, nowIso, walletId = null) {
   const cat = db.prepare('SELECT id, name, litter_id FROM cats WHERE id = ? AND owner_id = ?').get(resRow.cat_id, ownerId);
   const txCategory = mapPaymentKindToCategory(payment.payment_kind);
   const desc = `${payment.payment_kind} for ${cat ? cat.name : 'Kitten'} (${resRow.buyer_name})`;
 
   const txRes = db.prepare(`
     INSERT INTO transactions (
-      owner_id, sub_account_id, tx_type, amount_php, category, payment_method, tx_date,
+      owner_id, sub_account_id, tx_type, amount_php, category, payment_method, wallet_id, tx_date,
       description, grouping_mode, litter_id, activity_label, cat_id,
       is_void, void_reason, created_at, updated_at
-    ) VALUES (?, ?, 'Income', ?, ?, ?, ?, ?, 'None', ?, '', ?, 0, '', ?, ?)
+    ) VALUES (?, ?, 'Income', ?, ?, ?, ?, ?, ?, 'None', ?, '', ?, 0, '', ?, ?)
   `).run(
     ownerId,
     accountId,
     payment.amount_php,
     txCategory,
     payment.payment_method,
+    walletId,
     payment.paid_date,
     desc,
     cat ? cat.litter_id : null,
@@ -324,66 +348,74 @@ export function registerReservationRoutes(router) {
     sendJson(ctx.res, 200, { reservation: enrichReservation(ctx.db, updated, ctx.user.rehoming_min_days, todayIso()) });
   });
 
+  // Records a payment and adds it to Finances in one step
   router.add('POST', '/api/owner/reservations/:id/payments', async (ctx) => {
     if (!requireOwner(ctx)) return;
     const id = Number(ctx.params.id);
     if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid reservation ID.');
 
+    // Read first: nothing else can change the reservation between the checks and the save
+    const body = await readJsonBody(ctx.req);
     const resRow = ctx.db.prepare('SELECT * FROM reservations WHERE id = ? AND owner_id = ?').get(id, ctx.user.id);
     if (!resRow) return sendError(ctx.res, 404, 'Reservation not found.');
     if (resRow.status !== 'Confirmed') {
-      return sendError(ctx.res, 409, 'Payments can only be logged on Confirmed reservations.');
+      return sendError(ctx.res, 409, 'Payments can only be recorded on Confirmed reservations.');
     }
 
-    const body = await readJsonBody(ctx.req);
     const paymentKind = cleanText(body.payment_kind, 32) || 'Installment';
-    const paymentMethod = cleanText(body.payment_method, 32) || UNASSIGNED;
-    const amountPhp = roundMoney(body.amount_php);
     const paidDate = body.paid_date ? cleanText(body.paid_date, 20) : todayIso();
     const notes = cleanText(body.notes, 240);
-
     if (!VALID_PAYMENT_KINDS.includes(paymentKind)) {
       return sendError(ctx.res, 400, 'Invalid payment kind.');
     }
-    if (!VALID_PAYMENT_METHODS.includes(paymentMethod)) {
-      return sendError(ctx.res, 400, 'Invalid payment method.');
-    }
-    if (!Number.isFinite(amountPhp) || amountPhp <= 0) {
-      return sendError(ctx.res, 400, 'Payment amount must be strictly greater than zero.');
-    }
+    const wallet = resolvePaymentWallet(ctx.db, ctx.user, cleanText(body.payment_method, 32));
+    if (!wallet) return sendError(ctx.res, 400, 'Choose one of your wallets.');
     if (!isValidIsoDate(paidDate) || paidDate > todayIso()) {
       return sendError(ctx.res, 400, 'Paid date must be a valid date on or before today.');
     }
 
-    const existingSumRow = ctx.db.prepare(`
-      SELECT COALESCE(SUM(amount_php), 0) AS logged_total
-      FROM reservation_payments
-      WHERE reservation_id = ? AND is_void = 0
-    `).get(id);
+    const left = paymentsLeft(ctx.db, resRow);
+    if (left.unpaid === 0) return sendError(ctx.res, 409, 'This reservation is already paid in full.');
 
-    const loggedTotal = roundMoney(existingSumRow.logged_total);
-    if (roundMoney(loggedTotal + amountPhp) > roundMoney(resRow.agreed_price_php)) {
-      return sendError(
-        ctx.res,
-        400,
-        `Payment exceeds remaining balance (₱${roundMoney(resRow.agreed_price_php - loggedTotal).toFixed(2)} left).`
-      );
+    // The amount of a new payment. Only an installment uses the amount that was sent.
+    let amountPhp = left.unlogged;
+    if (paymentKind === 'Reservation Fee') {
+      if (left.feeRecorded) return sendError(ctx.res, 409, 'The reservation fee is already recorded.');
+      if (resRow.reservation_fee_php === 0) return sendError(ctx.res, 400, 'This reservation has no reservation fee.');
+      if (left.feeDue === 0) return sendError(ctx.res, 409, 'The unpaid balance is less than the reservation fee.');
+      amountPhp = left.feeDue;
+    } else if (paymentKind === 'Installment') {
+      amountPhp = roundMoney(body.amount_php);
+      if (!Number.isFinite(amountPhp) || amountPhp <= 0) {
+        return sendError(ctx.res, 400, 'The amount must be more than ₱0.');
+      }
+      if (amountPhp > left.unlogged) {
+        const pending = roundMoney(left.unpaid - left.unlogged);
+        return sendError(
+          ctx.res,
+          400,
+          `The amount is more than what is left to pay (${php(left.unlogged)}${pending > 0 ? `, because ${php(pending)} is pending` : ''}).`
+        );
+      }
     }
 
     const paymentId = withTransaction(ctx.db, () => {
       const now = new Date().toISOString();
-      const ins = ctx.db.prepare(`
+      if (paymentKind === 'Full Balance') {
+        const pending = ctx.db.prepare(`
+          SELECT * FROM reservation_payments WHERE reservation_id = ? AND is_void = 0 AND verified = 0 ORDER BY id ASC
+        `).all(id);
+        for (const payment of pending) verifyPaymentInTx(ctx.db, ctx.user, resRow, payment, now);
+        if (amountPhp === 0) return null;
+      }
+      const newPid = Number(ctx.db.prepare(`
         INSERT INTO reservation_payments (
           reservation_id, owner_id, payment_kind, amount_php, payment_method,
           paid_date, verified, notes, created_at
         ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
-      `).run(id, ctx.user.id, paymentKind, amountPhp, paymentMethod, paidDate, notes, now);
-
-      const newPid = Number(ins.lastInsertRowid);
-      if (body.verify_now) {
-        const payment = ctx.db.prepare('SELECT * FROM reservation_payments WHERE id = ?').get(newPid);
-        verifyPaymentInTx(ctx.db, ctx.user, resRow, payment, now);
-      }
+      `).run(id, ctx.user.id, paymentKind, amountPhp, wallet.paymentMethod, paidDate, notes, now).lastInsertRowid);
+      const payment = ctx.db.prepare('SELECT * FROM reservation_payments WHERE id = ?').get(newPid);
+      verifyPaymentInTx(ctx.db, ctx.user, resRow, payment, now, wallet.walletId);
       return newPid;
     });
 
@@ -398,6 +430,7 @@ export function registerReservationRoutes(router) {
 
     sendJson(ctx.res, 201, {
       payment_id: paymentId,
+      recorded_php: paymentKind === 'Full Balance' ? left.unpaid : amountPhp,
       reservation: enrichReservation(ctx.db, updated, ctx.user.rehoming_min_days, todayIso())
     });
   });
@@ -518,6 +551,7 @@ export function registerReservationRoutes(router) {
     const id = Number(ctx.params.id);
     if (!Number.isInteger(id)) return sendError(ctx.res, 400, 'Invalid reservation ID.');
 
+    const body = await readJsonBody(ctx.req);
     const resRow = ctx.db.prepare(`
       SELECT r.*, c.birth_date AS cat_birth_date
       FROM reservations r
@@ -529,7 +563,6 @@ export function registerReservationRoutes(router) {
       return sendError(ctx.res, 409, 'Only Confirmed reservations can complete handover.');
     }
 
-    const body = await readJsonBody(ctx.req);
     const releaseDate = body.release_date ? cleanText(body.release_date, 20) : resRow.release_date;
     if (!releaseDate || !isValidIsoDate(releaseDate)) {
       return sendError(ctx.res, 400, 'A valid release date is required before completing handover.');
@@ -543,6 +576,10 @@ export function registerReservationRoutes(router) {
         400,
         `Cannot complete handover before the ${ctx.user.rehoming_min_days}-day minimum rehoming age.`
       );
+    }
+    const { unpaid } = paymentsLeft(ctx.db, resRow);
+    if (unpaid > 0 && body.accept_unpaid !== true) {
+      return sendError(ctx.res, 409, `${php(unpaid)} is still unpaid. Accept the warning to complete the handover anyway.`);
     }
 
     withTransaction(ctx.db, () => {
