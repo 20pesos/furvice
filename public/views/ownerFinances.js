@@ -1186,7 +1186,7 @@ export async function renderOwnerFinances({ root }) {
           </section>
         ` : ''}
 
-        ${activeSubView === 'budgets' ? renderBudgetsSection({ budgets: cachedBudgets, transactions: sharedTransactions }) : ''}
+        ${activeSubView === 'budgets' ? renderBudgetsSection({ budgets: cachedBudgets, transactions: sharedTransactions, cats: cachedCats, litters: cachedLitters }) : ''}
         ${activeSubView === 'goals' ? renderGoalsSection({ goals: cachedGoals, transactions: sharedTransactions }) : ''}
         ${activeSubView === 'reports' ? renderReportsSection({ transactions: cachedTransactions, currentBalance: bal, reportTab, reportRange, balances, balanceRange }) : ''}
 
@@ -1927,7 +1927,8 @@ export async function renderOwnerFinances({ root }) {
           if (circle && typeof circle.animate === 'function') {
             circle.animate([{ transform: 'scale(0.88)' }, { transform: 'scale(1.08)' }, { transform: 'scale(1)' }], { duration: 200 });
           }
-          if (!isEdit && txType === 'Expense') {
+          // An expense for a linked budget keeps its cat or litter when the category changes
+          if (!isEdit && txType === 'Expense' && !src.linked) {
             const nextMode = SHARED_ACTIVE_CATS.has(selectedCategory) ? 'Activity' : 'None';
             if (nextMode !== curMode) {
               curMode = nextMode;
@@ -2221,7 +2222,8 @@ export async function renderOwnerFinances({ root }) {
               payment_method: selectedMethod,
               category: payload.category,
               grouping_mode: payload.grouping_mode,
-              cat_ids: payload.cat_ids || undefined
+              cat_ids: payload.cat_ids || undefined,
+              ...(src.linked ? { linked: true, litter_id: payload.litter_id, cat_id: payload.cat_id } : {})
             };
             modalMode = 'entry';
             await loadAndRender();
@@ -2368,13 +2370,16 @@ export async function renderOwnerFinances({ root }) {
         slotEl: slot,
         budgets: cachedBudgets,
         transactions: sharedTransactions,
-        onAddExpense: (category) => {
+        cats: cachedCats,
+        litters: cachedLitters,
+        onAddExpense: (category, link) => {
           setActiveEntryBtn('expense');
           editingTx = null;
           editingPresetId = null;
           draftPreset = category
             ? { category, grouping_mode: SHARED_ACTIVE_CATS.has(category) ? 'Activity' : 'None' }
             : null;
+          if (link) draftPreset = { ...draftPreset, ...link, linked: true };
           modalSuccessBanner = null;
           entryType = 'Expense';
           modalMode = 'entry';

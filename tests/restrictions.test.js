@@ -10,6 +10,7 @@ import { applyCatFilters, emptyCatFilters } from '../public/views/ownerCats.js';
 import {
   cardAge, cityFact, dewormFact, messengerUrl, paperFact, parentFact, personalityFacts, phoneUrl, vaccineFact
 } from '../public/cardFacts.js';
+import { linkedExpenseFields, shareLabel, summarizeBudgets, weekRange } from '../public/budgetMath.js';
 import { projectBalance } from '../public/views/financeModules.js';
 import { createDb } from '../src/db.js';
 import { addDaysIso, splitAmountEvenly, todayIso } from '../src/validators.js';
@@ -761,6 +762,146 @@ test('8. Budgets save a picture and color, can be edited, and stay private to th
   assert.equal((await api('PATCH', url, { cookie, body: { limit_php: 0 } })).status, 400);
   assert.equal((await api('PATCH', url, { cookie: other, body: { name: 'Taken' } })).status, 404);
   assert.equal((await api('DELETE', url, { cookie })).status, 200);
+});
+
+test('8b. Linked budgets count only the share of their own cats or litters', () => {
+  const now = new Date(2026, 5, 15, 7);
+  const cats = [
+    { id: 1, name: 'Pudding', litter_id: 1 }, { id: 2, name: 'Matcha', litter_id: 1 }, { id: 3, name: 'Sesame', litter_id: 1 },
+    { id: 4, name: 'Biscuit', litter_id: 2 }, { id: 5, name: 'Waffles', litter_id: 2 }, { id: 6, name: 'Kiki', litter_id: null }
+  ];
+  const litters = [{ id: 1, litter_name: 'Spring Fold Litter' }, { id: 2, litter_name: 'Velvet Coat Litter' }, { id: 3, litter_name: 'Empty Litter' }];
+  const spend = (amount, { split = [], ...rest } = {}) => ({
+    tx_type: 'Expense', category: 'Vet Care', tx_date: '2026-06-10', amount_php: amount, is_void: 0, litter_id: null, cat_id: null,
+    allocations: splitAmountEvenly(amount, split.length || 1).slice(0, split.length)
+      .map((share, i) => ({ cat_id: split[i], allocated_amount_php: share })),
+    ...rest
+  });
+  const budget = (scope, ids, extra = {}) => ({ categories: ['ALL'], limit_php: 1000, period: 'Monthly', scope, scope_ids: ids, ...extra });
+  const sum = (b, tx, lists = { cats, litters }) => summarizeBudgets([b], tx, { ...lists, now })[0];
+  const spent = (b, tx, lists) => sum(b, tx, lists).spent;
+
+  // Split: each budget gets only its own shares, and the litters together give the full price once
+  const shared = [spend(1400, { split: [1, 2, 3, 4, 5] })];
+  assert.equal(spent(budget('all', []), shared), 1400);
+  assert.equal(spent(budget('litters', [1]), shared), 840);
+  assert.equal(spent(budget('litters', [2]), shared), 560);
+  assert.equal(spent(budget('litters', [1, 2]), shared), 1400);
+  assert.equal(spent(budget('litters', [1, 1]), shared), 840);
+  assert.equal(spent(budget('cats', [2]), shared), 280);
+  assert.equal(spent(budget('cats', [2, 4]), shared), 560);
+  assert.equal(spent(budget('cats', [6]), shared), 0);
+  assert.deepEqual(sum(budget('cats', [2]), shared).expenses.map((t) => [t.counted_php, t.amount_php, t.shareOf]), [[280, 1400, ['Matcha']]]);
+
+  // Tagged to one cat (its litter is saved with it), to a litter only, and to nobody
+  const tagged = [spend(500, { cat_id: 2, litter_id: 1 }), spend(70, { litter_id: 1 }), spend(9, {})];
+  assert.equal(spent(budget('cats', [2]), tagged), 500);
+  assert.equal(spent(budget('cats', [1]), tagged), 0);
+  assert.equal(spent(budget('litters', [1]), tagged), 570);
+  assert.equal(spent(budget('litters', [2]), tagged), 0);
+  assert.equal(spent(budget('all', []), tagged), 579);
+
+  // Voided expenses, income, other categories and other months never count
+  const ignored = [
+    spend(50, { cat_id: 2, is_void: 1 }), spend(50, { cat_id: 2, tx_type: 'Income' }),
+    spend(50, { cat_id: 2, category: 'Cleaning Supplies' }), spend(50, { cat_id: 2, tx_date: '2026-05-31' })
+  ];
+  assert.equal(spent(budget('cats', [2], { categories: ['Vet Care'] }), ignored), 0);
+  assert.equal(spent(budget('cats', [2], { categories: ['Cleaning'] }), ignored), 50);
+
+  // Uneven centavos add up exactly
+  const uneven = [spend(100, { split: [1, 2, 3] }), spend(0.1, { cat_id: 1, litter_id: 1 }), spend(0.2, { cat_id: 1, litter_id: 1 })];
+  assert.equal(spent(budget('cats', [1]), uneven), 33.64);
+  assert.equal(spent(budget('cats', [2]), uneven), 33.33);
+  assert.equal(spent(budget('litters', [1]), uneven), 100.3);
+
+  // Shares follow a cat that moved to another litter, like Per-Litter Profit
+  const moved = { cats: cats.map((c) => (c.id === 2 ? { ...c, litter_id: 2 } : c)), litters };
+  assert.equal(spent(budget('litters', [1]), shared, moved), 560);
+  assert.equal(spent(budget('litters', [2]), shared, moved), 840);
+  assert.equal(spent(budget('cats', [2]), shared, moved), 280);
+
+  // Deleted cats and litters: the others stay, and nobody left means nothing, not everything
+  const without = { cats: cats.filter((c) => c.id !== 2), litters: litters.filter((l) => l.id !== 3) };
+  assert.equal(spent(budget('cats', [2, 4]), shared, without), 280);
+  for (const gone of [sum(budget('cats', [2]), shared, without), sum(budget('litters', [3]), shared, without), sum(budget('cats', []), shared)]) {
+    assert.equal(gone.spent, 0);
+    assert.equal(gone.whoMissing, true);
+  }
+
+  // Weekly budgets count exactly 7 local days, also before 8 AM in the Philippines
+  assert.deepEqual(weekRange(now), { from: '2026-06-09', to: '2026-06-15' });
+  assert.deepEqual(weekRange(new Date(2026, 2, 3, 0, 5)), { from: '2026-02-25', to: '2026-03-03' });
+  const days = Array.from({ length: 10 }, (_, i) => spend(1, { tx_date: `2026-06-${String(i + 7).padStart(2, '0')}` }));
+  assert.equal(spent(budget('all', [], { period: 'Weekly' }), days), 7);
+
+  // The new expense opened from a card is linked to the same cats or litters
+  const link = (scope, ids) => linkedExpenseFields(sum(budget(scope, ids), []), cats);
+  assert.equal(link('all', []), null);
+  assert.deepEqual(link('cats', [2]), { grouping_mode: 'None', cat_id: 2 });
+  assert.deepEqual(link('cats', [2, 4]), { grouping_mode: 'Activity', cat_ids: [2, 4] });
+  assert.deepEqual(link('litters', [1]), { grouping_mode: 'Litter', litter_id: 1 });
+  assert.deepEqual(link('litters', [1, 2]), { grouping_mode: 'Activity', cat_ids: [1, 2, 3, 4, 5] });
+  assert.deepEqual(link('litters', [3]), { grouping_mode: 'None', litter_id: 3 });
+
+  assert.equal(shareLabel(['Matcha'], 'cats'), "Matcha's share");
+  assert.equal(shareLabel(['Matcha', 'Waffles'], 'cats'), "Matcha and Waffles' share");
+  assert.equal(shareLabel(['A', 'B', 'C'], 'cats'), "3 cats' share");
+});
+
+test('8c. Budgets can only be linked to the own cats or litters, and deleted ones leave the list', async () => {
+  const cookie = await login('hannah', 'hannya2026');
+  const other = await login('claire', 'hannya2026');
+  const base = '/api/owner/budgets';
+  const body = { name: 'Linked Budget', limit_php: 1000, period: 'Monthly', categories: ['ALL'] };
+  const send = (extra, as = cookie) => api('POST', base, { cookie: as, body: { ...body, ...extra } });
+
+  const cats = (await api('GET', '/api/owner/cats', { cookie })).data.cats;
+  const litter = (await api('GET', '/api/owner/litters', { cookie })).data.litters[0];
+
+  // Whole cattery when nothing is chosen
+  const plain = await send({});
+  assert.equal(plain.data.budget.scope, 'all');
+  assert.deepEqual(plain.data.budget.scope_ids, []);
+
+  assert.equal((await send({ scope: 'dogs', scope_ids: [1] })).status, 400);
+  assert.equal((await send({ scope: 'constructor', scope_ids: [1] })).status, 400);
+  for (const scope_ids of [undefined, [], 'x']) assert.equal((await send({ scope: 'cats', scope_ids })).status, 400);
+  assert.equal((await send({ scope: 'cats', scope_ids: [cats[0].id, 999999] })).status, 404);
+  assert.equal((await send({ scope: 'cats', scope_ids: [cats[0].id] }, other)).status, 404);
+  assert.equal((await send({ scope: 'litters', scope_ids: [litter.id] }, other)).status, 404);
+
+  const made = await send({ scope: 'litters', scope_ids: [litter.id, litter.id] });
+  assert.equal(made.status, 201);
+  assert.deepEqual([made.data.budget.scope, made.data.budget.scope_ids], ['litters', [litter.id]]);
+  const url = `${base}/${made.data.budget.id}`;
+
+  // Saving without the choice keeps it; another owner never sees or changes it
+  const kept = await api('PATCH', url, { cookie, body: { name: 'Renamed' } });
+  assert.deepEqual([kept.data.budget.scope, kept.data.budget.scope_ids], ['litters', [litter.id]]);
+  assert.equal((await api('PATCH', url, { cookie: other, body: { scope: 'all' } })).status, 404);
+  assert.ok(!(await api('GET', base, { cookie: other })).data.budgets.some((b) => b.id === made.data.budget.id));
+
+  // Deleted cats leave the list, and the budget never turns into whole cattery
+  const newCat = async (name) => (await api('POST', '/api/owner/cats', {
+    cookie, body: { name, breed_id: cats[0].breed_id, birth_date: '2026-01-01', vaccination_summary: 'None', status: 'Adult' }
+  })).data.cat.id;
+  const [a, b] = [await newCat('Budget Cat A'), await newCat('Budget Cat B')];
+  const changed = await api('PATCH', url, { cookie, body: { scope: 'cats', scope_ids: [a, b] } });
+  assert.deepEqual([changed.data.budget.scope, changed.data.budget.scope_ids], ['cats', [a, b]]);
+  const now = async () => {
+    const found = (await api('GET', base, { cookie })).data.budgets.find((x) => x.id === made.data.budget.id);
+    return [found.scope, found.scope_ids];
+  };
+  assert.equal((await api('DELETE', `/api/owner/cats/${a}`, { cookie })).status, 200);
+  assert.deepEqual(await now(), ['cats', [b]]);
+  assert.equal((await api('DELETE', `/api/owner/cats/${b}`, { cookie })).status, 200);
+  assert.deepEqual(await now(), ['cats', []]);
+  assert.equal((await api('PATCH', url, { cookie, body: { limit_php: 5 } })).data.budget.scope, 'cats');
+
+  const back = await api('PATCH', url, { cookie, body: { scope: 'all' } });
+  assert.deepEqual([back.data.budget.scope, back.data.budget.scope_ids], ['all', []]);
+  for (const id of [plain.data.budget.id, made.data.budget.id]) assert.equal((await api('DELETE', `${base}/${id}`, { cookie })).status, 200);
 });
 
 test('9. Goals save a picture and color, can be edited, and stay private to their owner', async () => {

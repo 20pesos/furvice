@@ -1,6 +1,8 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
-import { BUDGET_COLORS, BUDGET_IMAGES, budgetImageSrc, budgetLook } from '../budgetLooks.js';
+import { BUDGET_COLORS, BUDGET_IMAGES, budgetImageSrc } from '../budgetLooks.js';
+import { FULL_CATEGORY_NAMES, linkedExpenseFields, shareLabel, shortLitterName, summarizeBudgets } from '../budgetMath.js';
 import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
+import { catIconSrc, catThumb } from '../catIcons.js';
 import { GOAL_IMAGES, goalImageSrc, goalLook } from '../goalLooks.js';
 import { showErrorNotice } from '../notice.js';
 import { BALANCE_RANGES, renderBalancesSection } from './balancesView.js';
@@ -213,13 +215,6 @@ export function mountFloatingCalculator(inputEl, onValueChanged) {
 // ============================================================================
 // 2. BUDGETS SUB-VIEW
 // ============================================================================
-// The budget form uses short names; expenses are saved under these full category names.
-const FULL_CATEGORY_NAMES = {
-  'Cleaning': 'Cleaning Supplies',
-  'Grooming': 'Grooming Items',
-  'Papers / Reg': 'Registration Papers'
-};
-
 const BUD_PAW = '<ellipse cx="4.9" cy="11.2" rx="2.1" ry="2.8" transform="rotate(-24 4.9 11.2)"/><ellipse cx="9.2" cy="6" rx="2.2" ry="3.1" transform="rotate(-6 9.2 6)"/><ellipse cx="14.8" cy="6" rx="2.2" ry="3.1" transform="rotate(6 14.8 6)"/><ellipse cx="19.1" cy="11.2" rx="2.1" ry="2.8" transform="rotate(24 19.1 11.2)"/><path d="M12 11c-3.2 0-6.4 3.6-6.4 6.6 0 2 1.4 3.2 3.2 3.2 1.2 0 2.1-.6 3.2-.6s2 .6 3.2.6c1.8 0 3.2-1.2 3.2-3.2 0-3-3.2-6.6-6.4-6.6Z"/>';
 const budPaw = (cls = '') => `<svg class="bud-paw ${cls}" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">${BUD_PAW}</svg>`;
 
@@ -274,43 +269,6 @@ const PLAN_SPARKLES = {
   'cushion': [[14, 17, 13], [85, 12, 9]]
 };
 
-// Adds up what each budget has spent in its period
-function summarizeBudgets(budgets, transactions) {
-  const now = new Date();
-  const curMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
-  const daysInMonth = new Date(now.getFullYear(), now.getMonth() + 1, 0).getDate();
-  const daysLeft = Math.max(1, daysInMonth - now.getDate() + 1);
-  const weekCutoff = new Date(now.getTime() - 6 * 86400000).toISOString().slice(0, 10);
-
-  const activeExpenses = (transactions || []).filter((t) => t.tx_type === 'Expense' && !t.is_void);
-
-  return (budgets || []).map((b) => {
-    const cats = Array.isArray(b.categories) ? b.categories : ['ALL'];
-    const isAll = cats.includes('ALL');
-    const counted = new Set(cats.map((c) => FULL_CATEGORY_NAMES[c] || c));
-    const expenses = activeExpenses.filter((t) => {
-      const inPeriod = b.period === 'Weekly'
-        ? t.tx_date >= weekCutoff
-        : (t.tx_date || '').startsWith(curMonth);
-      if (!inPeriod) return false;
-      return isAll || counted.has(t.category);
-    });
-    const spent = expenses.reduce((acc, t) => acc + Number(t.amount_php || 0), 0);
-    const limit = Number(b.limit_php || 1);
-    const usedPct = Math.round((spent / limit) * 100);
-    const pct = Math.min(100, usedPct);
-    const left = Math.max(0, limit - spent);
-    const over = spent > limit;
-    const periodDays = b.period === 'Weekly' ? 7 : daysLeft;
-    const perDay = left / periodDays;
-    // Weekly budgets always look at the last 7 days, so only monthly ones have a reset date
-    const resetText = b.period === 'Weekly'
-      ? 'Counts the last 7 days'
-      : `Next reset in ${daysLeft} day${daysLeft === 1 ? '' : 's'}`;
-    return { ...b, cats, expenses, spent, limit, usedPct, pct, left, over, perDay, resetText, look: budgetLook(b) };
-  });
-}
-
 function renderPlanArt(image, src) {
   const sparkles = (PLAN_SPARKLES[image] || []).map(([x, y, size]) => `
     <svg class="bud-spark" style="left:${x}%; top:${y}%; width:${size}px; height:${size}px;" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 0c1 7.5 4.5 11 12 12-7.5 1-11 4.5-12 12-1-7.5-4.5-11-12-12 7.5-1 11-4.5 12-12Z"/></svg>
@@ -324,7 +282,7 @@ function renderPlanArt(image, src) {
 }
 
 // The card used by both budgets and goals
-function renderPlanCard({ id, name, title, look, imageSrc, chips, word, usedPct, pct, amount, limit, usedWord, foot, status, lastLine }) {
+function renderPlanCard({ id, name, title, look, imageSrc, chips, whoChips = '', notice = '', word, usedPct, pct, amount, limit, usedWord, foot, status, lastLine }) {
   return `
     <article class="bud-card" data-color="${look.color}">
       <span class="bud-frame" aria-hidden="true"></span>
@@ -342,8 +300,8 @@ function renderPlanCard({ id, name, title, look, imageSrc, chips, word, usedPct,
 
       <h3 class="bud-name">${esc(title)}</h3>
       <div class="bud-chips">
-        ${chips.map(([key, label]) => `<span class="bud-chip">${PLAN_CHIP_ICONS[key] || PLAN_CHIP_ICONS['Other Expense']}${esc(label)}</span>`).join('')}
-      </div>
+        ${whoChips}${chips.map(([key, label]) => `<span class="bud-chip">${PLAN_CHIP_ICONS[key] || PLAN_CHIP_ICONS['Other Expense']}${esc(label)}</span>`).join('')}
+      </div>${notice}
 
       <div class="bud-amount-row">
         <span class="bud-amount"><strong>${esc(formatPhp(amount))}</strong> <span>of ${esc(formatPhp(limit))}</span></span>
@@ -567,13 +525,26 @@ function bindPlanCards({ root, items, onAdd, onEdit, onDetails }) {
   });
 }
 
-export function renderBudgetsSection({ budgets, transactions }) {
-  const cards = summarizeBudgets(budgets, transactions).map((b) => ({
+// Labels on the card for the chosen cats or litters: up to 3 names, or 2 and "+3 more"
+function renderWhoChips(b) {
+  const shown = b.who.length > 3 ? b.who.slice(0, 2) : b.who;
+  const rest = b.who.slice(shown.length).map((x) => x.name);
+  const icon = b.scope === 'cats' ? WHO_ICONS.cats : WHO_ICONS.litters;
+  return shown.map((x) => `<span class="bud-chip is-who">${icon}<span>${esc(x.name)}</span></span>`).join('')
+    + (rest.length ? `<span class="bud-chip is-who" title="${esc(rest.join(', '))}"><span>+${rest.length} more</span></span>` : '');
+}
+
+export function renderBudgetsSection({ budgets, transactions, cats, litters }) {
+  const cards = summarizeBudgets(budgets, transactions, { cats, litters }).map((b) => ({
     id: b.id,
     name: b.name,
     title: `${b.name} ${b.period}`,
     look: b.look,
     imageSrc: budgetImageSrc,
+    whoChips: renderWhoChips(b),
+    notice: b.whoMissing
+      ? `<button type="button" class="bud-choose-again plan-edit-btn" data-id="${b.id}">${WHO_ICONS.cats}Choose a cat or litter again</button>`
+      : '',
     chips: b.cats.includes('ALL') ? [['ALL', 'All Expense Categories']] : b.cats.map((c) => [c, c]),
     word: 'spent',
     usedWord: 'used',
@@ -589,7 +560,7 @@ export function renderBudgetsSection({ budgets, transactions }) {
   }));
   return renderPlanSection({
     title: 'Category Budgets',
-    subtitle: 'Automatically tracks expenses across one category, multiple categories, or all spending.',
+    subtitle: 'Automatically tracks expenses by category, for the whole cattery, a litter or a cat.',
     newId: 'btn-open-budget-modal',
     newLabel: 'New Budget',
     cards,
@@ -603,27 +574,103 @@ export function renderBudgetsSection({ budgets, transactions }) {
   });
 }
 
-// onAddExpense(category) opens the Record Expense form with that category chosen
-export function bindBudgetsSection({ root, slotEl, budgets, transactions, onAddExpense, onChanged }) {
-  const openForm = (b) => openBudgetForm({ slotEl, budget: b, onChanged });
+// The full price is shown beside the part of a shared expense that counts
+const budgetTxRow = (t, scope) => ({
+  ...txRow(t),
+  note: `${t.shareOf.length ? `${shareLabel(t.shareOf, scope)} of ${formatPhp(t.amount_php)} · ` : ''}${t.category} · ${t.tx_date}`,
+  amount: t.counted_php
+});
+
+// onAddExpense(category, link) opens the Record Expense form with that category chosen.
+// link holds the cat or litter of a linked budget, or is null.
+export function bindBudgetsSection({ root, slotEl, budgets, transactions, cats, litters, onAddExpense, onChanged }) {
+  const openForm = (b) => openBudgetForm({ slotEl, budget: b, cats, litters, onChanged });
   root.querySelector('#btn-open-budget-modal')?.addEventListener('click', () => openForm());
   root.querySelector('#btn-empty-budget')?.addEventListener('click', () => openForm());
   bindPlanCards({
     root,
-    items: summarizeBudgets(budgets, transactions),
-    onAdd: (b) => onAddExpense(b.cats.includes('ALL') ? null : FULL_CATEGORY_NAMES[b.cats[0]] || b.cats[0]),
+    items: summarizeBudgets(budgets, transactions, { cats, litters }),
+    onAdd: (b) => (b.whoMissing ? openForm(b) : onAddExpense(
+      b.cats.includes('ALL') ? null : FULL_CATEGORY_NAMES[b.cats[0]] || b.cats[0],
+      linkedExpenseFields(b, cats)
+    )),
     onEdit: openForm,
     onDetails: (b) => openPlanDetails({
       slotEl,
       title: `${b.name} ${b.period}`,
       summary: `${formatPhp(b.spent)} of ${formatPhp(b.limit)} · ${b.usedPct}% spent`,
-      rows: newestFirst(b.expenses).map(txRow),
+      rows: newestFirst(b.expenses).map((t) => budgetTxRow(t, b.scope)),
       emptyText: 'No expenses counted in this budget yet.'
     })
   });
 }
 
-function openBudgetForm({ slotEl, budget = null, onChanged }) {
+const WHO_ICONS = {
+  cats: budLine('<path d="M5.2 10.2 5.8 4.6 9.5 7a9.5 9.5 0 0 1 5 0l3.7-2.4.6 5.6a6.6 6.6 0 0 1 .9 3.4c0 3.9-3.4 6.6-7.7 6.6s-7.7-2.7-7.7-6.6c0-1.3.3-2.4.9-3.4z"/><path d="M9.2 13v.1M14.8 13v.1"/>'),
+  litters: budPaw()
+};
+const GONE_CATS = ['Rehomed', 'Passed Away'];
+const SEARCH_CATS_FROM = 13;
+
+// Who the budget is for: the three choices, and the lists of litters and cats below them
+function renderWhoFields({ scope, chosen, cats, litters }) {
+  const choice = (key, label) => `
+    <label class="bud-who">
+      <input type="radio" name="bg-who" value="${key}" ${scope === key ? 'checked' : ''} />
+      <span>${label}</span>
+    </label>`;
+  const tile = (kind, id, thumb, name, note, tag = '') => `
+    <label class="bud-who-pick" data-find="${esc(`${name} ${note}`.toLowerCase())}">
+      <input type="checkbox" data-who="${kind}" value="${id}" ${scope === kind && chosen.includes(id) ? 'checked' : ''} />
+      <span class="bud-who-thumb">${thumb}</span>
+      <span class="bud-who-text"><strong>${esc(name)}</strong><span>${esc(note)}${tag ? ` <em>${esc(tag)}</em>` : ''}</span></span>
+      <svg class="bud-who-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m5 12.5 4.5 4.5L19 7.5"/></svg>
+    </label>`;
+  const panel = (kind, label, tiles, search = '') => `
+    <div class="field full bud-who-panel" data-who-panel="${kind}" role="group" aria-labelledby="bg-${kind}-label" ${scope === kind ? '' : 'hidden'}>
+      <label id="bg-${kind}-label">${label}</label>
+      ${tiles.length === 0 ? `<p class="bud-who-empty">You have no ${kind} yet. Add one in the Catalog first.</p>` : `${search}<div class="bud-who-grid">${tiles.join('')}</div>`}
+    </div>`;
+
+  const isGone = (c) => GONE_CATS.includes(c.status);
+  const sortedCats = [...cats].sort((a, b) => isGone(a) - isGone(b) || a.name.localeCompare(b.name));
+  return `
+    <div class="field" role="radiogroup" aria-labelledby="bg-who-label">
+      <label id="bg-who-label">Who is this budget for?</label>
+      <div class="bud-who-row">${choice('all', 'Whole Cattery')}${choice('litters', 'Litters')}${choice('cats', 'Cats')}</div>
+    </div>
+    ${panel('litters', 'Choose Litters (one or several)', litters.map((l) => {
+      const count = cats.filter((c) => c.litter_id === l.id).length;
+      const icon = catIconSrc(l.icon);
+      return tile('litters', l.id, icon ? `<img class="is-icon" src="${icon}" alt="" />` : budPaw(), l.litter_name, `${count} cat${count === 1 ? '' : 's'}`);
+    }))}
+    ${panel('cats', 'Choose Cats (one or several)', sortedCats.map((c) => tile(
+      'cats', c.id, catThumb(c), c.name, c.litter_name ? shortLitterName(c.litter_name) : 'No litter', isGone(c) ? c.status : ''
+    )), cats.length >= SEARCH_CATS_FROM ? `
+      <input type="search" id="bg-cat-search" placeholder="Search cats or litters" aria-label="Search cats" autocomplete="off" />
+      <p class="bud-who-empty" id="bg-cat-none" hidden>No cats found.</p>` : '')}
+  `;
+}
+
+function mountWhoFields(slotEl) {
+  slotEl.querySelectorAll('[name="bg-who"]').forEach((input) => {
+    input.addEventListener('change', () => {
+      slotEl.querySelectorAll('[data-who-panel]').forEach((el) => { el.hidden = el.dataset.whoPanel !== input.value; });
+    });
+  });
+  const search = slotEl.querySelector('#bg-cat-search');
+  if (!search) return;
+  const tiles = [...slotEl.querySelectorAll('[data-who-panel="cats"] .bud-who-pick')];
+  search.addEventListener('input', () => {
+    const words = search.value.trim().toLowerCase();
+    tiles.forEach((el) => { el.hidden = !el.dataset.find.includes(words); });
+    slotEl.querySelector('#bg-cat-none').hidden = tiles.some((el) => !el.hidden);
+  });
+  // Enter in the search box must not save the budget
+  search.addEventListener('keydown', (e) => { if (e.key === 'Enter') e.preventDefault(); });
+}
+
+function openBudgetForm({ slotEl, budget = null, cats, litters, onChanged }) {
   openPlanForm({
     slotEl,
     kind: 'budget',
@@ -645,7 +692,9 @@ function openBudgetForm({ slotEl, budget = null, onChanged }) {
           <option value="Weekly" ${budget?.period === 'Weekly' ? 'selected' : ''}>Weekly</option>
         </select>
       </div>
+      ${renderWhoFields({ scope: budget?.scope || 'all', chosen: budget?.scope_ids || [], cats, litters })}
     `,
+    mount: () => mountWhoFields(slotEl),
     categoryLabel: 'Categories Included (Select one, several, or All)',
     categories: [['ALL', 'All Categories'], ...EXPENSE_CATEGORIES.map((c) => [c, c])],
     selected: budget ? budget.cats : ['Food - Wet', 'Food - Dry'],
@@ -653,11 +702,16 @@ function openBudgetForm({ slotEl, budget = null, onChanged }) {
     look: budget ? budget.look : { image: '', color: 'sage' },
     images: BUDGET_IMAGES,
     imageSrc: budgetImageSrc,
-    readFields: () => ({
-      name: document.getElementById('bg-name').value.trim(),
-      limit_php: Number(document.getElementById('bg-limit').value),
-      period: document.getElementById('bg-period').value
-    }),
+    readFields: () => {
+      const scope = slotEl.querySelector('[name="bg-who"]:checked').value;
+      return {
+        name: document.getElementById('bg-name').value.trim(),
+        limit_php: Number(document.getElementById('bg-limit').value),
+        period: document.getElementById('bg-period').value,
+        scope,
+        scope_ids: [...slotEl.querySelectorAll(`[data-who="${scope}"]:checked`)].map((el) => Number(el.value))
+      };
+    },
     deleteNote: 'Your recorded expenses stay.',
     onChanged
   });
