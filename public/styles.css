@@ -10426,6 +10426,12 @@ select.res-inline-select:focus {
     height: 84px;
   }
 
+  /* Without a picture the names start at the edge: smaller leaves never reach them */
+  .res-page .res-showcase-card:not(:has(.res-cat-avatar-lg)) .res-card-vine.is-top-left {
+    width: 84px;
+    height: 80px;
+  }
+
   /* Three buttons do not fit next to each other: two, then one across */
   .res-page .res-row {
     display: flex;

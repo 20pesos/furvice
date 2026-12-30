@@ -40,13 +40,6 @@ const ICONS = {
 const PAYMENT_NAMES = { 'Full Balance': 'Full Payment' };
 const kindName = (kind) => PAYMENT_NAMES[kind] || kind;
 
-// Illustrated stand-in, shown only when a cat has no uploaded photo
-function catPortraitSrc(breedName) {
-  return /scottish fold/i.test(breedName || '')
-    ? '/assets/illustrations/cat-portrait-fold.svg'
-    : '/assets/illustrations/cat-portrait.svg';
-}
-
 function parseIso(iso) {
   if (!iso) return null;
   const [y, m, d] = iso.split('-').map(Number);
@@ -625,7 +618,9 @@ export async function renderOwnerReservations({ root, state }) {
       <section class="res-active-stack">
         ${activeReservations.map((r) => {
           const catObj = cachedCats.find((c) => c.id === r.cat_id);
-          const photoSrc = catObj?.photo_path || r.photo_path || '';
+          const photoSrc = catObj?.photo_path || '';
+          // The cat's own picture. Without a photo or an icon the card shows no picture at all.
+          const pictureSrc = photoSrc || catIconSrc(catObj?.icon);
           const pctPaid = r.agreed_price_php > 0
             ? Math.min(100, Math.round((Number(r.verified_paid_php || 0) / Number(r.agreed_price_php)) * 100))
             : 100;
@@ -639,11 +634,11 @@ export async function renderOwnerReservations({ root, state }) {
                 </div>
                 <div class="res-showcase-top">
                   <div class="res-showcase-identity">
-                    <div class="res-cat-avatar-lg">
-                      ${photoSrc
-                        ? `<img src="${esc(photoSrc)}" alt="${esc(r.cat_name)}" />`
-                        : `<img src="${catIconSrc(catObj?.icon) || catPortraitSrc(r.breed_name)}" alt="" />`}
-                    </div>
+                    ${pictureSrc ? `
+                      <div class="res-cat-avatar-lg">
+                        <img src="${esc(pictureSrc)}" alt="${photoSrc ? esc(r.cat_name) : ''}" />
+                      </div>
+                    ` : ''}
                     <div class="res-showcase-titles">
                       <div class="res-showcase-badges">
                         <span class="res-badge-confirmed">${ICONS.paw} Confirmed</span>
