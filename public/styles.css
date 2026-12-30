@@ -17383,6 +17383,7 @@ td:has(.rem-done-btn) {
   font-weight: 700;
   line-height: 1.15;
   font-variant-numeric: lining-nums;
+  text-align: center; /* in the middle under the name */
 }
 
 /* --- Tabs: a band over the full page width --- */
@@ -18185,6 +18186,29 @@ td:has(.rem-done-btn) {
     right: 10px;
     bottom: 19px;
   }
+
+  /* The number stays in the middle under the name. Only a number so long that it would touch
+     the sign moves to the left: the space after it (::after) keeps the sign free.
+     90px = the place of the name in the box (64px) + the sign and its margin (26px). */
+  .cat-stat > div {
+    min-width: min-content;
+  }
+
+  .cat-stat-label:has(> span + svg) + strong {
+    --box: calc((100cqw - 48px) / 5);
+    display: flex;
+    justify-content: flex-end;
+  }
+
+  .cat-stat-label:has(> span + svg) + strong::before,
+  .cat-stat-label:has(> span + svg) + strong::after {
+    content: '';
+    flex: 1 1 0;
+  }
+
+  .cat-stat-label:has(> span + svg) + strong::after {
+    min-width: max(0px, 90px + 100% - var(--box));
+  }
 }
 
 @media (max-width: 1400px) {
@@ -18244,6 +18268,10 @@ td:has(.rem-done-btn) {
 
   .cat-stat:last-child {
     grid-column: 1 / -1;
+  }
+
+  .cat-stats .cat-stat-label + strong {
+    --box: calc((100cqw - 12px) / 2);
   }
 
   .cat-tab-band {
