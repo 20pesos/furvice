@@ -1,4 +1,5 @@
 import { apiFetch, esc, formatPhp, todayLocal } from '../api.js';
+import { catIconSrc } from '../catIcons.js';
 import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField } from '../calendarPicker.js';
 import { bindNotice, renderNotice } from '../notice.js';
 import { openPopup, savePopup } from '../popup.js';
@@ -47,8 +48,33 @@ const REM_ICONS = {
   plus: icon('<path d="M12 5v14M5 12h14"/>'),
   pencil: icon('<path d="M3 21h4.5L20.6 7.9a1.6 1.6 0 0 0 0-2.3l-2.2-2.2a1.6 1.6 0 0 0-2.3 0L3 16.5ZM14 5.5l4.5 4.5"/>'),
   close: icon('<path d="M5 5l14 14M19 5 5 19"/>'),
-  warning: '<svg width="16" height="15" viewBox="0 0 24 22" aria-hidden="true"><path fill="currentColor" d="M9.9 1.7a2.4 2.4 0 0 1 4.2 0l8.7 15.6a2.4 2.4 0 0 1-2.1 3.6H3.3a2.4 2.4 0 0 1-2.1-3.6Z"/><path stroke="#FFF3E4" stroke-width="2.4" stroke-linecap="round" d="M12 7.5v5.5M12 16.8v.1"/></svg>'
+  warning: '<svg width="16" height="15" viewBox="0 0 24 22" aria-hidden="true"><path fill="currentColor" d="M9.9 1.7a2.4 2.4 0 0 1 4.2 0l8.7 15.6a2.4 2.4 0 0 1-2.1 3.6H3.3a2.4 2.4 0 0 1-2.1-3.6Z"/><path stroke="#FFF3E4" stroke-width="2.4" stroke-linecap="round" d="M12 7.5v5.5M12 16.8v.1"/></svg>',
+  hourglass: '<svg width="12" height="14" viewBox="0 0 20 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M2.5 2h15M2.5 22h15M4.5 2.5v3.2c0 3 5.5 4.3 5.5 6.3s-5.5 3.3-5.5 6.3v3.2M15.5 2.5v3.2c0 3-5.5 4.3-5.5 6.3s5.5 3.3 5.5 6.3v3.2"/><path fill="currentColor" d="M7 20.5c.4-1.8 2-2.6 3-3.4 1 .8 2.6 1.6 3 3.4ZM7.2 6.2h5.6L10 8.6Z" stroke="none"/></svg>',
+  arrow: '<svg class="rem-alert-arrow" width="15" height="10" viewBox="0 0 15 10" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="to"><path d="M1 5h12.5M9.8 1.3 13.5 5 9.8 8.7"/></svg>',
+  pin: '<svg class="rem-alert-pin" width="9" height="15" viewBox="0 0 10 17" aria-hidden="true"><path stroke="#9A8F88" stroke-width="1.3" stroke-linecap="round" d="M5 8.5v7.7"/><circle cx="5" cy="4.9" r="4.4" fill="#D23B32"/><circle cx="3.6" cy="3.5" r="1.2" fill="#F2A29B"/></svg>'
 };
+
+// The cat's own picture: the photo, or the icon chosen in the Catalog. Without either, nothing.
+function catPicture(row) {
+  if (row.photo_path) return `<img class="rem-alert-pic" src="${esc(row.photo_path)}" alt="" />`;
+  const iconSrc = catIconSrc(row.icon);
+  return iconSrc ? `<img class="rem-alert-pic is-icon" src="${iconSrc}" alt="" />` : '';
+}
+
+const renderBuyerCell = (row) => `
+  <div class="rem-alert-cat is-small">
+    ${catPicture(row)}
+    <span><strong>${esc(row.cat_name)}</strong> ${REM_ICONS.arrow} ${esc(row.buyer_name)}</span>
+  </div>
+`;
+
+// A title with its cat drawing, which stands on the box below it
+const renderAlertHead = (title, drawing) => `
+  <div class="rem-alert-head">
+    <h2>${REM_ICONS.paw}<span>${title}</span></h2>
+    <img class="is-${drawing}" src="/assets/illustrations/alert-${drawing}.svg" alt="" />
+  </div>
+`;
 
 function getTypeMeta(key) {
   return REMINDER_TYPES.find((t) => t.key === key) || REMINDER_TYPES[REMINDER_TYPES.length - 1];
@@ -640,18 +666,23 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
     return `
       <section style="padding:24px 0;">
         <div class="split-50-50">
-          <div>
-            <h2 style="font-size:22px; margin-bottom:12px;">Health &amp; Vaccination Schedules</h2>
-            <div class="table-wrap">
-              <table>
-                <thead><tr><th>Cat</th><th>Treatment</th><th>Due Date</th><th>Status</th><th></th></tr></thead>
+          <div class="rem-alert">
+            ${renderAlertHead('Health &amp; Vaccination Schedules', 'health')}
+            <div class="table-wrap rem-alert-box">
+              <table class="is-health">
+                <thead><tr><th>Cat</th><th>Treatment</th><th>Due Date</th><th>Status</th><th>Action</th></tr></thead>
                 <tbody>
                   ${(rem.health || []).map((h) => `
                     <tr>
-                      <td><strong>${esc(h.cat_name)}</strong> (${esc(h.cat_code)})</td>
+                      <td>
+                        <div class="rem-alert-cat">
+                          ${catPicture(h)}
+                          <span><strong>${esc(h.cat_name)}</strong><small>(${esc(h.cat_code)})</small></span>
+                        </div>
+                      </td>
                       <td>${esc(h.log_type)}: ${esc(h.title)}</td>
                       <td class="tabular">${esc(h.next_due_date)}</td>
-                      <td class="${h.urgency === 'Overdue' ? 'negative' : ''}"><strong>${esc(h.urgency)}</strong></td>
+                      <td><span class="rem-alert-tag ${h.urgency === 'Overdue' ? 'is-late' : 'is-soon'}">${h.urgency === 'Overdue' ? REM_ICONS.warning : REM_ICONS.hourglass}${esc(h.urgency)}</span></td>
                       <td><button type="button" class="btn btn-outline btn-sm rem-done-btn" data-health-done="${h.id}">Done</button></td>
                     </tr>
                   `).join('') || '<tr><td colspan="5" class="muted">No vaccinations or dewormings due within 7 days.</td></tr>'}
@@ -660,17 +691,17 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
             </div>
           </div>
 
-          <div>
-            <h2 style="font-size:22px; margin-bottom:12px;">Weekly Unpaid Reservations (Day 7+)</h2>
-            <div class="table-wrap">
-              <table>
+          <div class="rem-alert">
+            ${renderAlertHead('Weekly Unpaid Reservations (Day&nbsp;7+)', 'unpaid')}
+            <div class="table-wrap rem-alert-box">
+              <table class="is-unpaid">
                 <thead><tr><th>Kitten &amp; Buyer</th><th>Reserved</th><th>Age</th><th class="num-col">Unpaid Balance</th></tr></thead>
                 <tbody>
                   ${(rem.unpaid_reservations || []).map((u) => `
                     <tr>
-                      <td><strong>${esc(u.cat_name)}</strong> &rarr; ${esc(u.buyer_name)}</td>
+                      <td>${renderBuyerCell(u)}</td>
                       <td class="tabular">${esc(u.reserved_at)}</td>
-                      <td class="negative">Week ${u.week_number} (${u.days_elapsed}d)</td>
+                      <td><span class="rem-alert-tag">Week ${u.week_number} (${u.days_elapsed}d)</span></td>
                       <td class="num-col negative"><strong>${esc(formatPhp(u.remaining_balance_php))}</strong></td>
                     </tr>
                   `).join('') || '<tr><td colspan="4" class="muted">No unpaid reservations aged 7+ days.</td></tr>'}
@@ -681,10 +712,10 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
         </div>
 
         <div class="split-50-50" style="margin-top:32px;">
-          <div>
-            <h2 style="font-size:22px; margin-bottom:12px;">Food &amp; Potty Litter Refill Alerts</h2>
-            <div class="table-wrap">
-              <table>
+          <div class="rem-alert">
+            ${renderAlertHead('Food &amp; Potty Litter Refill Alerts', 'refill')}
+            <div class="table-wrap rem-alert-box">
+              <table class="is-refill">
                 <thead><tr><th>Supply</th><th>Interval</th><th>Details</th></tr></thead>
                 <tbody>
                   ${(rem.supply_refills || []).map((sr) => `
@@ -699,17 +730,17 @@ export async function renderOwnerReminders({ root, refreshAuth }) {
             </div>
           </div>
 
-          <div>
-            <h2 style="font-size:22px; margin-bottom:12px;">Upcoming Meetup &amp; Release Dates</h2>
-            <div class="table-wrap">
-              <table>
+          <div class="rem-alert">
+            ${renderAlertHead('Upcoming Meetup &amp; Release Dates', 'meetup')}
+            <div class="table-wrap rem-alert-box">
+              <table class="is-meetup">
                 <thead><tr><th>Kitten &amp; Buyer</th><th>Release Date</th><th>Location</th></tr></thead>
                 <tbody>
                   ${(rem.upcoming_releases || []).map((rel) => `
                     <tr>
-                      <td><strong>${esc(rel.cat_name)}</strong> &rarr; ${esc(rel.buyer_name)}</td>
-                      <td class="tabular ${rel.urgency === 'Overdue' ? 'negative' : ''}">${esc(rel.release_date)} ${esc(rel.release_time)}</td>
-                      <td>${esc(rel.meetup_location || '—')}</td>
+                      <td>${renderBuyerCell(rel)}</td>
+                      <td class="tabular ${rel.urgency === 'Overdue' ? 'negative' : ''}"><strong>${esc(rel.release_date)} <span class="rem-alert-time">${esc(rel.release_time)}</span></strong></td>
+                      <td>${rel.meetup_location ? `<span class="rem-alert-place">${REM_ICONS.pin}<span>${esc(rel.meetup_location)}</span></span>` : '—'}</td>
                     </tr>
                   `).join('') || '<tr><td colspan="3" class="muted">No handovers scheduled within the next 7 days.</td></tr>'}
                 </tbody>
