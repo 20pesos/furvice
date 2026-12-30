@@ -1015,7 +1015,7 @@ th {
 }
 
 .fc-scene {
-  perspective: 1800px;
+  perspective: 2600px;
 }
 
 /* Both sides share one grid cell, so they always have the same size */
@@ -1098,7 +1098,7 @@ th {
 
 .fc-name {
   min-width: 0;
-  font-size: var(--fc-name-size, 40px);
+  font-size: clamp(20px, calc((min(100vw, 464px) - 242px) * 2 / var(--fc-name-word, 6)), var(--fc-name-size, 38px));
   line-height: 1.08;
   overflow-wrap: anywhere;
 }
@@ -1493,6 +1493,7 @@ th {
   font-weight: 600;
   letter-spacing: 0;
   line-height: 1.25;
+  color: inherit;
 }
 
 .fc-ticket-text p {
@@ -1605,13 +1606,20 @@ th {
   overflow-wrap: anywhere;
 }
 
+/* Side by side, or below each other when a long name needs the room */
 .fc-two {
   display: flex;
-  gap: 17px;
+  flex-wrap: wrap;
+  gap: 13px 17px;
 }
 
 .fc-two > section {
-  flex: 1 1 0;
+  flex: 1 1 38%;
+  min-width: min-content;
+}
+
+.fc-long-word .fc-two > section,
+.fc-long-word .fc-tree > .fc-serif {
   min-width: 0;
 }
 
@@ -1623,16 +1631,17 @@ th {
 }
 
 .fc-tree > .fc-serif {
-  max-width: 45%;
+  min-width: min-content;
+  max-width: 50%;
   font-size: 16px;
   line-height: 1.1;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .fc-tree ul {
   padding-left: 17px;
   position: relative;
-  min-width: 0;
+  min-width: min-content;
   display: flex;
   flex-direction: column;
   gap: 5px;
@@ -1673,14 +1682,14 @@ th {
 .fc-tree b {
   font-size: 14.5px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .fc-tree small {
   display: block;
   font-size: 13px;
   color: var(--fc-muted);
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 
 .fc-papers {
@@ -1694,7 +1703,7 @@ th {
   display: flex;
   gap: 9px;
   font-weight: 500;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
   font-size: 14px;
 }
 
@@ -1747,6 +1756,10 @@ th {
   display: block;
   font-size: 13px;
   color: var(--fc-muted);
+}
+
+.fc-owner-text span span {
+  display: inline-block;
 }
 
 .fc-icon-btn {
@@ -1898,6 +1911,30 @@ th {
     min-width: 58px;
     padding: 0 10px;
   }
+
+  .fc-two {
+    gap: 12px;
+  }
+
+  .fc-tree {
+    gap: 5px;
+  }
+
+  .fc-tree ul {
+    padding-left: 14px;
+  }
+
+  .fc-tree ul::before {
+    width: 9px;
+  }
+
+  .fc-tree small {
+    font-size: 12.5px;
+  }
+
+  .fc-owner {
+    gap: 8px;
+  }
 }
 
 @media (max-width: 359px) {
@@ -1921,12 +1958,13 @@ th {
     flex: 1;
   }
 
-  .fc-two {
+  .fc-title {
     flex-wrap: wrap;
+    row-gap: 2px;
   }
 
-  .fc-two > section {
-    flex-basis: 100%;
+  .fc-age {
+    margin-left: auto;
   }
 }
 

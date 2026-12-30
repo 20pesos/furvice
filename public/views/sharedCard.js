@@ -66,8 +66,13 @@ function ticketFor(c, today, ways) {
   };
 }
 
+const longestWord = (text) => Math.max(1, ...String(text || '').split(/\s+/).map((word) => word.length));
+
 // Short names are big like a title. Long ones get smaller, then use a second line.
-const nameSize = (name, big, small, fits) => `--fc-name-size:${Math.round(Math.max(small, Math.min(big, (big * fits) / Math.max(name.length, 1))))}px`;
+const nameSize = (name, big, small, fits) => {
+  const size = Math.round(Math.max(small, Math.min(big, (big * fits) / Math.max(name.length, 1))));
+  return `--fc-name-size:${size}px;--fc-name-word:${longestWord(name)}`;
+};
 
 function cardHtml(c) {
   const today = addDays(c.birth_date, c.age_days);
@@ -171,8 +176,10 @@ function cardHtml(c) {
       </ul>
     </section>` : '';
 
+  // Only a very long word may be split over two lines
+  const long = Math.max(...[name, c.mother_label, c.father_label, papers?.items.join(' ')].map(longestWord)) > 15;
   const back = `
-    <div class="fc-paper">
+    <div class="fc-paper ${long ? 'fc-long-word' : ''}">
       <h2 class="fc-serif fc-name" style="${nameSize(name, 30, 21, 19)}">${esc(name)}</h2>
       ${sub.length ? `<p class="fc-serif fc-sub">${sub.map(esc).join(' &middot; ')}</p>` : ''}
       <div class="fc-gap"></div>
@@ -204,7 +211,7 @@ function cardHtml(c) {
         <span class="fc-serif fc-initials" aria-hidden="true">${esc(initials(cattery))}</span>
         <div class="fc-owner-text">
           <b>${esc(cattery)}</b>
-          <span>${[owner !== cattery && owner, city].filter(Boolean).map(esc).join(' &middot; ')}</span>
+          <span>${[owner !== cattery && owner, city].filter(Boolean).map((part) => `<span>${esc(part)}</span>`).join(' &middot; ')}</span>
           ${page ? `<span>Messenger: ${esc(page)}</span>` : ''}
         </div>
         ${messenger ? `<a class="fc-icon-btn" href="${esc(messenger)}" target="_blank" rel="noopener noreferrer" aria-label="Open Messenger" title="Open Messenger">${line(20, CHAT)}</a>` : ''}
