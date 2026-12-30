@@ -927,7 +927,7 @@ export async function renderOwnerFinances({ root }) {
             <div>
               <div class="fin-stat-label">${ICO.catface}Inventory</div>
               <div class="fin-stat-value">${esc(formatPhp(inventoryValue))}</div>
-              <div class="fin-stat-pill">${availableCount} Avail &middot; ${reservedCount} Res</div>
+              <div class="fin-stat-pill" style="--digits:${`${availableCount}${reservedCount}`.length}">${availableCount} Available &middot; ${reservedCount} Reserved</div>
             </div>
           </div>
         </div>

@@ -7720,8 +7720,8 @@ select.res-inline-select:focus {
 .rem-type-others { --bg: #FFF6EC; --line: #E8DACA; --ink: #67452F; --chip: #F1E4D7; --bar: #A97F63; --chip-ink: #5F4433; }
 
 .rem-page {
-  --rem-cream: #FFFDF5;
-  --rem-line: #E9DCCC;
+  --rem-cream: #FEFAEE;
+  --rem-line: #EEDAC5;
   --rem-soft: #5D5046;
   --rem-dark: #1D1108;
   --rem-hot: #C65128;
@@ -7742,7 +7742,7 @@ select.res-inline-select:focus {
   flex-wrap: wrap;
   margin-bottom: 24px;
   padding-bottom: 22px;
-  border-bottom: 1px solid var(--rem-line);
+  border-bottom: 1px solid #E9DCCC;
 }
 
 .rem-page-head > :first-child {
@@ -8209,7 +8209,7 @@ select.res-inline-select:focus {
 
 .rem-auto-tag {
   border-color: #E5D6C3;
-  background: var(--rem-cream);
+  background: #FFFDF5;
   color: var(--rem-soft);
 }
 
@@ -10691,14 +10691,24 @@ select.res-inline-select:focus {
   color: #65594F;
 }
 
+.is-inventory > div {
+  flex: 1;
+  container-type: inline-size;
+}
+
+/* Always one line: with too little room, first the space around the words shrinks, then the
+   words. The words are about 9.8em wide, and each digit adds 0.62em. */
 .fin-stat-pill {
+  --words: (9.8 + 0.62 * var(--digits, 2));
   display: inline-block;
-  padding: 2.5px 9px;
+  padding: 2.5px clamp(5px, (100cqi - 12.5px * var(--words)) / 2, 9px);
   border-radius: 999px;
   background: #E1AE92;
   color: #6B2A12;
-  font-size: 12.5px;
-  line-height: 1.3;
+  font-size: min(12.5px, (100cqi - 10px) / var(--words));
+  line-height: 16.25px;
+  white-space: nowrap;
+  vertical-align: bottom; /* so the lines above never move */
 }
 
 .is-incoming,
@@ -18932,4 +18942,31 @@ td:has(.rem-done-btn) {
   .cat-toast {
     bottom: 14px;
   }
+}
+
+/* ============================================================
+   OUR BOX STYLE in Reservations > History and in Reminders & Cattery Settings,
+   the same as the boxes in Finances > Per-Litter Profit. Only the page itself:
+   the pop-ups and the tables of other pages keep their own look.
+   ============================================================ */
+.res-page section > .table-wrap,
+.rem-page :is(.table-wrap, .form-panel) {
+  border: 1px solid #EEDAC5;
+  border-radius: 16px;
+  background: #FEFAEE;
+  box-shadow: 0 3px 9px rgba(150, 100, 60, 0.13);
+}
+
+:is(.res-page section > .table-wrap, .rem-page .table-wrap, .rem-page .form-panel) .btn-outline:not(:hover) {
+  background: #FEFAEE;
+  box-shadow: 0 1px 3px rgba(20, 20, 19, 0.04);
+}
+
+/* The spaces to type in stay a little lighter than the box */
+.rem-page .form-panel :is(input:not([type="checkbox"]), textarea) {
+  background: #FFFEFB;
+}
+
+.rem-page .form-panel :is(input:not([type="checkbox"]), textarea):not(:focus) {
+  border-color: #E6D0B9;
 }
