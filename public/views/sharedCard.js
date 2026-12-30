@@ -79,7 +79,8 @@ const nameSize = (name, big, small, fits) => {
   return `--fc-name-size:${size}px;--fc-name-word:${longestWord(name)}`;
 };
 
-function cardHtml(c) {
+// "nameTag" is the heading level of the cat's name on the front
+function cardHtml(c, nameTag = 'h1') {
   const today = addDays(c.birth_date, c.age_days);
   const logs = c.public_health_timeline || [];
   const kind = c.age_days < 365 ? 'Kitten' : 'Cat';
@@ -127,7 +128,7 @@ function cardHtml(c) {
         ${breed ? `<span class="fc-breed">${esc(breed)}</span>` : ''}
       </div>
       <div class="fc-title">
-        <h1 class="fc-serif fc-name" style="${nameSize(name, 38, 24, 9.5)}">${esc(name)}</h1>
+        <${nameTag} class="fc-serif fc-name" style="${nameSize(name, 38, 24, 9.5)}">${esc(name)}</${nameTag}>
         <div class="fc-age">
           <span class="fc-age-text"><span class="fc-label">Age</span> <b>${age.value}</b> <span>${age.unit}</span></span>
           <span class="fc-badge">${line(20, CAT_FACE, 1.8)}</span>
@@ -239,8 +240,11 @@ function cardHtml(c) {
   return { front, back, action };
 }
 
+// Only the front, for the visitor's saved cards
+export const cardFront = (c) => cardHtml(c, 'h2').front;
+
 // Real photos fill the frame. When that would hide too much, the whole photo is shown.
-function fitPhoto(root) {
+export function fitPhoto(root) {
   const box = root.querySelector('.fc-photo-window');
   const img = root.querySelector('.fc-photo-main');
   if (!img) return;

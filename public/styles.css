@@ -951,7 +951,7 @@ th {
   accent-color: var(--accent);
 }
 
-/* Shared cat card: a card with a front and a back (only on /card/...) */
+/* Shared cat card: a card with a front and a back on /card/..., only the front in a visitor's collection */
 #view-root:has(> .fc-stage) {
   background-color: #E5D9C5;
 }
@@ -1006,9 +1006,98 @@ th {
   box-shadow: 0 0 40px 30px #E5D9C5;
 }
 
-.fc-stage {
+/* A visitor's saved cards */
+.fc-collection {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 340px), 1fr));
+  gap: 26px;
+}
+
+.fc-saved {
   position: relative;
-  z-index: 1;
+  container-type: inline-size;
+  width: 100%;
+  max-width: 432px;
+  --fc-view: calc(100cqw + 32px);
+}
+
+.fc-saved .fc-side {
+  height: 100%;
+  color: inherit;
+  text-decoration: none;
+  transition: transform 180ms ease, box-shadow 180ms ease;
+}
+
+.fc-saved a.fc-side:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 22px 36px -10px rgba(74, 52, 24, 0.5), 0 3px 8px rgba(74, 52, 24, 0.14);
+}
+
+.fc-saved .fc-kicker {
+  padding-right: 40px;
+}
+
+.fc-gone {
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.fc-gone h2 {
+  font-size: 30px;
+  overflow-wrap: anywhere;
+}
+
+.fc-dots {
+  position: absolute;
+  top: 14px;
+  right: 18px;
+}
+
+.fc-dots summary {
+  display: grid;
+  place-items: center;
+  width: 40px;
+  height: 30px;
+  margin-left: auto;
+  border-radius: 9px;
+  list-style: none;
+  color: var(--fc-muted);
+  cursor: pointer;
+}
+
+.fc-dots summary::-webkit-details-marker {
+  display: none;
+}
+
+.fc-dots summary:hover,
+.fc-dots[open] summary {
+  background-color: #EBDDC3;
+  color: var(--fc-ink);
+}
+
+.fc-dots button {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 46px;
+  margin-top: 4px;
+  padding: 0 18px 0 14px;
+  border: 1px solid var(--fc-gold);
+  border-radius: 11px;
+  background-color: #FFFDF8;
+  box-shadow: 0 10px 24px rgba(74, 52, 24, 0.26);
+  font: 600 15.5px/1.2 "Barlow", var(--font-sans);
+  color: #A3302A;
+  cursor: pointer;
+}
+
+.fc-dots button:hover {
+  background-color: #FBEAE4;
+}
+
+.fc-stage,
+.fc-saved {
   --fc-ink: #2A211A;
   --fc-muted: #5C5246;
   --fc-rust: #A4552A;
@@ -1020,10 +1109,6 @@ th {
   --fc-line: #DFD2B8;
   --fc-serif: "IM Fell English", "Newsreader", Georgia, serif;
   --fc-label: "Barlow Condensed", "Arial Narrow", sans-serif;
-  width: 100%;
-  max-width: 472px;
-  margin: 0 auto;
-  padding: 44px 16px 64px;
   box-sizing: border-box;
   font-family: "Barlow", var(--font-sans);
   font-weight: 400;
@@ -1032,24 +1117,33 @@ th {
   color: var(--fc-ink);
 }
 
-.fc-stage *,
-.fc-stage *::before,
-.fc-stage *::after {
+.fc-stage {
+  position: relative;
+  z-index: 1;
+  width: 100%;
+  max-width: 472px;
+  margin: 0 auto;
+  padding: 44px 16px 64px;
+}
+
+:is(.fc-stage, .fc-saved) *,
+:is(.fc-stage, .fc-saved) *::before,
+:is(.fc-stage, .fc-saved) *::after {
   box-sizing: border-box;
 }
 
-.fc-stage :where(p, h1, h2, ul, ol, dl, dd) {
+:is(.fc-stage, .fc-saved) :where(p, h1, h2, ul, ol, dl, dd) {
   margin: 0;
   padding: 0;
   list-style: none;
 }
 
-.fc-stage :where(svg) {
+:is(.fc-stage, .fc-saved) :where(svg) {
   display: block;
   flex: none;
 }
 
-.fc-stage :focus-visible {
+:is(.fc-stage, .fc-saved) :focus-visible {
   outline: 2px solid var(--fc-rust);
   outline-offset: 3px;
 }
@@ -1155,7 +1249,7 @@ th {
 
 .fc-name {
   min-width: 0;
-  font-size: clamp(20px, calc((min(100vw, 464px) - 242px) * 2 / var(--fc-name-word, 6)), var(--fc-name-size, 38px));
+  font-size: clamp(20px, calc((var(--fc-view, min(100vw, 464px)) - 242px) * 2 / var(--fc-name-word, 6)), var(--fc-name-size, 38px));
   line-height: 1.08;
   overflow-wrap: anywhere;
 }
@@ -2036,7 +2130,8 @@ th {
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .fc-card {
+  .fc-card,
+  .fc-saved .fc-side {
     transition: none;
   }
 }
