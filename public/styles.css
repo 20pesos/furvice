@@ -16183,6 +16183,10 @@ td:has(.rem-done-btn) {
 
 /* Finances > Transactions */
 .ledger {
+  /* Every box here looks like the boxes of Per-Litter Profit */
+  --ledger-box: #FEFAEE;
+  --ledger-box-line: #EEDAC5;
+  --ledger-box-shadow: 0 3px 9px rgba(150, 100, 60, 0.13);
   --ledger-line: #E6DACB;
   --ledger-ink: #3A2416;
   --ledger-ink-soft: #6B5C4C;
@@ -16271,9 +16275,10 @@ td:has(.rem-done-btn) {
   gap: 7px;
   min-height: var(--ledger-h);
   padding: 4px 13px;
-  border: 1px solid var(--ledger-line);
+  border: 1px solid var(--ledger-box-line);
   border-radius: 9px;
-  background-color: #FCF6EC;
+  background-color: var(--ledger-box);
+  box-shadow: var(--ledger-box-shadow);
   font-family: var(--font-sans);
   font-size: 13px;
   font-weight: 600;
@@ -16403,9 +16408,10 @@ td:has(.rem-done-btn) {
   align-items: center;
   min-width: 194px;
   min-height: var(--ledger-h);
-  border: 1px solid var(--ledger-line);
+  border: 1px solid var(--ledger-box-line);
   border-radius: 9px;
-  background: #FFFDF6;
+  background: var(--ledger-box);
+  box-shadow: var(--ledger-box-shadow);
   color: #7A6A59;
   cursor: text;
 }
@@ -16436,7 +16442,7 @@ td:has(.rem-done-btn) {
   width: auto;
   max-width: 165px;
   padding-right: 30px;
-  background: #FFFDF6 url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%235A4334' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.3 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") right 11px center / 12px no-repeat;
+  background: var(--ledger-box) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12' fill='none' stroke='%235A4334' stroke-width='1.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m2.5 4.3 3.5 3.5 3.5-3.5'/%3E%3C/svg%3E") right 11px center / 12px no-repeat;
   text-overflow: ellipsis;
 }
 
@@ -16451,10 +16457,8 @@ td:has(.rem-done-btn) {
 
 .ledger #btn-export-csv {
   flex-shrink: 0;
-  background-color: #FFFDF6;
 }
 
-.ledger #btn-export-csv:hover,
 .ledger select.ledger-btn:hover {
   background-color: #F9ECDC;
 }
@@ -16520,16 +16524,16 @@ td:has(.rem-done-btn) {
 }
 
 .ledger .table-wrap {
-  border-color: var(--ledger-line);
+  border-color: var(--ledger-box-line);
   border-radius: 14px;
-  background: #FEFDF5;
-  box-shadow: 0 4px 14px rgba(94, 62, 36, 0.09);
+  background: var(--ledger-box);
+  box-shadow: var(--ledger-box-shadow);
 }
 
 .ledger th,
 .ledger td {
   padding: 9px 10px;
-  border-bottom-color: #F0E4DA;
+  border-bottom-color: #EEDFD1;
   font-size: 14px;
   vertical-align: middle;
 }
@@ -16564,7 +16568,7 @@ td:has(.rem-done-btn) {
 }
 
 .ledger tbody tr:hover {
-  background-color: #FBF5E9;
+  background-color: #FBF2E2;
 }
 
 .ledger :is(th, td):first-child {
@@ -16713,7 +16717,6 @@ td:has(.rem-done-btn) {
 }
 
 .ledger-act {
-  background-color: #FFFDF6;
   font-size: 12.5px;
   color: #26140C;
 }
