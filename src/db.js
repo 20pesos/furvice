@@ -275,6 +275,12 @@ export function createDb(dbPath = ':memory:') {
   addColumn('transactions', 'wallet_id', 'INTEGER DEFAULT NULL');
   // Set when a due vaccine or deworming was given, so its alert goes away
   addColumn('health_logs', 'done_at', 'TEXT DEFAULT NULL');
+  // Catalog > By Litter: the color of a bar (empty is the normal color) and the places the owner
+  // chose by dragging. No place yet: litters show by date and cats newest first.
+  addColumn('litters', 'color', "TEXT NOT NULL DEFAULT ''");
+  addColumn('litters', 'sort_order', 'INTEGER DEFAULT NULL');
+  addColumn('cats', 'sort_order', 'INTEGER DEFAULT NULL');
+  addColumn('users', 'adults_color', "TEXT NOT NULL DEFAULT ''"); // the bar of cats without a litter
 
   // Extra accounts of one owner. Money is kept per account; an empty
   // sub_account_id is the owner's main account. Everything else is shared.

@@ -3,6 +3,7 @@ import { formatEditorialDate, mountEditorialCalendar, renderEditorialDateField }
 import { bindIconPicker, catIconSrc, catThumb, renderIconPicker } from '../catIcons.js';
 import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
 import { openPopup, savePopup } from '../popup.js';
+import { bindCatalogDrag } from './catalogDrag.js';
 import { openPhotoEditorModal } from './photoEditor.js';
 import { openShareCardModal } from './shareModal.js';
 
@@ -35,7 +36,9 @@ const CAT_ICONS = {
   cards: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.4"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.4"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.4"/></svg>',
   list: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 6h12M9 12h12M9 18h12M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></svg>',
   addCat: '<svg viewBox="0 0 64 50" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M10.2 5.5c.1-1.9 1.7-2.5 3.1-1.5l8.2 5.9c6.6-1.7 14.4-1.7 21 0L50.7 4c1.4-1 3-.4 3.1 1.5.3 4.6-.2 8.7-1 12.5 1.8 3 2.6 6 2.4 9.2C54.4 39 44.5 46.5 32 46.5S9.6 39 8.8 27.2c-.2-3.2.6-6.2 2.4-9.2-.8-3.8-1.3-7.9-1-12.5Z"/><path d="M32 20v14M25 27h14M2 26.5l11 1.3M3.5 36.5l10.5-3.3M62 26.5l-11 1.3M60.5 36.5 50 33.2"/></svg>',
-  minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>'
+  minus: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="5" y1="12" x2="19" y2="12"/></svg>',
+  palette: '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3a9 9 0 0 0 0 18c1.4 0 2.1-1 1.8-2.2l-.3-1c-.4-1.4.5-2.6 1.9-2.6h2.2A3.4 3.4 0 0 0 21 11.8C21 6.9 17 3 12 3Z"/><path d="M7.5 12h.01M9.5 7.8h.01M14.5 7.8h.01"/></svg>',
+  grip: '<svg viewBox="0 0 14 22" fill="currentColor"><circle cx="3.5" cy="4" r="1.9"/><circle cx="10.5" cy="4" r="1.9"/><circle cx="3.5" cy="11" r="1.9"/><circle cx="10.5" cy="11" r="1.9"/><circle cx="3.5" cy="18" r="1.9"/><circle cx="10.5" cy="18" r="1.9"/></svg>'
 };
 
 // By Litter: cards or a list, remembered in this browser
@@ -104,6 +107,48 @@ export function applyCatFilters(cats, filters) {
   return compare ? list.sort(compare) : list;
 }
 
+// --- By Litter: the color of a litter bar ---
+const ADULTS_NAME = 'Breeding Adults & Individual Cats';
+const BAR_GREEN = '#1C432A';
+const BAR_BROWN = '#8B4323';
+const BAR_COLORS = [
+  [BAR_GREEN, 'Green'], [BAR_BROWN, 'Brown'], ['#C25029', 'Orange'], ['#A8434A', 'Red'],
+  ['#D9A441', 'Mustard'], ['#6F8F72', 'Sage'], ['#2F6468', 'Teal'], ['#34506B', 'Blue'],
+  ['#5E3A56', 'Plum'], ['#C98B86', 'Rose'], ['#F0D8BE', 'Cream'], ['#3A2416', 'Dark Brown']
+];
+
+const toRgb = (hex) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16));
+const mix = (a, b, share) => `rgb(${toRgb(a).map((v, i) => Math.round(v + (toRgb(b)[i] - v) * share)).join(', ')})`;
+function brightness(hex) {
+  const [r, g, b] = toRgb(hex).map((v) => (v / 255 <= 0.03928 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4));
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+
+// Text on a bar: white, or dark when white is hard to read (less than 4.5 to 1)
+export function barInk(color) {
+  const light = brightness(color) + 0.05;
+  if (1.05 / light >= 4.5) return '#FFFFFF';
+  return light / (brightness('#1D1108') + 0.05) >= 4.5 ? '#1D1108' : '#000000';
+}
+
+// The styles of a bar with its own color. The normal green or brown needs none.
+function barStyle(color) {
+  if (!color) return '';
+  const ink = barInk(color);
+  return `--bar:${color}; --bar-ink:${ink}; --bar-line:${mix(color, ink, 0.3)}; --bar-square:${mix(color, ink, 0.16)}; --bar-art:${mix(color, '#FFFFFF', 0.82)};`;
+}
+
+// The order with one id put next to the neighbor it was dropped beside. With a filter on,
+// the hidden ones are not neighbors, but they keep their places.
+export function placeBeside(order, id, { prevId, nextId }) {
+  const rest = order.filter((x) => x !== id);
+  const at = prevId ? rest.indexOf(prevId) + 1 : nextId ? rest.indexOf(nextId) : rest.length;
+  return [...rest.slice(0, at), id, ...rest.slice(at)];
+}
+
+const byPlace = (a, b) => (a.sort_order ?? 0) - (b.sort_order ?? 0); // no place yet: on top, as the server sent it
+const listNames = (names) => new Intl.ListFormat('en', { type: 'conjunction' }).format(names);
+
 function animateEl(el, keyframes, opts) {
   if (!el || typeof el.animate !== 'function') return;
   try {
@@ -137,8 +182,11 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
   let statusFilter = 'All';
   let searchQuery = '';
   let catalogView = savedCatalogView(); // 'cards' | 'list'
-  let filters = emptyCatFilters(); // for All Cats
-  let closeFilterList = () => {};
+  const allCatsBar = createFilterBar({
+    allCats: () => cachedCats,
+    renderCats: (cats) => `<div class="litter-cat-grid">${cats.map((c) => renderCatTile(c, state.user.rehoming_min_days || 90)).join('')}</div>`,
+    bindCats: (grid) => bindCatTiles(grid)
+  });
   const collapsedGroups = new Set();
 
   let showLitterModal = false;
@@ -146,6 +194,9 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
   let showCatModal = false;
   let editingCat = null;
   let presetLitterId = null;
+  let toast = null; // the message after a move: { msg, isError, undo }
+  let stopDragging = () => {};
+  let closeColorBox = () => {};
   let healthModalCat = null;
   let editingHealthLog = null;
 
@@ -153,8 +204,14 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
   let cachedLitters = [];
   let cachedCats = [];
   let cachedPregnancies = [];
+  let adultsColor = '';
 
   async function fetchData() {
+    await saving; // moves that are still being saved
+    await loadData();
+  }
+
+  async function loadData() {
     const [breedsRes, littersRes, catsRes, pregnantRes] = await Promise.all([
       apiFetch('/api/owner/breeds'),
       apiFetch('/api/owner/litters'),
@@ -163,19 +220,16 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     ]);
     cachedBreeds = breedsRes.breeds || [];
     cachedLitters = littersRes.litters || [];
+    adultsColor = littersRes.adults_color || '';
     cachedCats = catsRes.cats || [];
     cachedPregnancies = pregnantRes.pregnancies || [];
     forgetMissingChoices();
+    markSaved();
   }
 
-  // A removed breed or litter must not stay chosen in the filter bar
   function forgetMissingChoices() {
-    const keep = { breed: cachedBreeds, litter: cachedLitters };
-    for (const [key, rows] of Object.entries(keep)) {
-      for (const val of filters[key]) {
-        if (val && !rows.some((row) => String(row.id) === val)) filters[key].delete(val);
-      }
-    }
+    allCatsBar.forget('breed', cachedBreeds);
+    allCatsBar.forget('litter', cachedLitters);
   }
 
   function filterCats(list) {
@@ -197,7 +251,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         </div>`;
 
     return `
-      <article class="cat-tile is-${statusLower}">
+      <article class="cat-tile is-${statusLower}" data-cat="${c.id}">
         <div class="cat-tile-photo edit-cat-btn" data-id="${c.id}" title="Click to edit ${esc(c.name)}">${picture}</div>
         <div class="cat-tile-badges">
           ${passedAway ? '' : `<span class="cat-tile-status-badge ${statusLower}">${c.status === 'Rehomed' ? CAT_ICONS.check : ''}${esc(c.status)}</span>`}
@@ -235,10 +289,10 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     `;
   }
 
-  function renderAddCatTile(litterId, title, note) {
+  function renderAddCatTile(litterId, title) {
     return `
       <button type="button" class="cat-add-ghost-tile add-cat-to-litter-btn" data-litter="${litterId}">
-        <span class="cat-add-inner">${CAT_ICONS.addCat}<strong>${title}</strong><small>+ ${note}</small></span>
+        <span class="cat-add-inner">${CAT_ICONS.addCat}<strong>${title}</strong><small>Choose from your cats</small></span>
       </button>
     `;
   }
@@ -250,8 +304,56 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     </button>
   `;
 
+  const renderColorBtn = (litterId, name) => `
+    <button type="button" class="litter-round-btn litter-color-btn" data-litter="${litterId}" title="Change color" aria-label="Change the color of ${esc(name)}" aria-expanded="false">
+      ${CAT_ICONS.palette}
+    </button>
+  `;
+
+  // The box of the cats without a litter
+  function renderAdultsCard(cats, minDays) {
+    const adultsKey = 'unlinked-cats';
+    const adultsCollapsed = collapsedGroups.has(adultsKey);
+    return `
+      <section class="litter-shelf-card is-adults ${adultsCollapsed ? 'is-collapsed' : ''}" data-group="${adultsKey}" data-litter="" style="${barStyle(adultsColor)}">
+        <div class="litter-shelf-header" data-toggle-group="${adultsKey}">
+          <div class="litter-shelf-left">
+            <div class="litter-thumb">${CAT_ICONS.cat}</div>
+            <div>
+              <h2 class="litter-shelf-title">${esc(ADULTS_NAME)}</h2>
+              <div class="litter-shelf-meta">
+                <span>${cats.length} cat${cats.length === 1 ? '' : 's'} not grouped under a litter</span>
+              </div>
+            </div>
+          </div>
+          <div class="litter-shelf-right">
+            ${renderColorBtn('', ADULTS_NAME)}
+            ${renderToggleBtn(ADULTS_NAME, adultsCollapsed)}
+          </div>
+        </div>
+        <div class="litter-shelf-body">
+          <div class="litter-cat-grid">
+            ${cats.map((c) => renderCatTile(c, minDays)).join('')}
+            ${renderAddCatTile('', 'Add Adult / Cat')}
+          </div>
+        </div>
+      </section>
+    `;
+  }
+
+  // While a cat is dragged and that box is not on the page
+  const renderEmptyBox = () => `
+    <section class="litter-shelf-card is-adults is-drop-only" data-litter="" style="${barStyle(adultsColor)}">
+      <div class="litter-shelf-header"><div class="litter-shelf-left">
+        <div class="litter-thumb">${CAT_ICONS.cat}</div>
+        <div><h2 class="litter-shelf-title">${esc(ADULTS_NAME)}</h2><div class="litter-shelf-meta"><span>Drop here to take the cat out of its litter</span></div></div>
+      </div></div>
+      <div class="litter-shelf-body"><div class="litter-cat-grid"></div></div>
+    </section>
+  `;
+
   function renderLitterShelf(minDays) {
-    const filteredAll = filterCats(cachedCats);
+    const filteredAll = filterCats(cachedCats).sort(byPlace);
     const byLitterId = new Map();
     const unlinked = [];
 
@@ -264,10 +366,10 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
       }
     }
 
-    const litterCardsHtml = cachedLitters.map((l) => {
+    const litterCardsHtml = [...cachedLitters].sort(byPlace).map((l) => {
       const members = byLitterId.get(l.id) || [];
-      const totalMembers = (l.cats || []).length;
       const allLitterCats = cachedCats.filter((c) => c.litter_id === l.id);
+      const totalMembers = allLitterCats.length;
       const rehomedCount = allLitterCats.filter((c) => c.status === 'Rehomed').length;
       const livingCount = allLitterCats.filter((c) => c.status !== 'Passed Away').length;
       const thumbCat = allLitterCats.find((c) => c.photo_path);
@@ -280,9 +382,10 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
       }
 
       return `
-        <section class="litter-shelf-card ${isCollapsed ? 'is-collapsed' : ''}" data-group="${groupKey}">
+        <section class="litter-shelf-card ${isCollapsed ? 'is-collapsed' : ''}" data-group="${groupKey}" data-litter="${l.id}" style="${barStyle(l.color)}">
           <div class="litter-shelf-header" data-toggle-group="${groupKey}">
             <div class="litter-shelf-left">
+              <button type="button" class="litter-grip" title="Drag to move this litter, or use the up and down arrow keys" aria-label="Move ${esc(l.litter_name)}. Drag it, or use the up and down arrow keys.">${CAT_ICONS.grip}</button>
               <div class="litter-thumb ${litterIcon ? 'has-icon' : ''}">
                 ${litterIcon ? `<img src="${litterIcon}" alt="" />` : thumbCat ? `<img src="${esc(thumbCat.photo_path)}" alt="${esc(l.litter_name)}" />` : CAT_ICONS.cat}
               </div>
@@ -300,6 +403,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
 
             <div class="litter-shelf-right">
               <span class="litter-count">${rehomedCount}/${livingCount} rehomed</span>
+              ${renderColorBtn(l.id, l.litter_name)}
               <button type="button" class="litter-round-btn edit-litter-btn" data-id="${l.id}" title="Edit litter" aria-label="Edit ${esc(l.litter_name)}">
                 ${CAT_ICONS.edit}
               </button>
@@ -315,39 +419,14 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
           <div class="litter-shelf-body">
             <div class="litter-cat-grid">
               ${members.map((c) => renderCatTile(c, minDays)).join('')}
-              ${renderAddCatTile(l.id, 'Add Kitten to Litter', 'New Kitten Profile')}
+              ${renderAddCatTile(l.id, 'Add Kitten to Litter')}
             </div>
           </div>
         </section>
       `;
     }).join('');
 
-    const adultsKey = 'unlinked-cats';
-    const adultsCollapsed = collapsedGroups.has(adultsKey);
-    const adultsCardHtml = unlinked.length > 0 ? `
-      <section class="litter-shelf-card is-adults ${adultsCollapsed ? 'is-collapsed' : ''}" data-group="${adultsKey}">
-        <div class="litter-shelf-header" data-toggle-group="${adultsKey}">
-          <div class="litter-shelf-left">
-            <div class="litter-thumb">${CAT_ICONS.cat}</div>
-            <div>
-              <h2 class="litter-shelf-title">Breeding Adults &amp; Individual Cats</h2>
-              <div class="litter-shelf-meta">
-                <span>${unlinked.length} cat${unlinked.length === 1 ? '' : 's'} not grouped under a litter</span>
-              </div>
-            </div>
-          </div>
-          <div class="litter-shelf-right">
-            ${renderToggleBtn('Breeding Adults & Individual Cats', adultsCollapsed)}
-          </div>
-        </div>
-        <div class="litter-shelf-body">
-          <div class="litter-cat-grid">
-            ${unlinked.map((c) => renderCatTile(c, minDays)).join('')}
-            ${renderAddCatTile('', 'Add Adult / Cat', 'New Cat Profile')}
-          </div>
-        </div>
-      </section>
-    ` : '';
+    const adultsCardHtml = unlinked.length > 0 ? renderAdultsCard(unlinked, minDays) : '';
 
     return `
       <div class="litter-shelf-stack ${catalogView === 'list' ? 'is-list' : ''}">
@@ -356,197 +435,224 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     `;
   }
 
-  // The choices of one filter: [value, label, number of cats]
-  function filterOptions(key) {
-    const minDays = state.user.rehoming_min_days || 90;
-    const names = {
-      breed: [['', 'Unassigned'], ...cachedBreeds.map((b) => [String(b.id), b.name])],
-      status: CAT_STATUSES.map((st) => [st, st]),
-      sex: [['Male', 'Male'], ['Female', 'Female'], ['', 'Not Set']],
-      age: [['young', `Not Ready Yet (under ${minDays} days)`], ['ready', 'Ready to Rehome (up to 1 year)'], ['overYear', 'Over 1 Year']],
-      litter: [['', 'No Litter'], ...cachedLitters.map((l) => [String(l.id), l.litter_name])]
-    }[key];
-    const { valueOf } = FILTERS.find((f) => f.key === key);
-    return names.map(([val, label]) => [val, label, cachedCats.filter((c) => valueOf(c).includes(val)).length]);
-  }
+  // The filter bar and the cats under it. All Cats and the pop-up that adds cats to a litter
+  // each have their own, so their choices never mix.
+  function createFilterBar({ allCats, renderCats, bindCats, inPopup = false }) {
+    let filters = emptyCatFilters();
+    let closeFilterList = () => {};
+    let area = null; // the element with the bar and the .catbar-results
 
-  const filterCount = () => FILTERS.reduce((sum, { key }) => sum + filters[key].size, 0);
-  const isFiltering = () => filterCount() > 0 || filters.search.trim() !== '' || filters.sort !== 'newest';
-  const withCount = (label, n) => (n ? `${label} (${n})` : label);
-
-  function renderFilterBar() {
-    const item = (key, label, cls, icon = '') => `
-      <div class="catbar-item ${cls}" data-catbar-item="${key}">
-        <button type="button" class="catbar-btn" data-catbar="${key}" aria-expanded="false">
-          ${icon}<span class="catbar-label">${label}</span>${CAT_ICONS.chevronDown}
-        </button>
-      </div>
-    `;
-    return `
-      <div class="catbar" role="search" aria-label="Find and sort cats">
-        <div class="catbar-search">
-          ${CAT_ICONS.search}
-          <input type="text" id="catbar-search" placeholder="Search cats..." aria-label="Search name, breed or code" autocomplete="off" value="${esc(filters.search)}" />
-        </div>
-        ${FILTERS.map(({ key, label }) => item(key, label, 'is-wide')).join('')}
-        ${item('filters', 'Filters', 'is-small', CAT_ICONS.filter)}
-        ${item('sort', 'Sort', 'is-sort')}
-        <span class="catbar-count" role="status"></span>
-        <button type="button" class="catbar-clear is-wide" data-catbar-clear>Clear All</button>
-      </div>
-    `;
-  }
-
-  // Shows the matching cats and what is chosen, without redrawing the page
-  function showFilteredCats() {
-    const cats = applyCatFilters(cachedCats, filters);
-    const grid = root.querySelector('.catbar-results');
-    grid.innerHTML = cats.length > 0
-      ? `<div class="litter-cat-grid">${cats.map((c) => renderCatTile(c, state.user.rehoming_min_days || 90)).join('')}</div>`
-      : `<div class="catbar-empty">
-          <p>${cachedCats.length ? 'No cats match these filters' : 'No cats yet'}</p>
-          ${isFiltering() ? '<button type="button" class="btn btn-outline btn-sm" data-catbar-clear>Clear All</button>' : ''}
-        </div>`;
-    bindCatTiles(grid);
-    showChosen(cats.length);
-  }
-
-  // The words, numbers and colors of the bar
-  function showChosen(n = applyCatFilters(cachedCats, filters).length) {
-    root.querySelectorAll('[data-catbar]').forEach((btn) => {
-      const key = btn.dataset.catbar;
-      const filter = FILTERS.find((f) => f.key === key);
-      const chosen = filter ? filters[key].size : filterCount();
-      btn.classList.toggle('active', key === 'sort' ? filters.sort !== 'newest' : chosen > 0);
-      btn.querySelector('.catbar-label').innerHTML = key === 'sort'
-        ? `Sort<span class="catbar-sort-name">: ${SORTS.find((o) => o.key === filters.sort).label}</span>`
-        : withCount(filter ? filter.label : 'Filters', chosen);
-    });
-    root.querySelector('.catbar-count').textContent = `${n} of ${cachedCats.length}`;
-    root.querySelectorAll('.catbar [data-catbar-clear]').forEach((btn) => { btn.disabled = !isFiltering(); });
-    const showBtn = root.querySelector('[data-catbar-show]');
-    if (showBtn) showBtn.textContent = `Show ${n} Cat${n === 1 ? '' : 's'}`;
-  }
-
-  // Same, but the screen stays where it is. If the shorter list no longer
-  // reaches that far, the first cats are shown right below the bar.
-  function refreshFilteredCats() {
-    const bar = root.querySelector('.catbar');
-    const grid = root.querySelector('.catbar-results');
-    const y = window.scrollY;
-    const barTop = parseFloat(getComputedStyle(bar).top);
-    grid.style.minHeight = '';
-    const startOfList = () => grid.getBoundingClientRect().top + window.scrollY - barTop - bar.offsetHeight;
-    const isInsideList = y > startOfList();
-    showFilteredCats();
-    if (!isInsideList) return;
-    const gridEnd = grid.getBoundingClientRect().top + window.scrollY + grid.offsetHeight;
-    if (gridEnd >= y + window.innerHeight) {
-      window.scrollTo(0, y);
-      return;
+    // The choices of one filter: [value, label, number of cats]
+    function filterOptions(key) {
+      const minDays = state.user.rehoming_min_days || 90;
+      const names = {
+        breed: [['', 'Unassigned'], ...cachedBreeds.map((b) => [String(b.id), b.name])],
+        status: CAT_STATUSES.map((st) => [st, st]),
+        sex: [['Male', 'Male'], ['Female', 'Female'], ['', 'Not Set']],
+        age: [['young', `Not Ready Yet (under ${minDays} days)`], ['ready', 'Ready to Rehome (up to 1 year)'], ['overYear', 'Over 1 Year']],
+        litter: [['', 'No Litter'], ...cachedLitters.map((l) => [String(l.id), l.litter_name])]
+      }[key];
+      const { valueOf } = FILTERS.find((f) => f.key === key);
+      return names.map(([val, label]) => [val, label, allCats().filter((c) => valueOf(c).includes(val)).length]);
     }
-    grid.style.minHeight = `${window.innerHeight - barTop - bar.offsetHeight}px`; // room to keep the bar in place
-    window.scrollTo(0, startOfList());
-  }
 
-  function clearFilters() {
-    filters = emptyCatFilters();
-    closeFilterList();
-    const search = document.getElementById('catbar-search');
-    search.value = '';
-    refreshFilteredCats();
-    if (window.matchMedia('(hover: hover)').matches) search.focus({ preventScroll: true });
-  }
+    const filterCount = () => FILTERS.reduce((sum, { key }) => sum + filters[key].size, 0);
+    const isFiltering = () => filterCount() > 0 || filters.search.trim() !== '' || filters.sort !== 'newest';
+    const withCount = (label, n) => (n ? `${label} (${n})` : label);
 
-  function filterListHtml(key) {
-    if (key === 'sort') {
-      return SORTS.map((o) => `
-        <button type="button" class="catbar-opt" data-sort="${o.key}" aria-pressed="${filters.sort === o.key}">
-          <span>${o.label}</span>${filters.sort === o.key ? CAT_ICONS.check : ''}
-        </button>
+    function render() {
+      const item = (key, label, cls, icon = '') => `
+        <div class="catbar-item ${cls}" data-catbar-item="${key}">
+          <button type="button" class="catbar-btn" data-catbar="${key}" aria-expanded="false">
+            ${icon}<span class="catbar-label">${label}</span>${CAT_ICONS.chevronDown}
+          </button>
+        </div>
+      `;
+      return `
+        <div class="catbar" role="search" aria-label="Find and sort cats">
+          <div class="catbar-search">
+            ${CAT_ICONS.search}
+            <input type="text" placeholder="Search cats..." aria-label="Search name, breed or code" autocomplete="off" value="${esc(filters.search)}" />
+          </div>
+          ${FILTERS.map(({ key, label }) => item(key, label, 'is-wide')).join('')}
+          ${item('filters', 'Filters', 'is-small', CAT_ICONS.filter)}
+          ${item('sort', 'Sort', 'is-sort')}
+          <span class="catbar-count" role="status"></span>
+          <button type="button" class="catbar-clear is-wide" data-catbar-clear>Clear All</button>
+        </div>
+      `;
+    }
+
+    // Shows the matching cats and what is chosen, without redrawing the page
+    function showFilteredCats() {
+      const cats = applyCatFilters(allCats(), filters);
+      const grid = area.querySelector('.catbar-results');
+      grid.innerHTML = cats.length > 0
+        ? renderCats(cats)
+        : `<div class="catbar-empty">
+            <p>${allCats().length ? 'No cats match these filters' : 'No cats yet'}</p>
+            ${isFiltering() ? '<button type="button" class="btn btn-outline btn-sm" data-catbar-clear>Clear All</button>' : ''}
+          </div>`;
+      bindCats(grid);
+      showChosen(cats.length);
+    }
+
+    // The words, numbers and colors of the bar
+    function showChosen(n = applyCatFilters(allCats(), filters).length) {
+      area.querySelectorAll('[data-catbar]').forEach((btn) => {
+        const key = btn.dataset.catbar;
+        const filter = FILTERS.find((f) => f.key === key);
+        const chosen = filter ? filters[key].size : filterCount();
+        btn.classList.toggle('active', key === 'sort' ? filters.sort !== 'newest' : chosen > 0);
+        btn.querySelector('.catbar-label').innerHTML = key === 'sort'
+          ? `Sort<span class="catbar-sort-name">: ${SORTS.find((o) => o.key === filters.sort).label}</span>`
+          : withCount(filter ? filter.label : 'Filters', chosen);
+      });
+      area.querySelector('.catbar-count').textContent = `${n} of ${allCats().length}`;
+      area.querySelectorAll('.catbar [data-catbar-clear]').forEach((btn) => { btn.disabled = !isFiltering(); });
+      const showBtn = area.querySelector('[data-catbar-show]');
+      if (showBtn) showBtn.textContent = `Show ${n} Cat${n === 1 ? '' : 's'}`;
+    }
+
+    // Same, but the screen stays where it is. If the shorter list no longer
+    // reaches that far, the first cats are shown right below the bar.
+    function refreshFilteredCats() {
+      const bar = area.querySelector('.catbar');
+      const grid = area.querySelector('.catbar-results');
+      if (inPopup) {
+        showFilteredCats();
+        grid.scrollTop = 0;
+        return;
+      }
+      const y = window.scrollY;
+      const barTop = parseFloat(getComputedStyle(bar).top);
+      grid.style.minHeight = '';
+      const startOfList = () => grid.getBoundingClientRect().top + window.scrollY - barTop - bar.offsetHeight;
+      const isInsideList = y > startOfList();
+      showFilteredCats();
+      if (!isInsideList) return;
+      const gridEnd = grid.getBoundingClientRect().top + window.scrollY + grid.offsetHeight;
+      if (gridEnd >= y + window.innerHeight) {
+        window.scrollTo(0, y);
+        return;
+      }
+      grid.style.minHeight = `${window.innerHeight - barTop - bar.offsetHeight}px`; // room to keep the bar in place
+      window.scrollTo(0, startOfList());
+    }
+
+    function clearFilters() {
+      filters = emptyCatFilters();
+      closeFilterList();
+      const search = area.querySelector('.catbar-search input');
+      search.value = '';
+      refreshFilteredCats();
+      if (window.matchMedia('(hover: hover)').matches) search.focus({ preventScroll: true });
+    }
+
+    function filterListHtml(key) {
+      if (key === 'sort') {
+        return SORTS.map((o) => `
+          <button type="button" class="catbar-opt" data-sort="${o.key}" aria-pressed="${filters.sort === o.key}">
+            <span>${o.label}</span>${filters.sort === o.key ? CAT_ICONS.check : ''}
+          </button>
+        `).join('');
+      }
+      return filterOptions(key).map(([val, label, n]) => `
+        <label class="catbar-opt">
+          <input type="checkbox" data-filter="${key}" value="${esc(val)}" ${filters[key].has(val) ? 'checked' : ''} />
+          <span>${esc(label)}</span><small>${n}</small>
+        </label>
       `).join('');
     }
-    return filterOptions(key).map(([val, label, n]) => `
-      <label class="catbar-opt">
-        <input type="checkbox" data-filter="${key}" value="${esc(val)}" ${filters[key].has(val) ? 'checked' : ''} />
-        <span>${esc(label)}</span><small>${n}</small>
-      </label>
-    `).join('');
-  }
 
-  function openFilterList(btn) {
-    closeFilterList();
-    const key = btn.dataset.catbar;
-    const item = btn.parentElement;
-    const list = document.createElement('div');
-    list.className = `catbar-list ${key === 'filters' ? 'is-panel' : ''}`;
-    list.setAttribute('role', 'group');
-    list.setAttribute('aria-label', key === 'filters' ? 'Filters' : key === 'sort' ? 'Sort' : FILTERS.find((f) => f.key === key).label);
-    list.innerHTML = key === 'filters' ? `
-      <div class="catbar-panel-body">
-        ${FILTERS.map((f) => `<fieldset><legend>${f.label}</legend><div>${filterListHtml(f.key)}</div></fieldset>`).join('')}
-      </div>
-      <div class="catbar-panel-foot">
-        <button type="button" class="btn btn-quiet btn-sm" data-catbar-clear>Clear All</button>
-        <button type="button" class="btn btn-primary btn-sm" data-catbar-show></button>
-      </div>
-    ` : filterListHtml(key);
-    item.append(list);
-    btn.setAttribute('aria-expanded', 'true');
-
-    // At most 60% of the screen, and never past its bottom edge
-    const tallest = Math.min(list.scrollHeight + 2, window.innerHeight * 0.6);
-    const roomBelow = () => window.innerHeight - list.getBoundingClientRect().top - 12;
-    if (roomBelow() < tallest) window.scrollBy(0, tallest - roomBelow());
-    list.style.maxHeight = `${Math.max(160, Math.min(tallest, roomBelow()))}px`;
-
-    const onOutside = (e) => { if (!e.composedPath().includes(item)) closeFilterList(); };
-    const onKey = (e) => {
-      if (e.key !== 'Escape') return;
+    function openFilterList(btn) {
       closeFilterList();
-      btn.focus({ preventScroll: true });
-    };
-    const events = [['click', onOutside], ['focusin', onOutside], ['keydown', onKey]];
-    events.forEach(([type, fn]) => document.addEventListener(type, fn));
-    closeFilterList = () => {
-      events.forEach(([type, fn]) => document.removeEventListener(type, fn));
-      list.remove();
-      btn.setAttribute('aria-expanded', 'false');
-      closeFilterList = () => {};
-    };
+      const key = btn.dataset.catbar;
+      const item = btn.parentElement;
+      const list = document.createElement('div');
+      list.className = `catbar-list ${key === 'filters' ? 'is-panel' : ''}`;
+      list.setAttribute('role', 'group');
+      list.setAttribute('aria-label', key === 'filters' ? 'Filters' : key === 'sort' ? 'Sort' : FILTERS.find((f) => f.key === key).label);
+      list.innerHTML = key === 'filters' ? `
+        <div class="catbar-panel-body">
+          ${FILTERS.map((f) => `<fieldset><legend>${f.label}</legend><div>${filterListHtml(f.key)}</div></fieldset>`).join('')}
+        </div>
+        <div class="catbar-panel-foot">
+          <button type="button" class="btn btn-quiet btn-sm" data-catbar-clear>Clear All</button>
+          <button type="button" class="btn btn-primary btn-sm" data-catbar-show></button>
+        </div>
+      ` : filterListHtml(key);
+      item.append(list);
+      btn.setAttribute('aria-expanded', 'true');
 
-    list.addEventListener('change', (e) => {
-      const chosen = filters[e.target.dataset.filter];
-      if (e.target.checked) chosen.add(e.target.value);
-      else chosen.delete(e.target.value);
-      refreshFilteredCats();
-    });
-    list.addEventListener('click', (e) => {
-      const sortBtn = e.target.closest('[data-sort]');
-      if (sortBtn) filters.sort = sortBtn.dataset.sort;
-      if (!sortBtn && !e.target.closest('[data-catbar-show]')) return;
-      e.stopPropagation();
-      closeFilterList();
-      btn.focus({ preventScroll: true });
-      if (sortBtn) refreshFilteredCats();
-    });
-    showChosen();
-  }
+      // At most 60% of the screen, and never past its bottom edge
+      const tallest = Math.min(list.scrollHeight + 2, window.innerHeight * 0.6);
+      const roomBelow = () => window.innerHeight - list.getBoundingClientRect().top - 12;
+      if (!inPopup && roomBelow() < tallest) window.scrollBy(0, tallest - roomBelow());
+      list.style.maxHeight = `${Math.max(160, Math.min(tallest, roomBelow()))}px`;
 
-  function bindFilterBar() {
-    const search = document.getElementById('catbar-search');
-    search.addEventListener('input', () => {
-      filters.search = search.value;
-      refreshFilteredCats();
-    });
-    root.querySelectorAll('[data-catbar]').forEach((btn) => btn.addEventListener('click', () => {
-      if (btn.getAttribute('aria-expanded') === 'true') closeFilterList();
-      else openFilterList(btn);
-    }));
-    root.querySelector('.catbar-area').addEventListener('click', (e) => {
-      if (e.target.closest('[data-catbar-clear]')) clearFilters();
-    });
-    showFilteredCats();
+      const onOutside = (e) => { if (!e.composedPath().includes(item)) closeFilterList(); };
+      const onKey = (e) => {
+        if (e.key !== 'Escape') return;
+        closeFilterList();
+        btn.focus({ preventScroll: true });
+      };
+      const events = [['click', onOutside], ['focusin', onOutside], ['keydown', onKey]];
+      events.forEach(([type, fn]) => document.addEventListener(type, fn));
+      closeFilterList = () => {
+        events.forEach(([type, fn]) => document.removeEventListener(type, fn));
+        list.remove();
+        btn.setAttribute('aria-expanded', 'false');
+        closeFilterList = () => {};
+      };
+
+      list.addEventListener('change', (e) => {
+        const chosen = filters[e.target.dataset.filter];
+        if (e.target.checked) chosen.add(e.target.value);
+        else chosen.delete(e.target.value);
+        refreshFilteredCats();
+      });
+      list.addEventListener('click', (e) => {
+        const sortBtn = e.target.closest('[data-sort]');
+        if (sortBtn) filters.sort = sortBtn.dataset.sort;
+        if (!sortBtn && !e.target.closest('[data-catbar-show]')) return;
+        e.stopPropagation();
+        closeFilterList();
+        btn.focus({ preventScroll: true });
+        if (sortBtn) refreshFilteredCats();
+      });
+      showChosen();
+    }
+
+    function bind(el) {
+      area = el;
+      const search = area.querySelector('.catbar-search input');
+      search.addEventListener('input', () => {
+        filters.search = search.value;
+        refreshFilteredCats();
+      });
+      area.querySelectorAll('[data-catbar]').forEach((btn) => btn.addEventListener('click', () => {
+        if (btn.getAttribute('aria-expanded') === 'true') closeFilterList();
+        else openFilterList(btn);
+      }));
+      area.addEventListener('click', (e) => {
+        if (e.target.closest('[data-catbar-clear]')) clearFilters();
+      });
+      showFilteredCats();
+    }
+
+    return {
+      render,
+      bind,
+      refresh: refreshFilteredCats,
+      close: () => closeFilterList(),
+      // A removed breed or litter must not stay chosen
+      forget(key, rows) {
+        for (const val of filters[key]) {
+          if (val && !rows.some((row) => String(row.id) === val)) filters[key].delete(val);
+        }
+      }
+    };
   }
 
   // Female cats that can still be added to the Pregnant list
@@ -746,8 +852,11 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     });
   }
 
-  function render({ animateHeadline = false } = {}) {
-    closeFilterList();
+  // isStill: something on the page only changed place, so nothing fades in again
+  function render({ animateHeadline = false, isStill = false } = {}) {
+    allCatsBar.close();
+    stopDragging();
+    closeColorBox();
     const minDays = state.user.rehoming_min_days || 90;
     const countOf = (status) => cachedCats.filter((c) => c.status === status).length;
     const stat = (label, count, art, tone, sign = '') => `
@@ -819,7 +928,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         ${activeSubtab === 'litters'
           ? renderLitterShelf(minDays)
           : activeSubtab === 'all'
-            ? `<div class="catbar-area">${renderFilterBar()}<div class="catbar-results"></div></div>`
+            ? `<div class="catbar-area">${allCatsBar.render()}<div class="catbar-results"></div></div>`
             : renderPregnantView()}
 
         <div id="cat-modal-slot"></div>
@@ -834,7 +943,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         animateIntCount(catHead, cachedCats.length, ' Cats & Kittens', 480);
       }
     }
-    root.querySelectorAll('.litter-shelf-card').forEach((card, i) => {
+    if (!isStill) root.querySelectorAll('.litter-shelf-card').forEach((card, i) => {
       animateEl(card, [
         { opacity: 0, transform: 'translateY(8px)' },
         { opacity: 1, transform: 'translateY(0)' }
@@ -842,7 +951,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     });
 
     if (activeSubtab === 'all') {
-      bindFilterBar();
+      allCatsBar.bind(root.querySelector('.catbar-area'));
       root.querySelectorAll('.cat-tile').forEach((tile, i) => {
         animateEl(tile, [
           { opacity: 0, transform: 'translateY(8px)' },
@@ -908,6 +1017,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
         const willExpand = collapsedGroups.has(key);
         if (willExpand) collapsedGroups.delete(key);
         else collapsedGroups.add(key);
+        closeColorBox();
         const card = hdr.closest('.litter-shelf-card');
         if (card) {
           card.classList.toggle('is-collapsed', !willExpand);
@@ -938,12 +1048,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
     });
 
     root.querySelectorAll('.add-cat-to-litter-btn').forEach((btn) => {
-      btn.addEventListener('click', () => {
-        editingCat = null;
-        presetLitterId = btn.dataset.litter ? Number(btn.dataset.litter) : null;
-        showCatModal = true;
-        renderModals();
-      });
+      btn.addEventListener('click', () => openCatPicker(Number(btn.dataset.litter) || null));
     });
 
     // Litter edit & delete
@@ -972,9 +1077,455 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
 
     if (activeSubtab === 'pregnant') bindPregnantView();
 
-    if (activeSubtab === 'litters') bindCatTiles(root);
+    if (activeSubtab === 'litters') {
+      bindCatTiles(root);
+      bindShelf();
+    }
+    showToast();
 
     renderModals();
+  }
+
+  // --- By Litter: moving litters and cats, and the colors of the bars ---
+  // The page shows a move right away and saves it after that, one move at a time.
+  // If saving fails, everything goes back to the places that were saved last.
+  let savedPlaces = null;
+  let saving = Promise.resolve();
+  let saveRun = 0;
+
+  // Without a status the server was never reached
+  const whyFailed = (err) => (err.status ? err.message : 'Please check your internet connection and try again.');
+
+  const placesNow = () => ({
+    litters: cachedLitters.map(({ id, sort_order }) => ({ id, sort_order })),
+    cats: cachedCats.map(({ id, litter_id, litter_name, sort_order }) => ({ id, litter_id, litter_name, sort_order }))
+  });
+
+  function markSaved() {
+    savedPlaces = placesNow();
+  }
+
+  function putPlacesBack() {
+    for (const [rows, saved] of [[cachedLitters, savedPlaces.litters], [cachedCats, savedPlaces.cats]]) {
+      rows.forEach((row) => Object.assign(row, saved.find((x) => x.id === row.id)));
+    }
+  }
+
+  function savePlaces(url, body) {
+    const run = saveRun;
+    const places = placesNow();
+    saving = saving.then(async () => {
+      if (run !== saveRun) return; // a move before this one failed
+      try {
+        await apiFetch(url, { method: 'PUT', body });
+        savedPlaces = places;
+      } catch (err) {
+        saveRun += 1;
+        putPlacesBack();
+        await loadData().catch(() => {}); // it may have changed in another window
+        if (!root.querySelector('.cat-page')) return;
+        toast = { isError: true, msg: `The move was not saved, so everything is back in its place. ${whyFailed(err)}` };
+        renderInPlace();
+      }
+    });
+  }
+
+  const litterOf = (litterId) => cachedLitters.find((l) => l.id === litterId);
+  const litterName = (litterId) => (litterId ? litterOf(litterId).litter_name : ADULTS_NAME);
+  const shelfCard = (litterId) => `.litter-shelf-card[data-litter="${litterId ?? ''}"]`;
+  const catOrder = (litterId) => cachedCats.filter((c) => (c.litter_id || null) === litterId).sort(byPlace).map((c) => c.id);
+
+  // Redraws after a move. The page stays where it is, and what was moved (selector) stays at
+  // the same height on the screen.
+  function renderInPlace(selector, top = null) {
+    const scroll = (how, y) => window[how]({ top: y, behavior: 'instant' });
+    const y = window.scrollY;
+    const from = top ?? (selector && root.querySelector(selector)?.getBoundingClientRect().top);
+    const pictures = new Map();
+    root.querySelectorAll('.cat-page img').forEach((img) => pictures.set(img.outerHTML, [...(pictures.get(img.outerHTML) || []), img]));
+    render({ isStill: true });
+    // The same pictures again, so they do not blink
+    root.querySelectorAll('.cat-page img').forEach((img) => {
+      const same = pictures.get(img.outerHTML)?.pop();
+      if (same) img.replaceWith(same);
+    });
+    scroll('scrollTo', y);
+    const el = selector && root.querySelector(selector);
+    if (el && from !== undefined) scroll('scrollBy', el.getBoundingClientRect().top - from);
+  }
+
+  // groups: [{ litter_id, cat_ids }] with all cats of these litters in their new order
+  function setCatPlaces(groups) {
+    for (const g of groups) {
+      g.cat_ids.forEach((id, i) => Object.assign(cachedCats.find((c) => c.id === id), {
+        litter_id: g.litter_id,
+        litter_name: g.litter_id ? litterName(g.litter_id) : null,
+        sort_order: i + 1
+      }));
+    }
+    savePlaces('/api/owner/catalog/cats', { groups });
+  }
+
+  // Puts cats in a litter (or in none), with the new order of that litter
+  function moveCats(ids, litterId, order, { selector, top }) {
+    const cats = ids.map((id) => cachedCats.find((c) => c.id === id));
+    const from = [...new Set(cats.map((c) => c.litter_id || null))].filter((id) => id !== litterId);
+    const before = from.map((id) => ({ litter_id: id, cat_ids: catOrder(id) }));
+    toast = null;
+    if (from.length) {
+      toast = {
+        msg: `${cats.length === 1 ? cats[0].name : `${cats.length} cats`} moved to ${litterName(litterId)}`,
+        undo: () => undoMove(cats, before)
+      };
+    }
+    setCatPlaces([{ litter_id: litterId, cat_ids: order }]);
+    renderInPlace(selector, top);
+  }
+
+  function undoMove(cats, before) {
+    const ids = cats.map((c) => c.id);
+    toast = null;
+    setCatPlaces(before.map(({ litter_id, cat_ids }) => {
+      const here = catOrder(litter_id);
+      return {
+        litter_id,
+        cat_ids: [...here.filter((id) => !cat_ids.includes(id)), ...cat_ids.filter((id) => here.includes(id) || ids.includes(id))]
+      };
+    }));
+    renderInPlace(shelfCard(before[0].litter_id));
+  }
+
+  async function onCatDrop({ catId, litterId, prevId, nextId, top }) {
+    const cat = cachedCats.find((c) => c.id === catId);
+    const isOpen = !collapsedGroups.has(litterId ? `litter-${litterId}` : 'unlinked-cats');
+    if ((cat.litter_id || null) !== litterId) {
+      const litter = litterOf(litterId);
+      const role = litter?.mother_id === catId ? 'mother' : litter?.father_id === catId ? 'father' : '';
+      if (role) {
+        showToast({ isError: true, msg: `${cat.name} is the ${role} of ${litter.litter_name}, so this cat cannot be one of its kittens.` });
+        return;
+      }
+      if (!(await askBeforeMove([cat], litterId))) return;
+    }
+    moveCats([catId], litterId, placeBeside(catOrder(litterId), catId, { prevId, nextId }), {
+      selector: isOpen ? `.cat-tile[data-cat="${catId}"]` : shelfCard(litterId),
+      top
+    });
+  }
+
+  function moveLitter({ litterId, prevId, nextId, top }) {
+    const order = placeBeside([...cachedLitters].sort(byPlace).map((l) => l.id), litterId, { prevId, nextId });
+    cachedLitters.forEach((l) => { l.sort_order = order.indexOf(l.id) + 1; });
+    toast = null;
+    savePlaces('/api/owner/catalog/litters', { litter_ids: order });
+    renderInPlace(shelfCard(litterId), top);
+  }
+
+  function onGripKey(e) {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[e.key];
+    if (!step) return;
+    e.preventDefault();
+    const shown = [...root.querySelectorAll('.litter-shelf-card[data-group^="litter-"]')].map((el) => Number(el.dataset.litter));
+    const litterId = Number(e.target.closest('.litter-shelf-card').dataset.litter);
+    const at = shown.indexOf(litterId) + step;
+    if (at < 0 || at >= shown.length) return;
+    moveLitter({ litterId, prevId: step > 0 ? shown[at] : null, nextId: step < 0 ? shown[at] : null });
+    const grip = root.querySelector(`${shelfCard(litterId)} .litter-grip`);
+    grip.focus({ preventScroll: true });
+    grip.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  }
+
+  function bindShelf() {
+    const stack = root.querySelector('.litter-shelf-stack');
+    stopDragging = bindCatalogDrag({
+      stack,
+      renderEmptyBox,
+      openLitter: (card) => {
+        collapsedGroups.delete(card.dataset.group);
+        card.classList.remove('is-collapsed');
+        card.querySelector('.litter-toggle').setAttribute('aria-expanded', 'true');
+      },
+      onCatDrop,
+      onLitterDrop: moveLitter
+    });
+    stack.querySelectorAll('.litter-grip').forEach((grip) => grip.addEventListener('keydown', onGripKey));
+    stack.querySelectorAll('.litter-color-btn').forEach((btn) => btn.addEventListener('click', () => openColorBox(btn)));
+  }
+
+  // The message after a move, at the bottom of the screen so nothing on the page shifts
+  let toastTimer = null;
+  function showToast(next = toast) {
+    toast = next;
+    clearTimeout(toastTimer);
+    root.querySelector('.cat-toast')?.remove();
+    if (!toast) return;
+    const el = document.createElement('div');
+    el.className = `cat-toast ${toast.isError ? 'is-error' : ''}`;
+    el.setAttribute('role', toast.isError ? 'alert' : 'status');
+    el.innerHTML = `
+      <span>${esc(toast.msg)}</span>
+      ${toast.undo ? '<button type="button" class="cat-toast-undo">Undo</button>' : ''}
+      <button type="button" class="cat-toast-close" aria-label="Close message" title="Close">&times;</button>
+    `;
+    root.querySelector('.cat-page').append(el);
+    el.querySelector('.cat-toast-undo')?.addEventListener('click', toast.undo);
+    el.querySelector('.cat-toast-close').addEventListener('click', () => showToast(null));
+    if (toast.isError) return;
+    const closeLater = () => {
+      clearTimeout(toastTimer);
+      toastTimer = setTimeout(() => showToast(null), 10000);
+    };
+    ['pointerenter', 'focusin'].forEach((type) => el.addEventListener(type, () => clearTimeout(toastTimer)));
+    ['pointerleave', 'focusout'].forEach((type) => el.addEventListener(type, closeLater));
+    closeLater();
+  }
+
+  // Asks first when money or a reservation belongs to a cat. True: go on.
+  function askBeforeMove(cats, litterId) {
+    const isDone = (c) => ['Reserved', 'Rehomed'].includes(c.status);
+    const asked = cats.filter((c) => isDone(c) || c.has_money);
+    if (!asked.length) return Promise.resolve(true);
+    const reason = (c) => [isDone(c) ? `is ${c.status}` : '', c.has_money ? 'has money recorded' : ''].filter(Boolean).join(' and ');
+    const from = [...new Set(asked.map((c) => c.litter_id || null))];
+    const strong = (id) => `<strong>${esc(litterName(id))}</strong>`;
+    const whose = asked.length === 1 ? `The costs of ${esc(asked[0].name)}` : 'Their costs';
+    const el = document.createElement('div');
+    el.className = 'modal-backdrop';
+    el.innerHTML = `
+      <div class="modal-box cat-ask" role="alertdialog" aria-modal="true" aria-labelledby="cat-ask-title" aria-describedby="cat-ask-text">
+        <h2 id="cat-ask-title">Move ${asked.length === 1 ? esc(asked[0].name) : `${asked.length} cats`}?</h2>
+        <div id="cat-ask-text">
+          ${asked.map((c) => `<p>${esc(c.name)} ${reason(c)}.</p>`).join('')}
+          <ul>
+            <li>${whose} ${litterId ? `will count for ${strong(litterId)}.` : 'will no longer count for a litter.'}</li>
+            <li>Income that is already recorded ${from.length > 1 ? 'stays with the old litters.' : from[0] ? `stays with ${strong(from[0])}.` : 'does not move.'}</li>
+            ${asked.some((c) => c.status === 'Reserved') ? '<li>The reservation does not change.</li>' : ''}
+          </ul>
+        </div>
+        <div class="cat-ask-btns">
+          <button type="button" class="btn btn-outline" data-answer="">Cancel</button>
+          <button type="button" class="btn btn-primary" data-answer="move">Move</button>
+        </div>
+      </div>
+    `;
+    const wasFocused = document.activeElement;
+    root.querySelector('.cat-page').append(el);
+    const buttons = [...el.querySelectorAll('[data-answer]')];
+    buttons[0].focus();
+    return new Promise((resolve) => {
+      const answer = (isYes) => {
+        window.removeEventListener('keydown', onKey, true);
+        el.remove();
+        if (!isYes) wasFocused?.focus?.({ preventScroll: true });
+        resolve(isYes);
+      };
+      const onKey = (e) => {
+        if (!el.isConnected) {
+          window.removeEventListener('keydown', onKey, true);
+        } else if (e.key === 'Escape') {
+          e.stopPropagation();
+          answer(false);
+        } else if (e.key === 'Tab') { // stays in this window
+          e.preventDefault();
+          buttons[document.activeElement === buttons[0] ? 1 : 0].focus();
+        }
+      };
+      window.addEventListener('keydown', onKey, true);
+      buttons.forEach((btn) => btn.addEventListener('click', () => answer(Boolean(btn.dataset.answer))));
+    });
+  }
+
+  // The big pop-up of "Add Kitten to Litter" and "Add Adult / Cat" (no litter)
+  function openCatPicker(litterId) {
+    const slotEl = document.getElementById('cat-modal-slot');
+    const litter = litterOf(litterId);
+    const choices = cachedCats.filter((c) => (litter
+      ? c.litter_id !== litterId && c.id !== litter.mother_id && c.id !== litter.father_id
+      : c.litter_id));
+    const chosen = new Set();
+    const isChosen = (c) => chosen.has(c.id);
+    const picture = (c) => {
+      const icon = catIconSrc(c.icon);
+      if (c.photo_path) return `<img src="${esc(c.photo_path)}" alt="" loading="lazy" />`;
+      return icon ? `<img class="is-icon" src="${icon}" alt="" />` : CAT_ICONS.cat;
+    };
+    const bar = createFilterBar({
+      inPopup: true,
+      allCats: () => choices,
+      renderCats: (cats) => `
+        <div class="cat-pick-grid">
+          ${cats.map((c) => `
+            <button type="button" class="cat-pick" data-pick="${c.id}" aria-pressed="${isChosen(c)}" title="${esc(c.name)}">
+              <span class="cat-pick-photo">${picture(c)}<i>${CAT_ICONS.check}</i></span>
+              <strong>${esc(c.name)}</strong>
+              <small>${c.litter_id ? `In ${esc(c.litter_name)}` : 'No litter'}</small>
+            </button>
+          `).join('')}
+        </div>
+      `,
+      bindCats: () => {}
+    });
+    const none = !cachedCats.length ? 'You have no cats yet.' : litter ? 'There are no other cats to add.' : 'No cats are in a litter right now.';
+    const $ = openPopup(slotEl, `Add to ${litterName(litterId)}`, `
+      ${choices.length ? `<div class="catbar-area">${bar.render()}<div class="catbar-results"></div></div>` : `<p class="cat-pick-none">${none}</p>`}
+      <div class="cat-pick-foot">
+        <div class="cat-pick-moves" aria-live="polite"></div>
+        <button type="button" class="btn btn-outline btn-sm" data-create>${CAT_ICONS.plus}Create New Cat</button>
+        ${choices.length ? '<button type="button" class="btn btn-primary" data-add></button>' : ''}
+      </div>
+    `);
+    const box = $('.modal-box');
+    box.classList.add('cat-picker');
+    const opener = `${shelfCard(litterId)} .cat-add-ghost-tile`;
+    const close = () => {
+      slotEl.innerHTML = '';
+      root.querySelector(opener)?.focus({ preventScroll: true });
+    };
+    const onKey = (e) => {
+      if (!box.isConnected) window.removeEventListener('keydown', onKey, true);
+      else if (e.key === 'Escape' && !box.querySelector('.catbar-list') && !root.querySelector('.cat-ask')) close();
+    };
+    window.addEventListener('keydown', onKey, true);
+    $('.bal-close').addEventListener('click', close);
+
+    $('[data-create]').addEventListener('click', () => {
+      editingCat = null;
+      presetLitterId = litterId;
+      showCatModal = true;
+      renderModals();
+    });
+    if (!choices.length) {
+      $('[data-create]').focus();
+      return;
+    }
+
+    bar.bind($('.catbar-area'));
+    box.style.minHeight = `${box.offsetHeight}px`; // the same size while filtering
+    const showChoices = () => {
+      const cats = [...chosen].map((id) => choices.find((c) => c.id === id));
+      const from = [...new Set(cats.map((c) => c.litter_id))].filter(Boolean);
+      $('.cat-pick-moves').innerHTML = from.map((id) => {
+        const names = cats.filter((c) => c.litter_id === id).map((c) => c.name);
+        return `<p>${esc(listNames(names))} will ${litter ? 'move from' : 'leave'} <strong>${esc(litterName(id))}</strong></p>`;
+      }).join('');
+      $('[data-add]').textContent = cats.length ? `Add ${cats.length} Cat${cats.length === 1 ? '' : 's'}` : 'Add Cats';
+      $('[data-add]').disabled = !cats.length;
+    };
+    showChoices();
+    $('.catbar-results').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-pick]');
+      if (!btn) return;
+      const id = Number(btn.dataset.pick);
+      if (!chosen.delete(id)) chosen.add(id);
+      btn.setAttribute('aria-pressed', String(chosen.has(id)));
+      showChoices();
+    });
+    $('[data-add]').addEventListener('click', async () => {
+      const cats = [...chosen].map((id) => choices.find((c) => c.id === id));
+      if (!(await askBeforeMove(cats, litterId))) return;
+      const ids = cats.map((c) => c.id);
+      close();
+      moveCats(ids, litterId, [...catOrder(litterId), ...ids], { selector: shelfCard(litterId) });
+      root.querySelector(opener)?.focus({ preventScroll: true });
+    });
+    if (window.matchMedia('(hover: hover)').matches) $('.catbar-search input').focus();
+    else box.querySelector('.bal-close').focus();
+  }
+
+  // The small box that changes the color of one bar
+  function openColorBox(btn) {
+    const wasOpen = btn.getAttribute('aria-expanded') === 'true';
+    closeColorBox();
+    if (wasOpen) return;
+    const litter = litterOf(Number(btn.dataset.litter));
+    const card = btn.closest('.litter-shelf-card');
+    const [normal, normalName] = litter ? BAR_COLORS[0] : BAR_COLORS[1];
+    const saved = litter ? litter.color : adultsColor;
+    let color = saved; // empty is the normal color
+    const box = document.createElement('div');
+    box.className = 'bar-colors';
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', `Color of ${litterName(litter?.id)}`);
+    box.innerHTML = `
+      <strong class="bar-colors-title">Color of this bar</strong>
+      <div class="bar-colors-grid">
+        ${BAR_COLORS.map(([hex, name]) => `
+          <button type="button" data-color="${hex}" style="background:${hex}; color:${barInk(hex)};" title="${name}" aria-label="${name}">${CAT_ICONS.check}</button>
+        `).join('')}
+      </div>
+      <label class="bar-colors-own">
+        <input type="color" />
+        <span>Choose your own color</span>${CAT_ICONS.check}
+      </label>
+      <button type="button" class="bar-colors-back">Back to ${normalName}</button>
+      <div class="bar-colors-foot">
+        <button type="button" class="btn btn-outline btn-sm" data-cancel>Cancel</button>
+        <button type="button" class="btn btn-primary btn-sm" data-save>Save</button>
+      </div>
+    `;
+    const page = root.querySelector('.cat-page');
+    page.append(box);
+    btn.setAttribute('aria-expanded', 'true');
+
+    const own = box.querySelector('input');
+    const paint = (value) => {
+      color = value === normal ? '' : value;
+      card.style.cssText = barStyle(color);
+      const shown = color || normal;
+      const isOwn = !BAR_COLORS.some(([hex]) => hex === shown);
+      box.querySelectorAll('[data-color]').forEach((el) => el.setAttribute('aria-pressed', String(el.dataset.color === shown)));
+      box.querySelector('.bar-colors-own').classList.toggle('is-chosen', isOwn);
+      own.value = shown.toLowerCase();
+      box.querySelector('.bar-colors-back').disabled = !color;
+    };
+    paint(saved);
+
+    // Under the button, inside the bar
+    const at = btn.getBoundingClientRect();
+    const area = page.getBoundingClientRect();
+    const bar = card.getBoundingClientRect();
+    box.style.left = `${Math.max(bar.left, at.right + 40 - box.offsetWidth) - area.left}px`;
+    const isAbove = at.bottom + box.offsetHeight + 16 > window.innerHeight && at.top > box.offsetHeight + 80;
+    box.style.top = `${(isAbove ? at.top - box.offsetHeight - 8 : at.bottom + 8) - area.top}px`;
+    box.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+    (box.querySelector('[aria-pressed="true"]') || own).focus({ preventScroll: true });
+
+    const onOutside = (e) => { if (!box.contains(e.target) && !btn.contains(e.target)) closeColorBox(); };
+    const onKey = (e) => { if (e.key === 'Escape') closeColorBox(); };
+    document.addEventListener('pointerdown', onOutside);
+    document.addEventListener('keydown', onKey);
+    closeColorBox = () => { // without saving: the old color comes back
+      closeColorBox = () => {};
+      document.removeEventListener('pointerdown', onOutside);
+      document.removeEventListener('keydown', onKey);
+      const hadFocus = box.contains(document.activeElement);
+      box.remove();
+      card.style.cssText = barStyle(litter ? litter.color : adultsColor);
+      btn.setAttribute('aria-expanded', 'false');
+      if (hadFocus) btn.focus({ preventScroll: true });
+    };
+
+    box.querySelectorAll('[data-color]').forEach((el) => el.addEventListener('click', () => paint(el.dataset.color)));
+    own.addEventListener('input', () => paint(own.value.toUpperCase()));
+    box.querySelector('.bar-colors-back').addEventListener('click', () => paint(''));
+    box.querySelector('[data-cancel]').addEventListener('click', () => closeColorBox());
+    box.querySelector('[data-save]').addEventListener('click', async () => {
+      const setColor = (value) => {
+        if (litter) litter.color = value;
+        else adultsColor = value;
+      };
+      setColor(color);
+      closeColorBox();
+      if (color === saved) return;
+      try {
+        await apiFetch('/api/owner/catalog/color', { method: 'PUT', body: { litter_id: litter?.id ?? null, color } });
+      } catch (err) {
+        setColor(saved);
+        const now = root.querySelector(shelfCard(litter?.id));
+        if (now) now.style.cssText = barStyle(saved);
+        if (root.querySelector('.cat-page')) showToast({ isError: true, msg: `The color was not saved, so the old one is back. ${whyFailed(err)}` });
+      }
+    });
   }
 
   function bindCatTiles(scope) {
@@ -1134,7 +1685,7 @@ export async function renderOwnerCats({ root, state, refreshAuth }) {
       }
       cachedBreeds = cachedBreeds.filter((b) => b.id !== id);
       forgetMissingChoices();
-      if (activeSubtab === 'all') refreshFilteredCats();
+      if (activeSubtab === 'all') allCatsBar.refresh();
       if (box.isConnected) choose(chosen.value === String(id) ? '' : chosen.value);
     };
 

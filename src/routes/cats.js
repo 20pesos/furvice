@@ -61,13 +61,20 @@ export function registerCatRoutes(router) {
         b.name AS breed_name,
         l.litter_name AS litter_name,
         (SELECT r.id FROM reservations r WHERE r.cat_id = c.id AND r.status = 'Confirmed' LIMIT 1) AS active_reservation_id,
-        (SELECT COUNT(*) FROM health_logs h WHERE h.cat_id = c.id) AS health_log_count
+        (SELECT COUNT(*) FROM health_logs h WHERE h.cat_id = c.id) AS health_log_count,
+        c.id IN (
+          SELECT cat_id FROM transactions WHERE owner_id = ? AND is_void = 0 AND cat_id IS NOT NULL
+          UNION
+          SELECT ta.cat_id FROM transaction_allocations ta
+          JOIN transactions t ON t.id = ta.transaction_id
+          WHERE t.owner_id = ? AND t.is_void = 0
+        ) AS has_money
       FROM cats c
       LEFT JOIN breeds b ON b.id = c.breed_id
       LEFT JOIN litters l ON l.id = c.litter_id
       WHERE c.owner_id = ?
       ORDER BY c.id DESC
-    `).all(ctx.user.id);
+    `).all(ctx.user.id, ctx.user.id, ctx.user.id);
 
     const refToday = todayIso();
     sendJson(ctx.res, 200, {
@@ -331,6 +338,7 @@ export function registerCatRoutes(router) {
     const now = new Date().toISOString();
     ctx.db.prepare(`
       UPDATE cats SET
+        sort_order = CASE WHEN litter_id IS ? THEN sort_order END, -- a new litter: no place chosen yet
         litter_id = ?, name = ?, breed_id = ?, color = ?, sex = ?, birth_date = ?, status = ?,
         mother_id = ?, father_id = ?, mother_label = ?, father_label = ?,
         pedigree_info = ?, personality = ?, vaccination_summary = ?, deworming_summary = ?,
@@ -338,6 +346,7 @@ export function registerCatRoutes(router) {
         placeholder_label = ?, icon = ?, updated_at = ?
       WHERE id = ? AND owner_id = ?
     `).run(
+      nextLitterId,
       nextLitterId,
       nextName,
       breed.id,
