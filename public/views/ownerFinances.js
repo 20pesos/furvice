@@ -2,6 +2,7 @@ import { apiFetch, breedLabel, esc, formatPhp, statusKey, todayLocal } from '../
 import { catIconSrc } from '../catIcons.js';
 import { bindNotice, renderNotice, showErrorNotice } from '../notice.js';
 import { showReceiptAnimation } from '../receipt.js';
+import { CALENDAR_ICONS, groupEventsByDate, isoDate, renderDayBox, renderEventItem } from '../reminderEvents.js';
 import { BUILT_IN_WALLETS, UNASSIGNED, walletIconSvg } from '../walletLooks.js';
 import { bindBalancesSection, openAssignForm } from './balancesView.js';
 import {
@@ -759,6 +760,52 @@ function renderLitterComparison(litters) {
   `;
 }
 
+const dayOf = (iso) => new Date(`${iso}T00:00:00`);
+const weekStartOf = (iso) => shiftDateLocal(iso, -dayOf(iso).getDay()); // Sunday, as in the Reminders calendar
+
+// The one-week calendar of the Overview. "eventsByDate" is null when the events did not load.
+function renderWeekCalendar(eventsByDate, weekStart, selectedDay) {
+  const today = isoDate(new Date());
+  const days = Array.from({ length: 7 }, (_, i) => shiftDateLocal(weekStart, i));
+  const shortDay = (iso) => formatDisplayDate(iso).split(',')[0];
+  const isOneYear = days[0].slice(0, 4) === days[6].slice(0, 4);
+  const dayEvents = eventsByDate?.[selectedDay] || [];
+
+  return `
+    <div class="fin-week-head">
+      <div>
+        <h2 class="editorial-col-title">${pawIcon(18)}${weekStart === weekStartOf(today) ? 'This Week' : `Week of ${shortDay(weekStart)}`}</h2>
+        <div class="fin-col-sub tabular">${isOneYear ? shortDay(days[0]) : formatDisplayDate(days[0])} &ndash; ${formatDisplayDate(days[6])}</div>
+      </div>
+      ${eventsByDate ? `
+        <div class="fin-week-nav">
+          <button type="button" class="rem-nav-btn" data-week-go="prev" aria-label="Previous week">${CALENDAR_ICONS.paw}${CALENDAR_ICONS.prev}Prev</button>
+          <button type="button" class="rem-nav-btn is-today-btn" data-week-go="today">Today</button>
+          <button type="button" class="rem-nav-btn" data-week-go="next" aria-label="Next week">Next${CALENDAR_ICONS.next}${CALENDAR_ICONS.paw}</button>
+        </div>
+      ` : ''}
+      <button type="button" class="cat-tab active fin-week-open" data-link="/owner/reminders">Open Reminders ${ICO.arrow}</button>
+    </div>
+    ${eventsByDate ? `
+      <div class="fin-week-body">
+        <div class="fin-week-cal">
+          <div class="rem-cal-weekdays">${SHORT_DAYS.map((name) => `<span>${name}</span>`).join('')}</div>
+          <div class="rem-cal-grid">
+            ${days.map((iso) => renderDayBox(iso, eventsByDate[iso], { isToday: iso === today, isSelected: iso === selectedDay })).join('')}
+          </div>
+        </div>
+        <div class="fin-week-day">
+          <div class="rem-day-kicker">${CALENDAR_ICONS.paw}Selected Day</div>
+          <h3 class="rem-day-title">${dayOf(selectedDay).toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' })}</h3>
+          <div class="rem-day-list">
+            ${dayEvents.map((ev) => renderEventItem(ev)).join('') || '<p class="fin-week-empty">Nothing planned for this day.</p>'}
+          </div>
+        </div>
+      </div>
+    ` : '<p class="fin-week-empty">Your events could not load. Refresh the page to try again.</p>'}
+  `;
+}
+
 export async function renderOwnerFinances({ root }) {
   let activeSubView = 'overview'; // 'overview' | 'litters' | 'transactions'
   let cashFlowRange = '3m'; // 'weekly' | '3m' | '6m'
@@ -798,11 +845,55 @@ export async function renderOwnerFinances({ root }) {
   let reportRange = '30d';
   let balanceRange = 'all';
   let cachedBalances = null; // people's totals, wallets and transfers
+  let weekEvents = null; // the events of the week calendar by date, or null when they did not load
+  let weekStart = weekStartOf(isoDate(new Date()));
+  let weekDay = isoDate(new Date()); // the selected day
 
   const ownWallets = () => (cachedBalances?.wallets || []).filter((w) => w.id !== null);
 
+  async function loadWeekEvents() {
+    const [rem, own] = await Promise.all([apiFetch('/api/owner/reminders'), apiFetch('/api/owner/custom-reminders')]);
+    return groupEventsByDate(rem, own.reminders || []);
+  }
+
+  // Only the week box is drawn again, so the rest of the page stays as it is
+  function bindWeekCalendar() {
+    const box = root.querySelector('.fin-week');
+    const show = (day, focusOn) => {
+      weekDay = day;
+      weekStart = weekStartOf(day);
+      const { scrollY } = window;
+      const { height } = box.getBoundingClientRect();
+      box.style.minHeight = '';
+      box.innerHTML = renderWeekCalendar(weekEvents, weekStart, weekDay);
+      // At the end of the page a shorter box would pull the page down
+      if (window.scrollY !== scrollY) {
+        box.style.minHeight = `${height}px`;
+        window.scrollTo({ top: scrollY, behavior: 'instant' });
+      }
+      box.querySelector(focusOn)?.focus({ preventScroll: true });
+    };
+
+    box.addEventListener('click', (e) => {
+      const day = e.target.closest('[data-cal-date]');
+      if (day) return show(day.dataset.calDate, '.is-selected');
+      const go = e.target.closest('[data-week-go]')?.dataset.weekGo;
+      if (!go) return undefined;
+      if (go === 'today') return show(isoDate(new Date()), '[data-week-go="today"]');
+      const start = shiftDateLocal(weekStart, go === 'next' ? 7 : -7);
+      const days = Array.from({ length: 7 }, (_, i) => shiftDateLocal(start, i));
+      return show(days.find((iso) => weekEvents[iso]) || start, `[data-week-go="${go}"]`);
+    });
+    box.addEventListener('keydown', (e) => {
+      const day = e.target.closest('[data-cal-date]');
+      if (!day || (e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      show(day.dataset.calDate, '.is-selected');
+    });
+  }
+
   async function loadAndRender() {
-    const [summary, prof, txData, littersData, catsData, budgetsRes, goalsRes, balances] = await Promise.all([
+    const [summary, prof, txData, littersData, catsData, budgetsRes, goalsRes, balances, events] = await Promise.all([
       apiFetch('/api/owner/finances/summary'),
       apiFetch('/api/owner/finances/profitability'),
       apiFetch(`/api/owner/finances/transactions?accounts=all&include_void=${showVoid ? '1' : '0'}`),
@@ -810,7 +901,8 @@ export async function renderOwnerFinances({ root }) {
       apiFetch('/api/owner/cats'),
       apiFetch('/api/owner/budgets').catch(() => ({ budgets: [] })),
       apiFetch('/api/owner/goals').catch(() => ({ goals: [] })),
-      apiFetch('/api/owner/finances/balances').catch(() => null)
+      apiFetch('/api/owner/finances/balances').catch(() => null),
+      loadWeekEvents().catch(() => null)
     ]);
 
     cachedSummary = summary;
@@ -822,6 +914,7 @@ export async function renderOwnerFinances({ root }) {
     cachedBudgets = budgetsRes.budgets || [];
     cachedGoals = goalsRes.goals || [];
     cachedBalances = balances;
+    weekEvents = events;
 
     const bal = summary.current_balance_php;
     const totalIncome = Number(summary.total_income_php || 0);
@@ -974,6 +1067,8 @@ export async function renderOwnerFinances({ root }) {
               ${renderCashFlowSvg(cashFlowBuckets)}
             </div>
           </section>
+
+          <section class="fin-week" aria-label="Calendar of the week">${renderWeekCalendar(weekEvents, weekStart, weekDay)}</section>
 
           <section class="recent-activity-band">
             <div class="fin-recent-head">
@@ -2321,6 +2416,8 @@ export async function renderOwnerFinances({ root }) {
 
     // Overview bindings
     if (activeSubView === 'overview') {
+      bindWeekCalendar();
+
       root.querySelectorAll('#cf-range-pills .range-text-btn').forEach((btn) => {
         btn.addEventListener('click', () => {
           cashFlowRange = btn.dataset.range;
