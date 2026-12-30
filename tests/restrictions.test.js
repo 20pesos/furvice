@@ -1699,3 +1699,59 @@ test('Shared card facts: saved notes become short text, and nothing is made up',
     assert.equal(phoneUrl(bad), '', bad);
   }
 });
+
+test('29. Automatic alerts can be closed, stay closed, and come back when there is something new', async () => {
+  const hannah = as(await login('hannah', 'hannya2026'));
+  const claire = as(await login('claire', 'hannya2026'));
+  const today = todayIso();
+  const url = '/api/owner/reminders';
+  const close = (who, alert, status = 200) => who('POST', `${url}/close`, { alert }, status);
+  const names = (rem) => [...rem.supply_refills, ...rem.unpaid_reservations, ...rem.upcoming_releases].map((a) => a.alert);
+  const isOpen = async (who, alert) => names(await who('GET', url)).includes(alert);
+
+  // Supplies: closed for good until a later refill is late too
+  const litter = 'supply:Potty Litter';
+  await hannah('PATCH', '/api/owner/settings', { litter_refill_days: 2 });
+  const before = await hannah('GET', url);
+  assert.ok(names(before).includes(litter));
+  const claireBefore = names(await claire('GET', url));
+  await close(hannah, litter);
+  const after = await hannah('GET', url);
+  assert.equal(after.total_count, before.total_count - 1);
+  assert.ok(!names(after).includes(litter));
+  assert.deepEqual(names(await claire('GET', url)), claireBefore, 'another owner keeps their own alerts');
+  await close(hannah, litter, 404);
+  assert.equal(await isOpen(as(await login('hannah', 'hannya2026')), litter), false, 'still closed after signing in again');
+  const buyLitter = (daysAgo) => hannah('POST', '/api/owner/finances/transactions', {
+    tx_type: 'Expense', category: 'Potty Litter', amount_php: 100, tx_date: addDaysIso(today, -daysAgo), notes: `Refill ${daysAgo}`
+  });
+  await buyLitter(1);
+  assert.equal(await isOpen(hannah, litter), false, 'a new refill that is not late');
+  await hannah('PATCH', '/api/owner/settings', { litter_refill_days: 1 });
+  assert.equal(await isOpen(hannah, litter), true, 'the new refill is late');
+  await hannah('PATCH', '/api/owner/settings', { litter_refill_days: 14 });
+
+  // Unpaid balance and handover
+  const cat = await addCat(hannah, 'Alert Tester');
+  const { reservation: r } = await hannah('POST', '/api/owner/reservations', {
+    cat_id: cat.id, buyer_name: 'Buyer', agreed_price_php: 9000, reservation_fee_php: 1000, payment_plan: 'Installment',
+    reserved_at: addDaysIso(today, -8), release_date: addDaysIso(today, 2)
+  });
+  const paid = () => hannah('GET', '/api/owner/reservations');
+  const saved = JSON.stringify((await paid()).reservations.find((x) => x.id === r.id));
+  for (const alert of [`unpaid:${r.id}`, `release:${r.id}`]) {
+    assert.equal(await isOpen(hannah, alert), true, alert);
+    await close(claire, alert, 404);
+    assert.equal(await isOpen(hannah, alert), true, 'another owner cannot close it');
+    await close(hannah, alert);
+    assert.equal(await isOpen(hannah, alert), false, alert);
+  }
+  assert.equal(JSON.stringify((await paid()).reservations.find((x) => x.id === r.id)), saved, 'the reservation is not changed');
+  await hannah('PATCH', `/api/owner/reservations/${r.id}/schedule`, { release_date: addDaysIso(today, 3) });
+  assert.equal(await isOpen(hannah, `release:${r.id}`), true, 'a new handover date');
+  assert.equal(await isOpen(hannah, `unpaid:${r.id}`), false, 'the same week');
+
+  for (const bad of [undefined, '', 'supply:Gold', 'unpaid:999999', { a: 1 }]) await close(hannah, bad, 404);
+  const guest = await api('POST', `${url}/close`, { body: { alert: litter } });
+  assert.equal(guest.status, 401);
+});

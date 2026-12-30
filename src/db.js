@@ -393,6 +393,16 @@ export function createDb(dbPath = ':memory:') {
       created_at TEXT NOT NULL
     );
 
+    -- Automatic alerts the owner closed. "state" is what the alert was about when it was closed,
+    -- so the same alert comes back when that changes (a new refill, a new week, a new handover date).
+    CREATE TABLE IF NOT EXISTS closed_alerts (
+      owner_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      alert TEXT NOT NULL,
+      state TEXT NOT NULL,
+      closed_at TEXT NOT NULL,
+      PRIMARY KEY (owner_id, alert)
+    );
+
     -- A cat is on the Pregnant list while born_at is empty
     CREATE TABLE IF NOT EXISTS pregnancies (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

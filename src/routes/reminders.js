@@ -1,10 +1,20 @@
 import { requireOwner } from '../auth.js';
-import { sendJson } from '../http.js';
+import { readJsonBody, sendError, sendJson } from '../http.js';
 import { addDaysIso, daysBetween, roundMoney, todayIso } from '../validators.js';
 
+// An alert with an "alert" name can be closed. It stays closed while its "state" is the same.
+function withoutClosed(ctx, alerts) {
+  const closed = new Map(ctx.db.prepare('SELECT alert, state FROM closed_alerts WHERE owner_id = ?')
+    .all(ctx.user.id).map((row) => [row.alert, row.state]));
+  return alerts.filter(({ alert, state }) => {
+    if (!closed.has(alert)) return true;
+    // A refill alert needs a later refill, not only a voided or corrected one
+    return alert.startsWith('supply:') ? state > closed.get(alert) : state !== closed.get(alert);
+  });
+}
+
 export function registerReminderRoutes(router) {
-  router.add('GET', '/api/owner/reminders', async (ctx) => {
-    if (!requireOwner(ctx)) return;
+  function findAlerts(ctx) {
     const today = todayIso();
     const weekAhead = addDaysIso(today, 7);
 
@@ -48,6 +58,8 @@ export function registerReminderRoutes(router) {
       const daysElapsed = daysBetween(r.reserved_at, today);
       if (balance > 0 && daysElapsed >= 7) {
         unpaidReservations.push({
+          alert: `unpaid:${r.id}`,
+          state: String(Math.floor(daysElapsed / 7)),
           reservation_id: r.id,
           cat_id: r.cat_id,
           cat_name: r.cat_name,
@@ -137,16 +149,44 @@ export function registerReminderRoutes(router) {
 
     const upcomingReleases = releaseRows.map((rel) => ({
       ...rel,
+      alert: `release:${rel.reservation_id}`,
+      state: `${rel.release_date} ${rel.release_time || ''}`,
       days_until: daysBetween(today, rel.release_date),
       urgency: rel.release_date < today ? 'Overdue' : rel.release_date === today ? 'Today' : 'Upcoming'
     }));
 
-    sendJson(ctx.res, 200, {
+    return {
       health,
-      unpaid_reservations: unpaidReservations,
-      supply_refills: supplyRefills,
-      upcoming_releases: upcomingReleases,
-      total_count: health.length + unpaidReservations.length + supplyRefills.length + upcomingReleases.length
+      unpaid_reservations: withoutClosed(ctx, unpaidReservations),
+      supply_refills: withoutClosed(ctx, supplyRefills.map((sr) => ({
+        ...sr,
+        alert: `supply:${sr.supply}`,
+        state: sr.last_purchase_date || ''
+      }))),
+      upcoming_releases: withoutClosed(ctx, upcomingReleases)
+    };
+  }
+
+  router.add('GET', '/api/owner/reminders', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const found = findAlerts(ctx);
+    sendJson(ctx.res, 200, {
+      ...found,
+      total_count: Object.values(found).reduce((sum, list) => sum + list.length, 0)
     });
+  });
+
+  // Closes one of the owner's own open alerts. Nothing it is about is changed.
+  router.add('POST', '/api/owner/reminders/close', async (ctx) => {
+    if (!requireOwner(ctx)) return;
+    const { alert } = await readJsonBody(ctx.req);
+    const { unpaid_reservations, supply_refills, upcoming_releases } = findAlerts(ctx);
+    const open = [...unpaid_reservations, ...supply_refills, ...upcoming_releases].find((a) => a.alert === alert);
+    if (!open) return sendError(ctx.res, 404, 'Alert not found.');
+    ctx.db.prepare(`
+      INSERT INTO closed_alerts (owner_id, alert, state, closed_at) VALUES (?, ?, ?, ?)
+      ON CONFLICT (owner_id, alert) DO UPDATE SET state = excluded.state, closed_at = excluded.closed_at
+    `).run(ctx.user.id, open.alert, open.state, new Date().toISOString());
+    sendJson(ctx.res, 200, { ok: true });
   });
 }
